@@ -37,7 +37,7 @@ Each milestone is a complete feature release.
 - **Classification:** the official order with time penalties applied, classified vs not classified, PROVISIONAL → FINAL, and points per race.
 - An in-game **results window** for each session and for the meeting.
 
-## M2 · v0.4: Race procedures
+## M2 · v0.4: Race procedures (rules researched and built as tested logic; in-game wiring outstanding)
 - **Standing start (REGS 2.5):**
   - the 1-minute and 30-second boards;
   - the green flag lap, with the AI holding grid order;
@@ -49,7 +49,7 @@ Each milestone is a complete feature release.
 - **Chequered flag:** the cool-down lap with no overtaking, then into the pit lane and parc fermé (REGS 2.8).
 - **Pit lane:** speeding detection at 60 km/h.
 
-## M3 · v0.5: Neutralisations
+## M3 · v0.5: Neutralisations (Safety Car and Code 60 rules built as tested logic; in-game wiring outstanding; FCY awaits a decision)
 - **Safety Car (NCR App.8 Art.2):**
   - deployment and SC boards;
   - the AI queue at 5 car lengths or less;

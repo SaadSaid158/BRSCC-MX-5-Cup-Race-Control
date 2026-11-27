@@ -1040,7 +1040,7 @@ local function meetingUI()
   local cur = MT.current(m)
   ui.text(("%s  ·  %d drivers"):format(cur and cur.name or "Complete", #m.entries))
   if G.meetingRecorded then
-    local nxt = MT.SESSIONS[m.session + 1]
+    local nxt = MT.nextSession(m)
     if nxt then
       if ui.button(("Continue to %s"):format(nxt.name)) then
         local grid = MT.advance(m)

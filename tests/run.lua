@@ -475,5 +475,90 @@ do
   eq("cooldown: passing a car in the pit lane is fine", #CD.check(st, { B = 10.6, C = 10.5 }), 0)
 end
 
+-- M3: Safety Car (NCR App.8 Art.2) ---------------------------------------------------------------------
+do
+  local N = require("neutral")
+  local sc = N.newSC(2979)                                  -- Silverstone International, under 2 miles
+  eq("sc: lights off at 50% on a short circuit (2.10)", sc.lightsOffAt, 0.5)
+  eq("sc: 25% on a long one", N.newSC(5891).lightsOffAt, 0.75)
+  local ev
+  for _ = 1, 190 do ev = N.updateSC(sc, 0.1, { started = true, stoppedOnTrack = true, hazards = true, leaderLap = 3 }) end
+  eq("sc: not yet at 19 s", ev, nil)
+  for _ = 1, 15 do ev = N.updateSC(sc, 0.1, { started = true, stoppedOnTrack = true, hazards = true, leaderLap = 3 }) or ev end
+  eq("sc: deployed after a car stopped on track 20 s", ev, "deploy")
+  eq("sc: active", N.scActive(sc), true)
+  -- hazards cleared, but still lap 3: stays out at least a lap (2.9)
+  for _ = 1, 200 do ev = N.updateSC(sc, 0.1, { started = true, hazards = false, leaderLap = 3, leaderSpline = 0.6 }) end
+  eq("sc: out for at least one lap", sc.phase, "deployed")
+  ev = N.updateSC(sc, 0.1, { started = true, hazards = false, leaderLap = 4, leaderSpline = 0.3 })
+  eq("sc: lights stay on before the 2.10 point", ev, nil)
+  ev = N.updateSC(sc, 0.1, { started = true, hazards = false, leaderLap = 4, leaderSpline = 0.55 })
+  eq("sc: lights off at the 2.10 point", ev, "lights_off")
+  ev = N.updateSC(sc, 0.1, { started = true, hazards = false, leaderLap = 5, leaderCrossed = true })
+  eq("sc: green when the leader reaches the line (2.12)", ev, "green")
+  eq("sc: race not void after green racing", N.raceVoid(sc), false)
+  eq("sc: a race never run under green is void (App.9 1.13)", N.raceVoid(N.newSC(2979)), true)
+end
+
+-- M3: Code 60 (NCR App.8 Art.3) ---------------------------------------------------------------------------
+do
+  local N = require("neutral")
+  local c = N.newC60()
+  eq("c60: called", N.callC60(c, 5), true)
+  eq("c60: countdown board", N.c60Board(c, 5), "countdown")
+  local ev
+  for _ = 1, 160 do ev = N.updateC60(c, 0.1, { hazards = true }) or ev end
+  eq("c60: active after the 15 s countdown (3.2)", ev, "active")
+  eq("c60: board waved on the first lap (3.3)", N.c60Board(c, 5), "waved")
+  eq("c60: then held stationary", N.c60Board(c, 6), "stationary")
+  eq("c60: 64 km/h is within tolerance", N.c60Speeding(c, 1, 64, 5), false)
+  N.c60Speeding(c, 1, 80, 1)
+  eq("c60: 80 km/h for 2 s is speeding (3.5)", N.c60Speeding(c, 1, 80, 1.1), true)
+  eq("c60: reported once", N.c60Speeding(c, 1, 80, 1), false)
+  for _ = 1, 110 do ev = N.updateC60(c, 0.1, { hazards = false }) or ev end
+  eq("c60: prepare to go green once clear (3.7)", ev, "prepare_green")
+  for _ = 1, 310 do ev = N.updateC60(c, 0.1, { hazards = false }) or ev end
+  eq("c60: green everywhere (3.8)", ev, "green")
+  eq("c60: no speeding once green", N.c60Speeding(c, 1, 150, 5), false)
+end
+
+-- season (REGS 1.5-1.6) -------------------------------------------------------------------------------------
+do
+  local MT, SN, RR = require("meeting"), require("season"), require("rules")
+  eq("calendar: 20 rounds", SN.firstRound(#RR.calendar) + RR.calendar[#RR.calendar].races - 1, 20)
+  eq("calendar: Oulton is rounds 4-5", SN.firstRound(2), 4)
+  -- Oulton Park: qualifying + 2 races (REGS 2.3.3)
+  local e2 = { { name = "Me", isPlayer = true, keys = {} }, { name = "A", keys = {} } }
+  local m2 = MT.new("o", "oulton", e2, { races = 2 })
+  MT.recordQualifying(m2, { { name = "Me", bestMs = 1, laps = 3 }, { name = "A", bestMs = 2, laps = 3 } })
+  MT.advance(m2); MT.recordRace(m2, { { name = "Me", laps = 5, finishMs = 1 }, { name = "A", laps = 5, finishMs = 2 } })
+  MT.advance(m2); MT.recordRace(m2, { { name = "A", laps = 5, finishMs = 1 }, { name = "Me", laps = 5, finishMs = 2 } })
+  MT.advance(m2)
+  eq("meeting: Oulton has 2 races", MT.finished(m2), true)
+
+  -- a season: event 1 (3 races) with a DSQ, then event 2 (Oulton) from m2
+  local s = SN.new("2026", e2)
+  local m1 = MT.new("s", "snetterton", e2, { races = 3 })
+  MT.recordQualifying(m1, { { name = "Me", bestMs = 1, laps = 3 }, { name = "A", bestMs = 2, laps = 3 } })
+  for k = 1, 3 do
+    MT.advance(m1)
+    MT.recordRace(m1, { { name = "Me", laps = 5, finishMs = 1, dsq = (k == 2) }, { name = "A", laps = 5, finishMs = 2 } })
+  end
+  m1.drivers.Me.penaltyPoints = 3
+  SN.addMeeting(s, m1)
+  eq("season: moved to event 2", SN.currentEvent(s).name, "Oulton Park International")
+  SN.addMeeting(s, m2)
+  local st = SN.standings(s)
+  local me, a
+  for _, r in ipairs(st) do if r.name == "Me" then me = r else a = r end end
+  -- Me: R1 100, R2 DSQ 0, R3 100, R4 100, R5 98 -> 3 lowest droppable, DSQ round can't be dropped:
+  -- drop R5 98, R1 100, R3 100 (ties by round) -> keeps R2 0 + R4 100 = 100, minus 3 pp x3 = 91
+  eq("season: raw points", me.raw, 398)
+  eq("season: DSQ round not dropped", me.dropped[2], nil)
+  eq("season: total after drops and penalty points", me.total, 91)
+  eq("season: penalty points carried", me.penaltyPoints, 3)
+  eq("season: A's raw (98+100+98+98+100)", a.raw, 494)
+end
+
 print(("%d passed, %d failed"):format(pass, fail))
 os.exit(fail == 0 and 0 or 1)

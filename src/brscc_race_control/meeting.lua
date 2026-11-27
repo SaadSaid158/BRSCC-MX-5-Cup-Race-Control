@@ -17,18 +17,25 @@ M.SESSIONS = {
   { key = "race3", name = "Race 3", type = 3 },
 }
 
--- entries: from raceini.entries (player first). opts: { qualiMinutes=, raceLaps= } (OURS: the
+-- entries: from raceini.entries (player first). opts: { qualiMinutes=, raceLaps=, races= } (OURS: the
 -- regulations set race length per event in the Final Instructions; the driver picks them here).
+-- races: 3, or 2 at Oulton Park (REGS 2.3.3). The meeting's sessions are qualifying + that many races.
 function M.new(id, track, entries, opts)
-  local m = { id = id, track = track, entries = entries, session = 1, results = {}, grids = {},
-    opts = { qualiMinutes = opts and opts.qualiMinutes or 15, raceLaps = opts and opts.raceLaps or 10 },
+  local races = opts and opts.races or 3
+  local sessions = { M.SESSIONS[1] }
+  for k = 1, races do sessions[#sessions + 1] = M.SESSIONS[k + 1] end
+  local m = { id = id, track = track, entries = entries, session = 1, results = {}, grids = {}, sessions = sessions,
+    opts = { qualiMinutes = opts and opts.qualiMinutes or 15, raceLaps = opts and opts.raceLaps or 10, races = races },
     drivers = {} }
   for _, e in ipairs(entries) do m.drivers[e.name] = { points = 0, penaltyPoints = 0, gridDrop = 0 } end
   return m
 end
 
-function M.current(m) return M.SESSIONS[m.session] end
-function M.finished(m) return m.session > #M.SESSIONS end
+-- a meeting's own session list (older meeting files without one: all three races)
+local function list(m) return m.sessions or M.SESSIONS end
+function M.current(m) return list(m)[m.session] end
+function M.nextSession(m) return list(m)[m.session + 1] end
+function M.finished(m) return m.session > #list(m) end
 
 -- the session to write into race.ini
 function M.spec(m)

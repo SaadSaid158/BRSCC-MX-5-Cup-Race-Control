@@ -71,12 +71,42 @@ R.minQualifyingLaps = 3                     -- REGS 2.3.2
 -- disregarded), crossing the finish line (not in the pit lane) under own power within 4 minutes of the winner.
 R.classification = { minFraction = 0.8, afterWinnerS = 240 }
 
+-- Safety Car, NCR Ch.12 App.8 Art.2 (M3). AC has no SC car: race control runs a virtual one by
+-- pacing the leader and queueing the field (the AI caps the yellows already use).
+R.sc = {
+  deployAfterS = 20,          -- OURS: a car stopped ON track (double yellow) for this long -> the CoC deploys the SC
+  clearForS = 10,             -- OURS: all hazards gone this long -> the SC can come in
+  minLaps = 1,                -- OURS (2.9: out until most cars are lined up): at least one full lap
+  paceKmh = 100,              -- OURS: virtual SC pace
+}
+
+-- Code 60, NCR Ch.12 App.8 Art.3 (a per-event option in the Final Instructions). Speed: R.code60Kmh;
+-- passing before the green: R.code60OvertakeTimeS. Safety Car lights-off point: R.scLightsOffLapFraction.
+R.code60 = {
+  countdownS = 15,            -- 3.2: at least 15 s, then 5-4-3-2-1 Code 60
+  toleranceKmh = 5,           -- OURS: speed allowed over 60 before it counts
+  overForS = 2,               -- OURS: ... for this long
+  greenCountdownS = 30,       -- 3.7: "prepare to go green in less than 30 s"
+}
+
 -- Blue flags, NCR Ch.12 App.8 1.7 b/c and App.7 1.5 (the BRSCC regs are silent).
 R.blue = {
   stationaryGapS = 2.0,     -- OURS: a lapping car within this (seconds behind) -> stationary blue ("close behind")
   wavedGapS = 0.8,          -- OURS: within this -> waved blue ("trying to pass")
   ignoredPosts = 3,         -- OURS: a waved blue shown at this many posts without letting the car by -> reported
 }
+-- 2026 calendar, REGS 1.5 (7 events, 20 rounds). track: AC folder/layout when the circuit is installed.
+-- races: REGS 2.3.3, qualifying + 3 races per event, Oulton Park 2. final: the last event (REGS 1.6.2).
+R.calendar = {
+  { name = "Snetterton 300", date = "18-19 Apr", races = 3 },
+  { name = "Oulton Park International", date = "9 May", races = 2 },
+  { name = "Donington Park National", date = "6-7 Jun", races = 3 },
+  { name = "Croft", date = "11-12 Jul", races = 3 },
+  { name = "Cadwell Park", date = "8-9 Aug", races = 3 },
+  { name = "Anglesey International", date = "12-13 Sep", races = 3 },
+  { name = "Silverstone International", date = "10-11 Oct", races = 3, final = true, track = "ks_silverstone_international" },
+}
+
 R.start = {                                 -- REGS 2.5.2
   oneMinuteS = 60, thirtySecS = 30, fiveSecBoardS = 5,
   redLightsAfterBoardS = 5,
