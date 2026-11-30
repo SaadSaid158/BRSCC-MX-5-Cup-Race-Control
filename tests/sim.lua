@@ -93,6 +93,7 @@ _G.physics = {
   setCarPosition = function(i, pos, look) rec("setpos", i) end,
   setGentleStop = function(i, on) rec("gentle", i, on); cars[i].gentle = on or nil; if not on then cars[i].parked = false end end,
   setCarVelocity = function(i, v) rec("setvel", i) end,
+  blockTeleportingToPits = function() rec("pitblock", true); return function() rec("pitblock", false) end end,
   setAITopSpeed = function(i, v) rec("top", i, v); cars[i].topCap = v end,
   setAIThrottleLimit = function(i, v) rec("throttle", i, v) end,
   setAICaution = function(i, v) rec("caution", i, v) end,
@@ -598,13 +599,17 @@ end
 -- 11. red flag (REGS 2.6, NCR App.6 Art.9): the Clerk of the Course stops the race; the field slows,
 --     stops on the grid; Case B restart from the order one lap before, via the 5 s board
 do
-  _G.press = "Red flag (Clerk of the Course)"; tick(2)
+  _G.press = "Red flag"; tick(2)
+  check("red: a Clerk call voids the race", table.concat(logs, " | "):find("RACE CONTROL TEST") ~= nil)
   local log = function() return table.concat(logs, " | ") end
   check("red: red flag shown", log():find("RED FLAG %- stopped by the Clerk") ~= nil)
   tick(3200)                                               -- slow lap to the grid, then the restart
   check("red: case decided and restart called", log():find("Case [AB]: restart") ~= nil, log():match("Case [^|]*"))
   local _, n = log():gsub("Lights out", "")
   check("red: the race restarted (lights out again)", n >= 2, n)
+  local blocked, released = false, false
+  for _, c in ipairs(calls) do if c[1] == "pitblock" then if c[2] then blocked = true else released = true end end end
+  check("red: AC kept from sweeping held cars into the pits, then released at the restart", blocked and released)
 end
 
 print(("%d passed, %d failed"):format(pass, fail))

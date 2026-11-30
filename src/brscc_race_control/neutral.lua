@@ -20,13 +20,14 @@ function M.newSC(trackLengthM)
 end
 
 -- ev: { started = bool (race is under way), stoppedOnTrack = bool (a car stopped ON the track: double
---       yellow), hazards = bool (any hazard), leaderLap = int, leaderSpline = 0..1, leaderCrossed = bool }
+--       yellow), hazards = bool (any hazard), leaderLap = int, leaderSpline = 0..1, leaderCrossed = bool,
+--       clerkDeploy / clerkIn = bool (Race Control panel: deploy now / bring it in this lap) }
 -- Returns an event or nil: "deploy" | "lights_off" | "green".
 function M.updateSC(st, dt, ev)
   if ev.started and st.phase == "none" then st.greenRacing = true end
   if st.phase == "none" then
     st.stoppedT = ev.stoppedOnTrack and st.stoppedT + dt or 0
-    if ev.started and st.stoppedT >= R.sc.deployAfterS then
+    if ev.started and (st.stoppedT >= R.sc.deployAfterS or ev.clerkDeploy) then
       st.phase, st.deployLap, st.clearT, st.stoppedT = "deployed", ev.leaderLap or 0, 0, 0
       return "deploy"
     end
@@ -34,7 +35,7 @@ function M.updateSC(st, dt, ev)
     st.clearT = ev.hazards and 0 or st.clearT + dt
     local lapsOut = (ev.leaderLap or 0) - st.deployLap
     -- 2.9 + 2.10: out for at least R.sc.minLaps, hazards gone, then lights off at the 2.10 point of the lap
-    if lapsOut >= R.sc.minLaps and st.clearT >= R.sc.clearForS and (ev.leaderSpline or 0) >= st.lightsOffAt then
+    if ev.clerkIn or (lapsOut >= R.sc.minLaps and st.clearT >= R.sc.clearForS and (ev.leaderSpline or 0) >= st.lightsOffAt) then
       st.phase = "in_lap"
       return "lights_off"
     end

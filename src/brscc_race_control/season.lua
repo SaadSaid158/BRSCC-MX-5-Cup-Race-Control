@@ -27,10 +27,12 @@ end
 
 -- Add a finished meeting (meeting.lua) as the current event's rounds, then move to the next event.
 function M.addMeeting(s, m)
+  if m.test then return false end                     -- a test meeting never counts
   local ev = R.calendar[s.event]
   local first = M.firstRound(s.event)
   for k = 1, ev.races do
     local res = m.results["race" .. k]
+    if res and res.void then goto nextRace end         -- a voided (Clerk-panel test) race isn't a round at all
     local round = { event = s.event, final = ev.final or false, points = {}, dsq = {}, entrants = {} }
     for _, row in ipairs(res and res.rows or {}) do
       round.points[row.name] = row.points or 0
@@ -39,6 +41,7 @@ function M.addMeeting(s, m)
       if ev.final then s.finalEntrants[row.name] = true end
     end
     s.rounds[first + k - 1] = round
+    ::nextRace::
   end
   for name, d in pairs(m.drivers or {}) do
     s.penaltyPoints[name] = (s.penaltyPoints[name] or 0) + (d.penaltyPoints or 0)

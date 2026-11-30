@@ -30,6 +30,7 @@ local CT = require("contact")
 local TS = require("testscn")
 local testScenarios   -- Settings > Testing; defined with the scenario helpers
 local scnNote         -- likewise
+local clerkPanel      -- the Race Control window's Clerk calls
 
 local VERSION = "0.3.2"
 SET.load()
@@ -52,6 +53,19 @@ local function name(i) return ac.getDriverName(i) or ("Car " .. (i + 1)) end
 -- The Safety Car is an extra entry the meeting adds (NCR App.8 Art.2): never a competitor.
 local SC_NAME = "Safety Car"
 local function isSC(i) return name(i) == SC_NAME end
+
+-- While race control holds cars still (red flag, its restart), AC must not "recover" them to their pit
+-- boxes: it does that to any AI car stopped for ~20 s (seen in-game: red-flagged cars ended up retired
+-- in the pits). physics.blockTeleportingToPits is newer than some CSP builds, so it's optional.
+local pitBlock = nil
+local function holdPitTeleports(on)
+  if on and not pitBlock and physics.blockTeleportingToPits then
+    local ok, d = pcall(physics.blockTeleportingToPits)
+    if ok then pitBlock = d end
+  elseif not on and pitBlock then
+    pcall(pitBlock); pitBlock = nil
+  end
+end
 
 -- pad to n display characters (names like "Hołowczyc" are multi-byte UTF-8)
 local function pad(str, n)
@@ -139,6 +153,7 @@ local function loadNumbers()
 end
 
 local function init()
+  holdPitTeleports(false)
   if G then
     AI.releaseAll()
     physics.overrideRacingFlag(ac.FlagType.None)
@@ -308,9 +323,9 @@ local function recordMeeting()
     end
     MT.recordQualifying(m, rows)
   elseif G.kind == "race" then
-    MT.recordRace(m, raceRows())
+    MT.recordRace(m, raceRows(), G.voided ~= nil)
   end
-  MT.carryLedger(m, ledger)
+  if not G.voided then MT.carryLedger(m, ledger) end   -- a voided session's stewarding counts for nothing
   if not MT.nextSession(m) then                      -- last session: the meeting is complete
     MT.advance(m)
     -- the Organisers' review under the Driving Standards Policy (warnings are issued by the season)
@@ -337,7 +352,7 @@ local function resultsView()
     for _, r in ipairs(rows) do if r.finishMs then anyFinished = true end end
     local sess = ac.getSession(sim.currentSessionIndex)
     rs.title = (cur and cur.name or "Race"):upper()
-    rs.sub = (anyFinished and "PROVISIONAL" or "LIVE") .. ((sess and sess.laps or 0) > 0 and (" · " .. sess.laps .. " LAPS") or "")
+    rs.sub = (G.voided and "VOID (RACE CONTROL TEST)" or (anyFinished and "PROVISIONAL" or "LIVE")) .. ((sess and sess.laps or 0) > 0 and (" · " .. sess.laps .. " LAPS") or "")
     if not anyFinished then
       table.sort(rows, function(a, b) return ac.getCar(a.i).racePosition < ac.getCar(b.i).racePosition end)
       for k, r in ipairs(rows) do
@@ -603,6 +618,7 @@ update = function(dt)
           local lead = 0
           for _, sn in pairs(snap) do lead = math.max(lead, sn.lap - (G.lapOffset or 0)) end
           G.red = { leaderLaps = lead, held = {}, t = 0, running = {} }
+          holdPitTeleports(true)
           for i, sn in pairs(snap) do G.red.running[i] = not sn.retired and sn.speed > 5 end
           say("RED FLAG - " .. G.redRequest .. ". Slow down, no overtaking, return to the grid (REGS 2.6.1)", true)
           G.redRequest = nil
@@ -677,7 +693,9 @@ update = function(dt)
       local crossed = G.scLeadLap ~= nil and leadLap > G.scLeadLap
       G.scLeadLap = leadLap
       local ev = NT.updateSC(G.scState, dt, { started = true, stoppedOnTrack = stopped, hazards = any,
-        leaderLap = leadLap, leaderSpline = leadS, leaderCrossed = crossed })
+        leaderLap = leadLap, leaderSpline = leadS, leaderCrossed = crossed,
+        clerkDeploy = G.clerkSC == "deploy", clerkIn = G.clerkSC == "in" })
+      G.clerkSC = nil
       if ev == "deploy" then
         -- out of its pit box: AC's AI won't leave a box by itself (the pit guard does the same for stuck cars)
         physics.setAINoInput(sc, false); physics.setAIPitStopRequest(sc, false); physics.awakeCar(sc)
@@ -758,6 +776,7 @@ update = function(dt)
       G.startView = SP.update(G.start, dt, { gridComplete = true })
       if G.startView.started then
         G.startDone = true
+        holdPitTeleports(false)
         for i in pairs(G.held) do physics.setGentleStop(i, false) end
         D.raceStarted(G.det, snap)               -- every car gets its grid-stall clock again
         say("Lights out - race start", true)
@@ -1476,6 +1495,37 @@ testScenarios = function()
   for n = #G.scn.log, math.max(1, #G.scn.log - 5), -1 do ui.text(G.scn.log[n]) end
 end
 
+-- Race Control panel: the Clerk of the Course's own calls, for testing and overriding. Each one goes
+-- through exactly the code an automatic trigger uses. Any of them voids the session: race control
+-- intervened with no incident, so the result can't count (no points, no penalty points, no warnings).
+local function clerkAct(what)
+  if not G.voided then
+    G.voided = what
+    say("RACE CONTROL TEST (" .. what .. ") - this session's results will not count", true, true)
+  end
+end
+clerkPanel = function()
+  ui.header("Race Control panel")
+  if G.voided then
+    ui.textColored("This session is VOID: " .. G.voided, rgbm(1, 0.62, 0.1, 1))
+  else
+    ui.textWrapped("Any call here voids this session: no points, penalty points or warnings count from it.")
+  end
+  if G.kind ~= "race" then ui.text("Race calls are available in races."); return end
+  local scOn = SET.get("neutralisation") == "sc" and G.scIndex ~= nil
+  local scOut = G.scState and NT.scActive(G.scState)
+  if scOn and not scOut and not G.red and ui.button("Deploy the Safety Car") then
+    clerkAct("Safety Car deployed by the Clerk"); G.clerkSC = "deploy"
+  end
+  if scOut and G.scState.phase == "deployed" and ui.button("Safety Car in this lap") then
+    clerkAct("Safety Car called in by the Clerk"); G.clerkSC = "in"
+  end
+  if not scOn then ui.textWrapped("No Safety Car in this race (it is entered by the meeting, or Rules > neutralisation isn't SC).") end
+  if not G.red and ui.button("Red flag") then
+    clerkAct("red flag by the Clerk"); G.redRequest = "stopped by the Clerk of the Course"
+  end
+end
+
 -- Race Control window: stewards' ledger + log ----------------------------------------------------
 -- Meeting controls in the Race Control window: start one, continue between sessions, standings.
 local meetQualiMin, meetRaceLaps = 15, 10   -- OURS defaults; the event's Final Instructions set the real ones
@@ -1487,14 +1537,16 @@ local function meetingUI()
     if qc then meetQualiMin = q end
     local l, lc = ui.slider("##rlaps", meetRaceLaps, 3, 25, "Races: %.0f laps", true)
     if lc then meetRaceLaps = l end
-    if ui.button("Start meeting: go to qualifying") then
+    local function start(test)
       local ini = RI.parse(io.load(raceIniPath()))
       local entries = RI.entries(ini)
-      local nm = MT.new(os.date("%Y%m%d_%H%M%S") .. "_" .. G.trackId, G.trackId, entries,
-        { qualiMinutes = meetQualiMin, raceLaps = meetRaceLaps })
+      local nm = MT.new(os.date("%Y%m%d_%H%M%S") .. "_" .. G.trackId .. (test and "_test" or ""), G.trackId, entries,
+        test and { qualiMinutes = 3, raceLaps = 3, test = true } or { qualiMinutes = meetQualiMin, raceLaps = meetRaceLaps })
       saveMeeting(nm)
       relaunch(nm, nil)
     end
+    if ui.button("Start meeting: go to qualifying") then start(false) end
+    if ui.button("Start test meeting (3 min qualifying, 3-lap races, never counted)") then start(true) end
     ui.textWrapped("Qualifying, then races 1, 2 and 3 (REGS 2.3.3). The app sets each grid and relaunches AC " ..
       "between sessions; this field of drivers stays the same all meeting.")
     return
@@ -1535,7 +1587,7 @@ function script.rcWindow(dt)
   ui.text(("%s  |  %s  |  posts: %d (%s)"):format(G.trackId, G.kind or "unsupported session", #G.map, G.mapSource or "?"))
   if ui.button("Write report now") then writeReport(true) end
   CX.guard("meetingUI", meetingUI)
-  if G.kind == "race" and not G.red and ui.button("Red flag (Clerk of the Course)") then G.redRequest = "stopped by the Clerk of the Course" end
+  CX.guard("clerkPanel", clerkPanel)
   ui.header("Stewards")
   local any = false
   for i = 0, sim.carsCount - 1 do

@@ -27,7 +27,7 @@ function M.new(id, track, entries, opts)
   for k = 1, races do sessions[#sessions + 1] = M.SESSIONS[k + 1] end
   local m = { id = id, track = track, entries = entries, session = 1, results = {}, grids = {}, sessions = sessions,
     opts = { qualiMinutes = opts and opts.qualiMinutes or 15, raceLaps = opts and opts.raceLaps or 10, races = races },
-    drivers = {} }
+    drivers = {}, test = opts and opts.test or nil }   -- test: a test meeting is never championship
   for _, e in ipairs(entries) do m.drivers[e.name] = { points = 0, penaltyPoints = 0, gridDrop = 0, contactPenalties = 0, contactDsq = false } end
   return m
 end
@@ -120,16 +120,18 @@ function M.classifyRace(rows)
 end
 
 -- Record the current race: classification, points, and the order the next grid comes from.
-function M.recordRace(m, rows)
+-- void: race control intervened through the Clerk panel (a test): the result is kept and the next grid
+-- still comes from it, but nobody scores.
+function M.recordRace(m, rows, void)
   local s = M.current(m)
   local out, fastest = M.classifyRace(rows)
   local order = {}
   for _, r in ipairs(out) do
     order[#order + 1] = r.name
     local d = m.drivers[r.name]
-    if d then d.points = d.points + r.points end
+    if d and not void then d.points = d.points + r.points end
   end
-  m.results[s.key] = { order = order, rows = out, fastest = fastest }
+  m.results[s.key] = { order = order, rows = out, fastest = fastest, void = void or nil }
   return out
 end
 

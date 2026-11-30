@@ -648,5 +648,25 @@ do -- BRSCC Driving Standards Policy 2026
   eq("dsp: season issues the Red and excludes A from the next event", table.concat(SN.excluded(s), ","), "A")
 end
 
+do -- Clerk calls (Race Control panel) and voided races
+  local NT, MT, SN = require("neutral"), require("meeting"), require("season")
+  local st = NT.newSC(3000)
+  eq("clerk: deploy the SC with no incident", NT.updateSC(st, 0.1, { started = true, clerkDeploy = true }), "deploy")
+  eq("clerk: SC in this lap", NT.updateSC(st, 0.1, { started = true, clerkIn = true, leaderLap = 0 }), "lights_off")
+  eq("clerk: green at the line", NT.updateSC(st, 0.1, { started = true, leaderCrossed = true }), "green")
+  local m = MT.new("v", "trk", { { name = "A" }, { name = "B" } }, { races = 1 })
+  m.session = 2
+  MT.recordRace(m, { { name = "B", laps = 10, finishMs = 600000 }, { name = "A", laps = 10, finishMs = 601000 } }, true)
+  eq("void: nobody scores", m.drivers.B.points + m.drivers.A.points, 0)
+  eq("void: the result (and next grid order) is kept", m.results[MT.current(m).key].order[1], "B")
+  local s = SN.new("s", { { name = "A" }, { name = "B" } })
+  SN.addMeeting(s, m)
+  eq("void: the voided race is not a championship round", s.rounds[1], nil)
+  local tm = MT.new("t", "trk", { { name = "A" } }, { test = true, qualiMinutes = 3, raceLaps = 3 })
+  local s2 = SN.new("s2", { { name = "A" } })
+  eq("test meeting: never added to the championship", SN.addMeeting(s2, tm), false)
+  eq("test meeting: the season doesn't move on", s2.event, 1)
+end
+
 print(("%d passed, %d failed"):format(pass, fail))
 os.exit(fail == 0 and 0 or 1)
