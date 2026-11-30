@@ -67,7 +67,7 @@ R.contact = {
   hurtSpeedFraction = 0.5, -- OURS: lost half its speed = forced off / lost the place
   spinMinMs = 4,           -- OURS: yaw only counts as a spin above this speed
   spinCos = 0.5,           -- OURS: heading over 60 deg off the direction of travel = spun
-  pairWindowS = 2,         -- OURS: one incident per pair of cars inside this window
+  pairWindowS = 10,        -- OURS: one incident per pair of cars inside this window (a car nudging another)
 }
 -- BRSCC Driving Standards Policy 2026 (standards.lua). The policy leaves "below the expected level" and
 -- the review panel's outcome to the Organisers; these are our reading.

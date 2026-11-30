@@ -633,6 +633,14 @@ update = function(dt)
         writeReport()
         return
       end
+      -- Case A (REGS 2.6.2): no contest, restart from the original grid. AC's own session restart does
+      -- exactly that; re-gridding by hand leaves cars that haven't done a lap frozen (seen in-game).
+      if red.case == "A" and ac.tryToRestartSession then
+        say("Case A: no contest - the race restarts from the original grid (REGS 2.6.2)", true)
+        G.red = nil
+        if ac.tryToRestartSession() then return end
+        G.red = red
+      end
       if red.case == "B" and G.slots then
         local order = RF.order(G.cross or {}, red.leaderLaps, red.running)
         for k, id in ipairs(order) do
