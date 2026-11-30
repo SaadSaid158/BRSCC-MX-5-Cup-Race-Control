@@ -59,6 +59,7 @@ R.code60OvertakeTimeS = 60                  -- NCR Ch.12 App.8 Art.3.9: "1 minut
 
 -- Speeds / procedures ------------------------------------------------------------
 R.pitLimitKmh = 60                          -- REGS 2.7.4 (NCR Ch.12 App.11 Art.3.6.a)
+R.pitSpeeding = { toleranceKmh = 2, overForS = 0.5 }   -- OURS: over the limit by this, this long = speeding
 R.code60Kmh = 60                            -- NCR Ch.12 App.8 Art.3.5
 R.fcyKmh = 80                               -- NCR Ch.12 App.8 Art.4.5
 R.scMaxGapCarLengths = 5                    -- NCR Ch.12 App.8 Art.2.6

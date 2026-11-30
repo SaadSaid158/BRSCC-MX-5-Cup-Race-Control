@@ -704,6 +704,26 @@ update = function(dt)
     end)
   end
 
+  -- 1d. pit-lane speeding (REGS 2.7.4: 60 km/h): reported to the stewards once per pit visit
+  if running then
+    CX.guard("pitSpeed", function()
+      G.pitSp = G.pitSp or {}
+      for i, sn in pairs(snap) do
+        local ps = G.pitSp[i] or { overT = 0, done = false }
+        G.pitSp[i] = ps
+        if sn.inPit and not ac.getCar(i).isInPit then
+          if sn.speed > R.pitLimitKmh + R.pitSpeeding.toleranceKmh then ps.overT = ps.overT + dt; ps.top = math.max(ps.top or 0, sn.speed)
+          else ps.overT = 0 end
+          if ps.overT >= R.pitSpeeding.overForS and not ps.done then
+            ps.done = true
+            say(("%s: pit lane speeding, %.0f km/h (limit %d, REGS 2.7.4) - reported to the stewards")
+              :format(name(i), ps.top, R.pitLimitKmh), i == 0, true)
+          end
+        elseif not sn.inPit then ps.overT, ps.done, ps.top = 0, false, nil end
+      end
+    end)
+  end
+
   -- 2. hazards -> sector flags
   if running and G.kind == "race" and not G.greenSeen then G.greenSeen = true; D.raceStarted(G.det, snap) end
   local hazards, fresh = D.hazards(G.det, snap, dt)

@@ -536,6 +536,14 @@ do
   check("blue: the lapping car isn't reported", table.concat(logs, " | "):find("Driver 2: ignored waved blue") == nil)
 end
 
+-- 10b. pit-lane speeding (REGS 2.7.4): car 6 through the pit lane at 80 km/h
+do
+  cars[6].isInPitlane = true; cars[6].baseKmh = 80
+  tick(40)
+  cars[6].isInPitlane = false; cars[6].baseKmh = 120
+  check("pit speeding reported", table.concat(logs, " | "):find("Driver 6: pit lane speeding, 80 km/h") ~= nil)
+end
+
 -- 11. red flag (REGS 2.6, NCR App.6 Art.9): the Clerk of the Course stops the race; the field slows,
 --     stops on the grid; Case B restart from the order one lap before, via the 5 s board
 do
