@@ -454,6 +454,9 @@ do
   _G.press = "Continue to Race 1"; tick(1)
   local r1 = RI.parse(RESTARTS[#RESTARTS] or "")
   check("meeting: race 1 relaunch written", #RESTARTS == 2 and r1.sections.SESSION_0.NAME == "Race 1")
+  check("meeting: the Safety Car is entered for the race", RESTARTS[2]:find("DRIVER_NAME=Safety Car") ~= nil
+    and RESTARTS[2]:find("MODEL=bmw_1m") ~= nil)
+  check("meeting: no Safety Car in qualifying", RESTARTS[1]:find("Safety Car") == nil)
   check("meeting: player starts from the back", r1.sections.SESSION_0.STARTING_POSITION == tostring(N),
     r1.sections.SESSION_0.STARTING_POSITION)
   check("meeting: entry list written back", r1.sections.CAR_1.DRIVER_NAME == m.results.qualifying.order[1],

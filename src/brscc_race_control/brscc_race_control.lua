@@ -19,6 +19,7 @@ local SP = require("startproc")
 local BF = require("blueflags")
 local CDN = require("cooldown")
 local RF = require("redflag")
+local NT = require("neutral")
 local HC = require("hud_common")
 local SET = require("settings")
 local AP = require("autoposts")
@@ -44,6 +45,9 @@ local function fmtLap(ms)
 end
 
 local function name(i) return ac.getDriverName(i) or ("Car " .. (i + 1)) end
+-- The Safety Car is an extra entry the meeting adds (NCR App.8 Art.2): never a competitor.
+local SC_NAME = "Safety Car"
+local function isSC(i) return name(i) == SC_NAME end
 
 -- pad to n display characters (names like "Hołowczyc" are multi-byte UTF-8)
 local function pad(str, n)
@@ -234,7 +238,7 @@ local function raceRows()
   local rows = {}
   for i = 0, sim.carsCount - 1 do
     local car, d = ac.getCar(i), G.drivers[i]
-    if car and d then
+    if car and d and not isSC(i) then
       rows[#rows + 1] = { i = i, name = name(i), laps = math.max(0, car.lapCount - (G.lapOffset or 0)), finishMs = G.finished[i],
         penaltyS = d.timePenaltyS, dsq = d.dsq or G.black[i], bestMs = bestValid(i) }
     end
@@ -270,7 +274,14 @@ local function relaunch(m, grid)
   if spec and spec.type == 3 and SET.get("standingStart") then   -- AC counts the green-flag lap as lap 1
     spec.laps, spec.raceLaps = spec.laps + 1, spec.raceLaps + 1
   end
-  local text = RI.forSession(m.entries, grid, spec)
+  local entries = m.entries
+  if spec and spec.type == 3 then
+    entries = {}
+    for _, e in ipairs(m.entries) do entries[#entries + 1] = e end
+    entries[#entries + 1] = { name = SC_NAME, keys = { MODEL = SET.get("scCarModel"), DRIVER_NAME = SC_NAME,
+      SKIN = "", AI_LEVEL = 100, AI_AGGRESSION = 0, NATION_CODE = "GBR", NATIONALITY = "United Kingdom" } }
+  end
+  local text = RI.forSession(entries, grid, spec)
   ac.log("BRSCC RC meeting: relaunching into " .. MT.current(m).name)
   ac.restartAssettoCorsa(text)
 end
@@ -348,7 +359,7 @@ local function resultsView()
   else
     local rows = {}
     for i = 0, sim.carsCount - 1 do
-      if ac.getCar(i) then rows[#rows + 1] = { i = i, name = name(i), best = bestValid(i), laps = #(G.laps[i] or {}) } end
+      if ac.getCar(i) and not isSC(i) then rows[#rows + 1] = { i = i, name = name(i), best = bestValid(i), laps = #(G.laps[i] or {}) } end
     end
     table.sort(rows, function(a, b)
       if (a.best ~= nil) ~= (b.best ~= nil) then return a.best ~= nil end
@@ -540,6 +551,7 @@ update = function(dt)
   local snap = {}
   for _, car in ac.iterateCars() do
     local i = car.index
+    if isSC(i) then G.scIndex = i; goto nextCar end
     -- before the start AC holds currentSessionTime at -DBL_MAX: timing it poisons every gap
     if running then GP.update(G.gaps, i, car.lapCount, car.splinePosition, sim.currentSessionTime / 1000) end
     if i == 0 and G.prev[0] and car.lapCount > G.prev[0].lap then G.lineT = G.clock end
@@ -563,6 +575,7 @@ update = function(dt)
       end
       G.exc[i] = nil
     end
+    ::nextCar::
   end
 
   -- 1a. red flag (REGS 2.6, NCR App.6 Art.9): red at every post, the field slows and stops on the grid
@@ -626,6 +639,37 @@ update = function(dt)
       G.start.phase = "five"                             -- grid formed: 5 s board, red lights, lights out
       for i in pairs(red.held) do G.held[i] = {} end
       G.red = nil
+    end)
+  end
+
+  -- 1e. Safety Car (REGS 2.12, NCR App.8 Art.2): a real car, the meeting's extra entry, parked in the pits
+  -- until race control deploys it; the field queues behind it, no overtaking; lights off, green at the line.
+  local sc = G.scIndex
+  if G.kind == "race" and running and sc and SET.get("neutralisation") == "sc" then
+    CX.guard("safetyCar", function()
+      if not G.scState then
+        G.scState = NT.newSC(L)
+        physics.teleportCarTo(sc, "PIT"); physics.setAINoInput(sc, true)
+      end
+      if G.start and not G.startDone or G.red then return end
+      local lead, leadI, leadS = -1, nil, 0
+      for i, sn in pairs(snap) do if sn.lap + sn.spline > lead then lead, leadI, leadS = sn.lap + sn.spline, i, sn.spline end end
+      local leadLap = leadI and snap[leadI].lap or 0
+      local stopped, any = false, false
+      for _, h in ipairs(G.hazards or {}) do any = true; if h.severity == 2 then stopped = true end end
+      local crossed = G.scLeadLap ~= nil and leadLap > G.scLeadLap
+      G.scLeadLap = leadLap
+      local ev = NT.updateSC(G.scState, dt, { started = true, stoppedOnTrack = stopped, hazards = any,
+        leaderLap = leadLap, leaderSpline = leadS, leaderCrossed = crossed })
+      if ev == "deploy" then
+        physics.setAINoInput(sc, false); physics.setAITopSpeed(sc, R.sc.paceKmh)
+        say("SAFETY CAR deployed - no overtaking, close up behind it (NCR App.8 Art.2.6)", true)
+      elseif ev == "lights_off" then
+        say("Safety Car lights off - in this lap; the leader sets the pace (NCR App.8 Art.2.10-2.11)", true)
+      elseif ev == "green" then
+        physics.teleportCarTo(sc, "PIT"); physics.setAINoInput(sc, true)
+        say("Green flag - racing resumes once past the control line (NCR App.8 Art.2.12)", true)
+      end
     end)
   end
 
@@ -854,6 +898,7 @@ update = function(dt)
         AI.apply(i, car, { level = (G.finished[i] or s.inPit or D.isHazard(G.det, i)) and 0 or s.level, hazardAheadM = hz,
           aheadGapM = gap, aheadKmh = aheadKmh, giveBackKmh = gb,
           paceKmh = (G.red and R.redFlag.slowKmh)
+            or ((G.scState and NT.scActive(G.scState)) and R.sc.paceKmh)          -- behind the Safety Car
             or (G.finished[i] and R.start.cooldownKmh)                        -- cool-down lap (REGS 2.8)
             or ((G.blue and G.blue[i] == "waved") and math.max(40, car.speedKmh * R.blue.yieldFactor))   -- App.7 1.5
             or ((G.start and G.start.phase == "green_lap" and not (G.held and G.held[i])) and R.start.greenLapKmh or nil) })
@@ -977,6 +1022,10 @@ local function buildView()
     personal = { lamps = { "bw" }, number = num, title = "BLACK / WHITE", line1 = "Track limits warning", line2 = "next breach: +5 s" }
   end
   v.flag = course or personal          -- course flags are safety-critical: they take the big panel
+  if G.scState and NT.scActive(G.scState) and not G.red then
+    v.flag = { lamps = { "yellow", "sc" }, title = G.scState.phase == "in_lap" and "SAFETY CAR IN THIS LAP" or "SAFETY CAR",
+      line1 = "No overtaking · close up behind the Safety Car", line2 = "NCR App.8 Art.2" }
+  end
   if G.red then v.flag = { lamps = { "red" }, title = "RED FLAG", line1 = "Slow down · no overtaking · return to the grid",
     line2 = "REGS 2.6.1 · the grid is parc ferme" } end
   local blue = G.blue and G.blue[0]

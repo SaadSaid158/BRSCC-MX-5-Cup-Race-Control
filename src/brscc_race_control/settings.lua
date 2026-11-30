@@ -10,7 +10,8 @@ M.defaults = {
   hudScale = 1.0,
   hudGlass = true,
   neutralisation = "sc",
-  standingStart = true,       -- REGS 2.5.2: green-flag lap, back to the grid, 5 s board, lights      -- "sc" (REGS 2.12), or "code60" / "fcy" when the event's Final Instructions allow
+  standingStart = true,
+  scCarModel = "bmw_1m",      -- Safety Car model (stand-in; the BRSCC MX-5 Safety Car is a Jaguar XF Sportbrake)       -- REGS 2.5.2: green-flag lap, back to the grid, 5 s board, lights      -- "sc" (REGS 2.12), or "code60" / "fcy" when the event's Final Instructions allow
   layoutApplied = false,      -- the default panel layout has been placed once (first launch)            -- glass panels (blurred scene behind them); false = solid monitor black
   postsSource = "auto",       -- "auto" = recorded map if one exists, else from geometry; "even"
   trackLimitWheels = 1,       -- NCR App.7 1.6b reading: any wheel beyond (1). 4 = AC's own cut rule
