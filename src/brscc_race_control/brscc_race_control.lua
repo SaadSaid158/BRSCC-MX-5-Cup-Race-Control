@@ -29,6 +29,7 @@ local P = require("points")
 local CT = require("contact")
 local TS = require("testscn")
 local testScenarios   -- Settings > Testing; defined with the scenario helpers
+local scnNote         -- likewise
 
 local VERSION = "0.3.2"
 SET.load()
@@ -158,6 +159,7 @@ local function init()
     G.laps[i], G.tlLaps[i] = {}, {}
   end
   if G.kind then
+    if SET.get("testDriver") then say("TEST DRIVER ON - the AI drives your car (Settings > Testing to turn it off)", true, true) end
     say(("Briefing (%s): pit limit %d km/h. Yellow = slow, no overtaking until the green. " ..
       "Track limits per NCR App.7 1.11. Marshal posts: %s.")
       :format(G.kind, R.pitLimitKmh, #map .. " " .. mapSource), true)
@@ -511,7 +513,7 @@ local update
 -- Test driver: the game's AI drives the player car (physics.setCarAutopilot, user car only; it
 -- invalidates laps). Deliberately not saved in settings, so it can never be left on for a real race.
 -- The player car is still judged like every other car.
-local testDriver, testDriverApplied = false, false
+local testDriver, testDriverApplied = SET.get("testDriver") or false, false
 local applyLayout   -- defined with the HUD windows below
 local layoutTried = false
 function script.rcUpdate(dt)
@@ -686,6 +688,16 @@ update = function(dt)
       elseif ev == "green" then
         physics.teleportCarTo(sc, "PIT"); physics.setAINoInput(sc, true)
         say("Green flag - racing resumes once past the control line (NCR App.8 Art.2.12)", true)
+      end
+      -- test scenario: my car stopped on track is "recovered" once the Safety Car has been out a while
+      local rc = G.scn and G.scn.recover
+      if rc and NT.scActive(G.scState) then
+        rc.t = rc.t + dt
+        if rc.t >= TS.recoverAfterS then
+          physics.setGentleStop(rc.i, false)
+          G.scn.stopped[rc.i], G.scn.recover = nil, nil
+          scnNote(name(rc.i) .. " recovered (released) under the Safety Car")
+        end
       end
     end)
   end
@@ -1312,8 +1324,9 @@ function script.rcSettings(dt)
         "warning, +5 s, +10 s, drive-through, black flag · lights out 2-7 s after red."):format(R.pitLimitKmh, R.serveWithinLaps))
     end)
     ui.tabItem("Testing", nil, function()
-      if ui.checkbox("Test driver: the AI drives my car (laps invalid, resets when AC closes)", testDriver) then
+      if ui.checkbox("Test driver: the AI drives my car (laps invalid; remembered until you untick it)", testDriver) then
         testDriver = not testDriver
+        SET.set("testDriver", testDriver)
       end
       ui.textWrapped("For automated in-game testing. Race control still judges the car exactly as it judges you.")
       ui.header("Test scenarios")
@@ -1405,7 +1418,7 @@ local function scnCars()
   return out
 end
 
-local function scnNote(text)
+scnNote = function(text)
   ac.log("BRSCC RC test scenario: " .. text)
   G.scn.log[#G.scn.log + 1] = text
 end
@@ -1450,6 +1463,11 @@ testScenarios = function()
   end)
   btn("Rear contact", function() scnContact("rear") end)
   btn("Side contact", function() scnContact("side") end)
+  btn("Stop my car on track (Safety Car, AI behind it)", function()
+    physics.setGentleStop(0, true); G.scn.stopped[0] = true
+    G.scn.recover = { i = 0, t = 0 }
+    scnNote(name(0) .. " stopped on track; released " .. TS.recoverAfterS .. " s after the Safety Car is out")
+  end)
   btn("Clear scenarios", function()
     for i in pairs(G.scn.stopped) do physics.setGentleStop(i, false) end
     G.scn.stopped, G.scn.slow, G.scn.pit = {}, {}, {}

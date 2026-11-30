@@ -11,6 +11,7 @@ M.defaults = {
   hudGlass = true,
   neutralisation = "sc",
   standingStart = true,
+  testDriver = false,         -- Settings > Testing: the AI drives the player car (remembered; warned every session)
   scCarModel = "bmw_1m",      -- Safety Car model (stand-in; the BRSCC MX-5 Safety Car is a Jaguar XF Sportbrake)       -- REGS 2.5.2: green-flag lap, back to the grid, 5 s board, lights      -- "sc" (REGS 2.12), or "code60" / "fcy" when the event's Final Instructions allow
   layoutApplied = false,      -- the default panel layout has been placed once (first launch)            -- glass panels (blurred scene behind them); false = solid monitor black
   postsSource = "auto",       -- "auto" = recorded map if one exists, else from geometry; "even"
