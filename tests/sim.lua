@@ -492,44 +492,41 @@ do
     RESTARTS[3] and RI.parse(RESTARTS[3]).sections.CAR_1.DRIVER_NAME)
 end
 
--- 9. standing start (REGS 2.5.2, NCR App.6): green-flag lap, back to the grid, 5 s board, red lights, go;
---    car 3 creeps forward under the red lights -> jump start (+10 s)
+-- 9. standing start (REGS 2.5, NCR App.6) on AC's own grid start: the boards follow AC's countdown, red
+--    lights for the last 5 s; car 3 creeps 2 m forward just before lights out -> jump start (+10 s)
 do
   require("settings").set("standingStart", true)
   sim.raceSessionType, session.type, sim.isSessionFinished = ac.SessionType.Race, ac.SessionType.Race, false
   for i = 0, N - 1 do
     local c = cars[i]
-    c.lapCount, c.isRaceFinished, c.stopped, c.parked, c.isInPitlane, c.isRetired = 0, false, false, false, false, false
-    -- just past the line: in AC, leaving the grid across the line doesn't count as a lap; here it would
-    c.splinePosition, c.wheelsOutside, c.topCap = 0.06 - i * 0.004, 0, math.huge
+    c.lapCount, c.isRaceFinished, c.parked, c.isInPitlane, c.isRetired = 0, false, false, false, false
+    c.splinePosition, c.wheelsOutside, c.topCap, c.stopped = (0.99 - i * 0.004) % 1, 0, math.huge, true
   end
-  T0 = t; SESSION_START(); tick(1)
-  local function count(kind, arg3)
-    local n = 0
-    for _, c in ipairs(calls) do if c[1] == kind and (arg3 == nil or c[3] == arg3) then n = n + 1 end end
-    return n
-  end
-  local before = count("teleport")
-  local boardUp = false                                    -- the whole queue round at the 110 km/h pace on 2 km,
-  for _ = 1, 4000 do                                       -- until the 5 s board shows on the HUD
+  PRESTART = true; sim.isSessionStarted = false; SESSION_START()
+  local seen, crept, left = {}, false, 70
+  local nlog0 = #logs
+  while left > 0 do
+    sim.timeToSessionStart = left * 1000
     tick(1)
-    if table.concat(draws, " "):find("5 SEC BOARD") then boardUp = true; break end
+    local d = table.concat(draws, " ")
+    for _, b in ipairs({ "1 MIN BOARD", "30 SEC BOARD", "5 SEC BOARD", "RED LIGHTS" }) do
+      if d:find(b, 1, true) then seen[b] = true end
+    end
+    if left < 0.6 and not crept then cars[3].splinePosition = cars[3].splinePosition + 2 / L; crept = true end
+    left = left - dt
   end
-  check("start: 5 s board shown once the grid is complete", boardUp)
-  check("start: every car back on its grid slot after the green-flag lap", count("teleport") - before == N,
-    count("teleport") - before)
-  tick(math.ceil(3 / dt))                                  -- settled on the 5 s board (R.start.settleS)
-  cars[3].splinePosition = cars[3].splinePosition + 2 / L  -- creeps 2 m forward before lights out
-  tick(400)                                                -- red lights, then out within 2-7 s
-  local log = table.concat(logs, " | ")
+  sim.timeToSessionStart = -1
+  PRESTART = false; sim.isSessionStarted = true; T0 = t
+  for i = 0, N - 1 do cars[i].stopped = false end
+  tick(math.ceil(3 / dt))
+  for _, b in ipairs({ "1 MIN BOARD", "30 SEC BOARD", "5 SEC BOARD", "RED LIGHTS" }) do
+    check("start: " .. b .. " shown on AC's countdown", seen[b] == true)
+  end
+  local log = table.concat(logs, " | ", nlog0 + 1)
   check("start: lights out", log:find("Lights out") ~= nil)
-  tick(math.ceil(20 / dt))                                 -- the field crosses the line and gets going
-  check("start: green-flag lap counting worked out from the first crossing",
-    table.concat(logs, " | "):find("green%-flag lap") ~= nil)
   check("start: jump start penalised (NCR App.6 Art.7)", log:find("Driver 3: %+10s time penalty %- false start") ~= nil,
-    log:match("Driver 3:[^|]*") )
+    log:match("Driver 3:[^|]*"))
   check("start: no jump for a car that held still", log:find("Driver 5: %+10s") == nil)
-  check("start: everyone released", count("gentle", false) >= N - 1, count("gentle", false))
 end
 
 -- 10. blue flags (NCR App.8 1.7c): car 2, a lap up, sits 15 m behind the player (car 0), who doesn't let

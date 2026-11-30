@@ -40,6 +40,17 @@ function M.update(st, dt, ev)
   }
 end
 
+-- The start on AC's own grid start (AC's AI can't be re-gridded after a green-flag lap, so that lap is left
+-- out): the boards follow AC's pre-start countdown. leftS: seconds until AC's lights go out.
+-- -> view { board = "1 MIN" | "30 SEC" | "5 SEC" | nil, lights = "off" | "red" }
+function M.countdown(leftS)
+  local S = R.start
+  if leftS > S.thirtySecS then return { board = "1 MIN", lights = "off" } end
+  if leftS > S.countdownFiveAtS then return { board = "30 SEC", lights = "off" } end
+  if leftS > S.countdownRedAtS then return { board = "5 SEC", lights = "off" } end
+  return { lights = "red" }
+end
+
 -- Jump start (NCR App.6 Art.7-8): from the 5 s board until lights out, a car that has moved more than
 -- R.start.jumpMoveM from its grid slot has jumped. movedM: distance from its slot, in metres.
 function M.isJump(st, movedM)

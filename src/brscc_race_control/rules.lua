@@ -154,10 +154,10 @@ R.start = {                                 -- REGS 2.5.2
   redLightsAfterBoardS = 5,
   lightsOutMinS = 2, lightsOutMaxS = 7,     -- NCR Ch.12 App.6 Art.6.13: lights out 2-7 s after on
   jumpMoveM = 0.5,                          -- OURS: moved this far from the grid slot before lights out = jump start
+  countdownFiveAtS = 10, countdownRedAtS = 5,  -- OURS: on AC's countdown, the 5 s board at 10 s, red lights at 5 s
+  jumpRefS = 1,                             -- OURS: grid positions for the jump-start check, 1 s before lights out
   settleS = 2,                              -- OURS: the slot reference is taken this long after a car is put on its slot
-  greenLapMaxS = 240,                       -- OURS: the green-flag lap never holds the start longer than this
-  greenLapKmh = 110,
-  cooldownKmh = 100,                        -- OURS: AI pace on the cool-down lap (REGS 2.8: slow progressively)                        -- OURS: pace of the green-flag lap (the pole car sets it, App.6 6.12)
+  cooldownKmh = 100,                        -- OURS: AI pace on the cool-down lap (REGS 2.8: slow progressively)
 }
 
 -- Yellow flags (NCR Ch.12 App.8 Art.1.7 e/f, 1.8, 1.10) -------------------------------

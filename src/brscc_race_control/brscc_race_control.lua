@@ -274,9 +274,6 @@ local function attachMeeting(trackId)
 end
 local function relaunch(m, grid)
   local spec = MT.spec(m)
-  if spec and spec.type == 3 and SET.get("standingStart") then   -- AC counts the green-flag lap as lap 1
-    spec.laps, spec.raceLaps = spec.laps + 1, spec.raceLaps + 1
-  end
   local entries = m.entries
   if spec and spec.type == 3 then
     entries = {}
@@ -683,58 +680,52 @@ update = function(dt)
     end)
   end
 
-  -- 1b. standing start (REGS 2.5.2, NCR App.6): AC's lights-out starts the green-flag lap. Each car is
-  -- held where it crosses the line; once the whole field is over it, every car goes back to its grid slot
-  -- together (seen in-game: AC's AI won't drive up behind cars parked on the grid, and a car put on its
-  -- slot before it has crossed the line stays frozen in AC's pre-start state). Then 5 s board, red
-  -- lights, out 2-7 s later.
-  if G.kind == "race" and running and SET.get("standingStart") and not G.startDone then
+  -- 1b. the standing start (REGS 2.5, NCR App.6) on AC's own grid start. AC holds the grid and runs the
+  -- lights; the boards follow its countdown. The green-flag lap (REGS 2.5.2) is left out: AC's AI can't be
+  -- re-gridded after one (tried in-game three ways: cars stop behind the parked grid short of the line,
+  -- or freeze in AC's pre-start state). A jump start is a car that moved off its slot before lights out.
+  if G.kind == "race" and SET.get("standingStart") and not G.startDone and not G.start then
     CX.guard("start", function()
-      if not G.start then
-        G.start, G.held, G.lapOffset, G.greenLapRun = SP.new(), {}, 1, true
-        G.start.phase = "green_lap"
-      end
-      local all = true
-      for i, sn in pairs(snap) do
-        local car = ac.getCar(i)
-        if not G.held[i] and car.lapCount >= 1 then
-          if car.isAIControlled or testDriver then physics.setGentleStop(i, true) end   -- held past the line
-          G.held[i] = { pos = nil, t = 0, placed = false }
-        elseif G.held[i] and G.held[i].placed then
-          local h = G.held[i]
-          h.t = (h.t or 0) + dt
-          -- the jump-start reference: R.start.settleS after this car was put on its slot (a teleport or a
-          -- re-grid moves it a little for a moment), from the 5 s board on
-          if not h.pos and G.start.phase ~= "green_lap" and h.t >= R.start.settleS then
-            local p = car.position
-            h.pos = { x = p.x, y = p.y, z = p.z }
+      local left = CX.get(sim, "timeToSessionStart", -1)
+      if not running then
+        if left and left > 0 then
+          G.startView = SP.countdown(left / 1000)
+          if left / 1000 <= R.start.jumpRefS and not G.gridRef then
+            G.gridRef = {}
+            for i = 0, sim.carsCount - 1 do
+              local c = ac.getCar(i)
+              if c and not isSC(i) then G.gridRef[i] = { x = c.position.x, z = c.position.z } end
+            end
+          end
+          for i, ref in pairs(G.gridRef or {}) do   -- off the slot before lights out = jump start
+            local c = ac.getCar(i)
+            if c and not ref.jumped and G.drivers[i] then
+              local dx, dz = c.position.x - ref.x, c.position.z - ref.z
+              if math.sqrt(dx * dx + dz * dz) > R.start.jumpMoveM then
+                ref.jumped = true
+                apply(i, c, ST.jumpStart(G.drivers[i], ctxFor(c)), "false start (NCR App.6 Art.7)")
+              end
+            end
           end
         end
-        -- a car that never left its slot (REGS 2.5.4 / NCR App.6 6.11: unable to start) doesn't hold up
-        -- the rest: it is already on its grid spot
-        G.startMoved = G.startMoved or {}
-        if sn.speed > 15 then G.startMoved[i] = true end
-        if not G.held[i] and not car.isRetired and not sn.inPit and G.startMoved[i] then all = false end
+        return
       end
-      -- nobody has moved yet at the very start: the grid is only complete once a car has done the lap
-      if next(G.held) == nil then all = false end
-      G.greenT = (G.greenT or 0) + dt
-      if G.greenT > R.start.greenLapMaxS then all = true end   -- OURS: never wait forever
-      if all then                                -- the whole field is over the line: back to the grid
-        for i, h in pairs(G.held) do
-          if h.placed == false then
-            physics.teleportCarTo(i, "START")
-            local car = ac.getCar(i)
-            if car and (car.isAIControlled or testDriver) then physics.setGentleStop(i, true) end
-            h.placed, h.t = true, 0
-          end
-        end
-      end
-      G.startView = SP.update(G.start, dt, { gridComplete = all })
-      -- jump start (NCR App.6 Art.7-8): moved from the slot before the lights go out
+      G.startDone, G.startView, G.gridRef = true, nil, nil
+      say("Lights out - race start", true)
+    end)
+  end
+
+  -- 1b2. a red-flag restart (1a) from the grid: 5 s board, red lights, lights out (startproc phases)
+  if G.kind == "race" and running and G.start and not G.startDone then
+    CX.guard("restart", function()
       for i, h in pairs(G.held) do
         local car = ac.getCar(i)
-        if h.pos and not h.jumped and car then
+        h.t = (h.t or 0) + dt
+        -- the jump-start reference, settleS after the car was put on its slot (a re-grid moves it a little)
+        if car and not h.pos and h.t >= R.start.settleS then
+          h.pos = { x = car.position.x, z = car.position.z }
+        end
+        if car and h.pos and not h.jumped then
           local dx, dz = car.position.x - h.pos.x, car.position.z - h.pos.z
           if SP.isJump(G.start, math.sqrt(dx * dx + dz * dz)) then
             h.jumped = true
@@ -742,36 +733,14 @@ update = function(dt)
           end
         end
       end
+      G.startView = SP.update(G.start, dt, { gridComplete = true })
       if G.startView.started then
         G.startDone = true
         for i in pairs(G.held) do physics.setGentleStop(i, false) end
         D.raceStarted(G.det, snap)               -- every car gets its grid-stall clock again
         say("Lights out - race start", true)
-        if G.greenLapRun then                    -- see 1b2: does AC count the green-flag lap?
-          G.greenLapRun, G.lapCheck = nil, {}
-          for i in pairs(snap) do G.lapCheck[i] = ac.getCar(i).lapCount end
-        end
       end
     end)
-  end
-
-  -- 1b2. Cars are held short of the line, so whether AC counts the green-flag lap when they cross it after
-  -- lights out is AC's business. Look at the first car well into the race and set the offset to match.
-  if G.lapCheck and G.startDone then
-    for i, sn in pairs(snap) do
-      local base = G.lapCheck[i]
-      if base and sn.spline > 0.1 and sn.spline < 0.5 and sn.speed > 30 then
-        local car = ac.getCar(i)
-        if car.lapCount > base then
-          ac.log("BRSCC RC: AC counted the green-flag lap as lap 1 (lap offset 1)")
-        else
-          G.lapOffset = base
-          ac.log("BRSCC RC: AC did not count the green-flag lap (lap offset " .. base .. ")")
-        end
-        G.lapCheck = nil
-        break
-      end
-    end
   end
 
   -- 1c. blue flags (NCR App.8 1.7 b/c, App.7 1.5) and the cool-down lap (REGS 2.8), races only
@@ -1002,7 +971,7 @@ update = function(dt)
             or ((G.scState and NT.scActive(G.scState)) and R.sc.paceKmh)          -- behind the Safety Car
             or (G.finished[i] and R.start.cooldownKmh)                        -- cool-down lap (REGS 2.8)
             or ((G.blue and G.blue[i] == "waved") and math.max(40, car.speedKmh * R.blue.yieldFactor))   -- App.7 1.5
-            or ((G.start and G.start.phase == "green_lap" and not (G.held and G.held[i])) and R.start.greenLapKmh or nil)) })
+            or nil) })
       end
     end
 
@@ -1139,7 +1108,8 @@ local function buildView()
   if sv and not G.startDone then
     if sv.greenLap then v.flag = { lamps = { "green" }, title = "GREEN FLAG LAP", line1 = "Pole sets the pace · no overtaking",
       line2 = "Form up on your grid slot" }
-    elseif sv.board then v.flag = { lamps = {}, title = sv.board .. " BOARD", line1 = "The grid is complete" }
+    elseif sv.board then v.flag = { lamps = {}, title = sv.board .. " BOARD",
+      line1 = sv.board == "5 SEC" and "The grid is complete" or (sv.board == "1 MIN" and "Clear the grid" or "Final checks") }
     elseif sv.lights == "red" then v.flag = { lamps = {}, title = "RED LIGHTS", line1 = "Hold the car still · lights out in 2-7 s" } end
   end
 
