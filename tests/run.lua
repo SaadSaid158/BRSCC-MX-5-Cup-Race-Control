@@ -522,6 +522,31 @@ do
   eq("c60: no speeding once green", N.c60Speeding(c, 1, 150, 5), false)
 end
 
+-- M3: Full Course Yellow (NCR App.8 Art.4) -----------------------------------------------------------------
+do
+  local N = require("neutral")
+  local f = N.newFCY()
+  eq("fcy: declared", N.callFCY(f), true)
+  eq("fcy: can't be declared twice", N.callFCY(f), false)
+  eq("fcy: 84 km/h is within tolerance of 80", N.fcySpeeding(f, 2, 84, 5), false)
+  N.fcySpeeding(f, 2, 100, 1)
+  eq("fcy: 100 km/h for 2 s is speeding (4.5)", N.fcySpeeding(f, 2, 100, 1.1), true)
+  local ev
+  for _ = 1, 110 do ev = N.updateFCY(f, 0.1, { hazards = false }) or ev end
+  eq("fcy: prepare to go green once clear (4.9)", ev, "prepare_green")
+  for _ = 1, 310 do ev = N.updateFCY(f, 0.1, { hazards = false }) or ev end
+  eq("fcy: green (4.11)", ev, "green")
+  -- escalation: the stopped car is still there after 60 s -> Safety Car (4.12)
+  local g = N.newFCY(); N.callFCY(g)
+  ev = nil
+  for _ = 1, 590 do ev = N.updateFCY(g, 0.1, { hazards = true, stoppedOnTrack = true }) or ev end
+  eq("fcy: not escalated at 59 s", ev, nil)
+  for _ = 1, 20 do ev = N.updateFCY(g, 0.1, { hazards = true, stoppedOnTrack = true }) or ev end
+  eq("fcy: escalated to the Safety Car", ev, "escalate_sc")
+  local sc = N.newSC(2979)
+  eq("fcy: SC deployed straight away on escalation", N.deploySC(sc, 4) and sc.phase, "deployed")
+end
+
 -- season (REGS 1.5-1.6) -------------------------------------------------------------------------------------
 do
   local MT, SN, RR = require("meeting"), require("season"), require("rules")

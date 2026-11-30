@@ -54,7 +54,7 @@ Covers handoff §10 items 1, 2, 3 and part of 5.
 - Ending it uses the same countdown as Code 60, and racing resumes at the green (4.9–4.11).
 - An FCY can be escalated to a full SC: the SC joins with its lights off, gets ahead of the leader, then switches its lights on (4.12, 5.1).
 - FCY laps count (4.14).
-- **Decision for the user:** do we offer FCY, or just SC and Code 60?
+- **Decided (2026-11-30):** FCY is offered as a per-event option alongside Code 60. The BRSCC regs name only the Safety Car (REGS 2.12), which stays the default. Built in `neutral.lua`. Escalation to the SC after 60 s is OURS.
 
 ## 4. Stop-go / drive-through: Ch.12 App.10 Art.2 (p427)
 - This applies only where the championship regs provide for it. BRSCC 4.2.1 does.

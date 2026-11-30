@@ -9,6 +9,7 @@ M.defaults = {
   hudMode = "practice",       -- "practice" = full information (mock-ups), "race" = realistic
   hudScale = 1.0,
   hudGlass = true,
+  neutralisation = "sc",      -- "sc" (REGS 2.12), or "code60" / "fcy" when the event's Final Instructions allow
   layoutApplied = false,      -- the default panel layout has been placed once (first launch)            -- glass panels (blurred scene behind them); false = solid monitor black
   postsSource = "auto",       -- "auto" = recorded map if one exists, else from geometry; "even"
   trackLimitWheels = 1,       -- NCR App.7 1.6b reading: any wheel beyond (1). 4 = AC's own cut rule

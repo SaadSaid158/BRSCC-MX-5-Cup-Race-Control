@@ -1,7 +1,8 @@
 -- neutral.lua: race neutralisations, the rules side (M3). Pure logic, no CSP API.
 --   * Safety Car, NCR Ch.12 App.8 Art.2. AC has no SC car, so race control runs a virtual one (the
 --     caller paces the leader and queues the field with AI caps); this module decides the phases.
---   * Code 60, NCR Ch.12 App.8 Art.3 (a per-event option).
+--   * Code 60, NCR Ch.12 App.8 Art.3, and Full Course Yellow, Art.4: per-event options (the BRSCC regs
+--     name only the Safety Car, REGS 2.12; an event's Final Instructions can add these).
 -- Overtaking checks (no passing under the SC, before the green at the restart, or under Code 60) use the
 -- same order-and-progress check as the cool-down lap (cooldown.lua).
 local R = require("rules")
@@ -86,17 +87,61 @@ function M.c60Board(st, leaderLap)
   return (leaderLap or 0) <= st.startLap and "waved" or "stationary"
 end
 
--- 3.5: over R.code60Kmh (+ tolerance) for R.code60.overForS while Code 60 is on. True once per breach.
-function M.c60Speeding(st, id, kmh, dt)
+-- Speed limit check shared by Code 60 and FCY: over limit + tolerance for overForS. True once per breach.
+local function speeding(st, id, kmh, dt, limit, tol, forS)
   local c = st.cars[id]
   if not c then c = { overT = 0, flagged = false }; st.cars[id] = c end
-  if (st.phase ~= "active" and st.phase ~= "ending") or kmh <= R.code60Kmh + R.code60.toleranceKmh then
+  if (st.phase ~= "active" and st.phase ~= "ending") or kmh <= limit + tol then
     c.overT, c.flagged = 0, false
     return false
   end
   c.overT = c.overT + dt
-  if c.overT >= R.code60.overForS and not c.flagged then c.flagged = true; return true end
+  if c.overT >= forS and not c.flagged then c.flagged = true; return true end
   return false
+end
+
+-- 3.5: over R.code60Kmh while Code 60 is on.
+function M.c60Speeding(st, id, kmh, dt)
+  return speeding(st, id, kmh, dt, R.code60Kmh, R.code60.toleranceKmh, R.code60.overForS)
+end
+
+-- ── Full Course Yellow ────────────────────────────────────────────────────────────────────────
+-- NCR App.8 Art.4: 80 km/h, single file, no overtaking from the moment it's declared (4.5-4.6); ended with
+-- the same prepare-to-go-green countdown as Code 60 (4.9-4.11); the CoC can escalate it to a full Safety
+-- Car (4.12); FCY laps count (4.14). phases: "none" -> "active" -> "ending" -> "none".
+function M.newFCY() return { phase = "none", t = 0, clearT = 0, stoppedT = 0, cars = {} } end
+
+function M.callFCY(st)
+  if st.phase ~= "none" then return false end
+  st.phase, st.t, st.clearT, st.stoppedT = "active", 0, 0, 0
+  return true
+end
+
+-- ev: { hazards = bool, stoppedOnTrack = bool }. Returns "prepare_green" | "green" | "escalate_sc" | nil.
+function M.updateFCY(st, dt, ev)
+  st.t = st.t + dt
+  if st.phase == "active" then
+    st.stoppedT = ev.stoppedOnTrack and st.stoppedT + dt or 0
+    if st.stoppedT >= R.fcy.escalateAfterS then st.phase = "none"; return "escalate_sc" end
+    st.clearT = ev.hazards and 0 or st.clearT + dt
+    if st.clearT >= R.sc.clearForS then st.phase, st.t = "ending", 0; return "prepare_green" end
+  elseif st.phase == "ending" and st.t >= R.code60.greenCountdownS then
+    st.phase = "none"
+    return "green"
+  end
+  return nil
+end
+
+-- 4.5: over R.fcyKmh while the FCY is on.
+function M.fcySpeeding(st, id, kmh, dt)
+  return speeding(st, id, kmh, dt, R.fcyKmh, R.fcy.toleranceKmh, R.fcy.overForS)
+end
+
+-- Force-deploy the Safety Car (an FCY escalated to it, 4.12): skips the stopped-car timer.
+function M.deploySC(st, leaderLap)
+  if st.phase ~= "none" then return false end
+  st.phase, st.deployLap, st.clearT, st.stoppedT = "deployed", leaderLap or 0, 0, 0
+  return true
 end
 
 return M

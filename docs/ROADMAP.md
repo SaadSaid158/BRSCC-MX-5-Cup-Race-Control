@@ -49,7 +49,7 @@ Each milestone is a complete feature release.
 - **Chequered flag:** the cool-down lap with no overtaking, then into the pit lane and parc fermé (REGS 2.8).
 - **Pit lane:** speeding detection at 60 km/h.
 
-## M3 · v0.5: Neutralisations (Safety Car and Code 60 rules built as tested logic; in-game wiring outstanding; FCY awaits a decision)
+## M3 · v0.5: Neutralisations (Safety Car, Code 60 and FCY rules built as tested logic; in-game wiring outstanding)
 - **Safety Car (NCR App.8 Art.2):**
   - deployment and SC boards;
   - the AI queue at 5 car lengths or less;

@@ -89,6 +89,16 @@ R.code60 = {
   greenCountdownS = 30,       -- 3.7: "prepare to go green in less than 30 s"
 }
 
+-- Full Course Yellow, NCR Ch.12 App.8 Art.4 (speed: R.fcyKmh = 80, 4.5). Like Code 60 it's a per-event
+-- option: the BRSCC regs name only the Safety Car (REGS 2.12), the rest come from the Final Instructions.
+R.fcy = {
+  escalateAfterS = 60,        -- OURS (4.12 lets the CoC escalate): the stopped car still there this long -> SC
+  toleranceKmh = 5,           -- OURS: as Code 60
+  overForS = 2,               -- OURS
+}
+-- Which neutralisation an event uses (Settings): "sc" (REGS 2.12, default), "code60" or "fcy".
+R.neutralDefault = "sc"
+
 -- Blue flags, NCR Ch.12 App.8 1.7 b/c and App.7 1.5 (the BRSCC regs are silent).
 R.blue = {
   stationaryGapS = 2.0,     -- OURS: a lapping car within this (seconds behind) -> stationary blue ("close behind")
