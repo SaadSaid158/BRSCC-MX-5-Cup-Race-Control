@@ -27,6 +27,8 @@ local GP = require("gaps")
 local CX = require("compat")
 local P = require("points")
 local CT = require("contact")
+local TS = require("testscn")
+local testScenarios   -- Settings > Testing; defined with the scenario helpers
 
 local VERSION = "0.3.2"
 SET.load()
@@ -941,17 +943,17 @@ update = function(dt)
           else
             lapsLeft = math.ceil((sim.sessionTimeLeft or 0) / 1000 / math.max(60, CX.get(car, "bestLapTimeMs", 0) / 1000)) + 1
           end
-          local msg = AI.pitGuard(i, car, { lapsLeft = lapsLeft, rcWantsPit = #d.pending > 0,
+          local msg = AI.pitGuard(i, car, { lapsLeft = lapsLeft, rcWantsPit = #d.pending > 0 or (G.scn and G.scn.pit[i]) or false,
             now = sim.currentSessionTime / 1000, dt = dt })
           if msg then say(("%s: %s"):format(name(i), msg)) end
         end
         AI.apply(i, car, { level = (G.finished[i] or s.inPit or D.isHazard(G.det, i)) and 0 or s.level, hazardAheadM = hz,
           aheadGapM = gap, aheadKmh = aheadKmh, giveBackKmh = gb,
-          paceKmh = (G.red and R.redFlag.slowKmh)
+          paceKmh = TS.cap(G.scn or TS.new(), i, (G.red and R.redFlag.slowKmh)
             or ((G.scState and NT.scActive(G.scState)) and R.sc.paceKmh)          -- behind the Safety Car
             or (G.finished[i] and R.start.cooldownKmh)                        -- cool-down lap (REGS 2.8)
             or ((G.blue and G.blue[i] == "waved") and math.max(40, car.speedKmh * R.blue.yieldFactor))   -- App.7 1.5
-            or ((G.start and G.start.phase == "green_lap" and not (G.held and G.held[i])) and R.start.greenLapKmh or nil) })
+            or ((G.start and G.start.phase == "green_lap" and not (G.held and G.held[i])) and R.start.greenLapKmh or nil)) })
       end
     end
 
@@ -1285,6 +1287,10 @@ function script.rcSettings(dt)
         testDriver = not testDriver
       end
       ui.textWrapped("For automated in-game testing. Race control still judges the car exactly as it judges you.")
+      ui.header("Test scenarios")
+      ui.textWrapped("Make the incidents a clean race never has. Race control judges what happens like any " ..
+        "other incident. Races only; AI cars near mid-field are chosen.")
+      testScenarios()
       ui.header("Relaunch test (M1 groundwork)")
       ui.textWrapped("Restarts AC into a 3-lap race with the AI grid reversed and you last. Checks that the app " ..
         "can relaunch through Content Manager and that the grid follows the order we write.")
@@ -1351,6 +1357,76 @@ function script.rcSettings(dt)
       end
     end)
   end)
+end
+
+-- Test scenarios (Settings > Testing; testscn.lua) ------------------------------------------------
+local V3 = vec3 or function(x, y, z) return { x = x, y = y, z = z } end
+local function v3(t) return V3(t.x, t.y, t.z) end
+local function tv(p) return { x = p.x, y = p.y, z = p.z } end
+
+local function scnCars()
+  local out = {}
+  for i = 0, sim.carsCount - 1 do
+    local c = ac.getCar(i)
+    if c then
+      out[#out + 1] = { i = i, ai = c.isAIControlled and i ~= 0, sc = isSC(i), inPit = c.isInPitlane,
+        speedKmh = c.speedKmh, pos = c.racePosition }
+    end
+  end
+  return out
+end
+
+local function scnNote(text)
+  ac.log("BRSCC RC test scenario: " .. text)
+  G.scn.log[#G.scn.log + 1] = text
+end
+
+local function scnContact(kind)
+  local att, tgt = TS.pickPair(G.scn, scnCars(), 60)
+  if not att then scnNote("no pair of AI cars running together for a " .. kind .. " contact"); return end
+  local c = ac.getCar(tgt)
+  local pos, dir, vel = TS.place(kind, { pos = tv(c.position), vel = tv(c.velocity), look = tv(c.look), side = tv(c.side) })
+  physics.setCarPosition(att, v3(pos), v3(dir))
+  physics.setCarVelocity(att, v3(vel))
+  scnNote(("%s contact: %s onto %s"):format(kind, name(att), name(tgt)))
+end
+
+testScenarios = function()
+  if not G or G.kind ~= "race" then ui.text("Start a race to use these."); return end
+  G.scn = G.scn or TS.new()
+  local function btn(label, fn) if ui.button(label) then CX.guard("scenario", fn) end end
+  btn("Stop a car on track (yellows, Safety Car)", function()
+    local i = TS.pick(G.scn, scnCars(), 1, 40)[1]
+    if not i then return scnNote("no AI car running") end
+    physics.setGentleStop(i, true); G.scn.stopped[i] = true
+    scnNote(name(i) .. " stopped on track")
+  end)
+  btn("Stop two cars (automatic red flag)", function()
+    for _, i in ipairs(TS.pick(G.scn, scnCars(), 2, 40)) do
+      physics.setGentleStop(i, true); G.scn.stopped[i] = true
+      scnNote(name(i) .. " stopped on track")
+    end
+  end)
+  btn(("Slow car, %d km/h (blue flags)"):format(TS.slowKmh), function()
+    local i = TS.pick(G.scn, scnCars(), 1, 0)[1]
+    if not i then return scnNote("no AI car") end
+    G.scn.slow[i] = true
+    scnNote(name(i) .. " slowed to " .. TS.slowKmh .. " km/h")
+  end)
+  btn("Send a car into the pits (pit-lane speed)", function()
+    local i = TS.pick(G.scn, scnCars(), 1, 0)[1]
+    if not i then return scnNote("no AI car") end
+    G.scn.pit[i] = true; AI.requestPit(i)
+    scnNote(name(i) .. " sent into the pits (AC's AI may keep to the limiter itself)")
+  end)
+  btn("Rear contact", function() scnContact("rear") end)
+  btn("Side contact", function() scnContact("side") end)
+  btn("Clear scenarios", function()
+    for i in pairs(G.scn.stopped) do physics.setGentleStop(i, false) end
+    G.scn.stopped, G.scn.slow, G.scn.pit = {}, {}, {}
+    scnNote("cleared: stopped cars released, slow car back to race pace")
+  end)
+  for n = #G.scn.log, math.max(1, #G.scn.log - 5), -1 do ui.text(G.scn.log[n]) end
 end
 
 -- Race Control window: stewards' ledger + log ----------------------------------------------------

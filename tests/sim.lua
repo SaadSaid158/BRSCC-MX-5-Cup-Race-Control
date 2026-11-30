@@ -23,7 +23,8 @@ for i = 0, N - 1 do
   cars[i] = { index = i, isAIControlled = i ~= 0, speedKmh = 0, splinePosition = (0.99 - i * 0.004) % 1,
     lapCount = 0, wheelsOutside = 0, isInPitlane = false, isInPit = false, isRetired = false,
     isRaceFinished = false, isLastLapValid = true, previousLapTimeMs = 60000, racePosition = i + 1,
-    collidedWith = 0, collisionDepth = 0, baseKmh = 120, topCap = math.huge, parked = false, bestLapTimeMs = 59000 }
+    collidedWith = 0, collisionDepth = 0, look = { x = 1, y = 0, z = 0 }, side = { x = 0, y = 0, z = 1 },
+    velocity = { x = 120 / 3.6, y = 0, z = 0 }, baseKmh = 120, topCap = math.huge, parked = false, bestLapTimeMs = 59000 }
 end
 
 -- OLD_CSP=1: behave like CSP 0.2.11 (build 3465), where the car/sim state is an FFI struct and reading a
@@ -90,7 +91,8 @@ _G.physics = {
   teleportCarTo = function(i, set) rec("teleport", i, set)        -- back on its grid slot, held there
     cars[i].splinePosition, cars[i].parked = (0.99 - i * 0.004) % 1, true end,
   setCarPosition = function(i, pos, look) rec("setpos", i) end,
-  setGentleStop = function(i, on) rec("gentle", i, on); if not on then cars[i].parked = false end end,
+  setGentleStop = function(i, on) rec("gentle", i, on); cars[i].gentle = on or nil; if not on then cars[i].parked = false end end,
+  setCarVelocity = function(i, v) rec("setvel", i) end,
   setAITopSpeed = function(i, v) rec("top", i, v); cars[i].topCap = v end,
   setAIThrottleLimit = function(i, v) rec("throttle", i, v) end,
   setAICaution = function(i, v) rec("caution", i, v) end,
@@ -203,7 +205,7 @@ local function tick(n, f)
     for i = 0, N - 1 do
       local c = cars[i]
       if f then f(i, c) end
-      if not c.stopped and not c.parked then
+      if not c.stopped and not c.parked and not c.gentle then
         local v = c.isAIControlled and math.min(c.baseKmh, c.topCap) or c.baseKmh
         c.speedKmh = v
         local s = c.splinePosition + v / 3.6 * dt / L
@@ -566,6 +568,30 @@ do
   local _, n = log:gsub("Contact Driver", "")
   check("contact: one incident, not two", n == 1)
   tick(math.ceil(3 / dt))   -- car 3 back up to speed before the red flag
+end
+
+-- 10d. test scenarios (Settings > Testing): make incidents on demand
+do
+  local log = function() return table.concat(logs, " | ") end
+  local n0 = #logs
+  _G.press = "Slow car, 70 km/h (blue flags)"; tick(2)
+  local slowed
+  for i = 1, N - 1 do if cars[i].topCap and cars[i].topCap <= 70 then slowed = i end end
+  check("scenario: slow car capped at 70 km/h", slowed ~= nil and log():find("slowed to 70") ~= nil)
+  _G.press = "Clear scenarios"; tick(2)
+  check("scenario: cleared, back to race pace", cars[slowed].topCap > 70)
+  _G.press = "Stop a car on track (yellows, Safety Car)"; tick(math.ceil(8 / dt))
+  local stopped
+  for _, c in ipairs(calls) do if c[1] == "gentle" and c[3] == true then stopped = c[2] end end
+  check("scenario: a car gently stopped on track", stopped ~= nil and cars[stopped].speedKmh == 0)
+  local after = table.concat(logs, " | ", n0 + 1)
+  check("scenario: the stopped car brings out the yellows", after:find("stopped/off at .- yellow flags") ~= nil)
+  _G.press = "Rear contact"; tick(1)
+  local setpos, setvel = false, false
+  for _, c in ipairs(calls) do if c[1] == "setpos" then setpos = true elseif c[1] == "setvel" then setvel = true end end
+  check("scenario: rear contact places a car with a closing speed", setpos and setvel and log():find("rear contact:") ~= nil)
+  _G.press = "Clear scenarios"; tick(math.ceil(5 / dt))
+  check("scenario: stopped car released", cars[stopped].gentle == nil)
 end
 
 -- 11. red flag (REGS 2.6, NCR App.6 Art.9): the Clerk of the Course stops the race; the field slows,
