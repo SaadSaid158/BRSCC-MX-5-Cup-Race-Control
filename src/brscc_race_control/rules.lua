@@ -54,6 +54,27 @@ R.trackLimitsLadder = {
 R.trackLimitsQualifying = "delete_lap"            -- NCR Ch.12 App.7 Art.1.11(a)
 -- NCR Ch.12 App.6 Art.9.1(f): breaches on laps discounted by a red-flag roll-back don't count.
 R.contactLadder = { "warning", "time5", "drive_through", "dsq_session" }  -- OURS (handoff 5.2)
+-- Contact judgement (contact.lua): how the evidence maps to NCR Ch.12 App.7 1.5 / 1.8. All OURS:
+-- Motorsport UK publishes no formula for a clerk's judgement.
+R.contact = {
+  settleS = 3,             -- OURS: judge the consequence this long after the contact
+  rearOverlapM = 3.0,      -- OURS: centres this far apart along the road = nose to tail (an MX-5 is 3.9 m)
+  inLineM = 1.4,           -- OURS: ...and this close across it
+  lightTouchKmh = 8,       -- OURS: a nudge from behind under this closing speed is NFA
+  movedMs = 1.0,           -- OURS: lateral speed towards the other car = moved across
+  heldMs = 0.4,            -- OURS: under this = held its line
+  minHurtKmh = 40,         -- OURS: a speed loss only counts above this
+  hurtSpeedFraction = 0.5, -- OURS: lost half its speed = forced off / lost the place
+  spinMinMs = 4,           -- OURS: yaw only counts as a spin above this speed
+  spinCos = 0.5,           -- OURS: heading over 60 deg off the direction of travel = spun
+  pairWindowS = 2,         -- OURS: one incident per pair of cars inside this window
+}
+-- BRSCC Driving Standards Policy 2026 (standards.lua). The policy leaves "below the expected level" and
+-- the review panel's outcome to the Organisers; these are our reading.
+R.dsp = {
+  yellowAfterContactPenalties = 2,  -- OURS: two contact penalties in one meeting = below the expected level
+  redSuspendEvents = 1,             -- OURS: the panel suspends membership for the next meeting
+}
 R.jumpStart = { action = "time", seconds = 10, penaltyPoints = 0 }  -- NCR Ch.12 App.6 Art.7-8
 R.code60OvertakeTimeS = 60                  -- NCR Ch.12 App.8 Art.3.9: "1 minute or more"
 
@@ -67,6 +88,8 @@ R.scLightsOffLapFraction = function(trackLengthM)  -- NCR Ch.12 App.8 Art.2.10
   return (trackLengthM >= 3218.7) and 0.25 or 0.5 -- 2 miles
 end
 R.minQualifyingLaps = 3                     -- REGS 2.3.2
+R.penaltyPointReferral = 12                 -- NCR Ch.2 App.12 1.6: 12 points in 12 months -> National Court.
+                                            -- In this championship: excluded from the next round (agreed reading)
 
 -- Race classification, NCR Ch.12 App.9 Art.1.11: at least 80% of the winner's laps (decimals
 -- disregarded), crossing the finish line (not in the pit lane) under own power within 4 minutes of the winner.

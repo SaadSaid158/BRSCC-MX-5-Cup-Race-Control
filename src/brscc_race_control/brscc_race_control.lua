@@ -26,6 +26,7 @@ local AP = require("autoposts")
 local GP = require("gaps")
 local CX = require("compat")
 local P = require("points")
+local CT = require("contact")
 
 local VERSION = "0.3.2"
 SET.load()
@@ -297,7 +298,8 @@ local function recordMeeting()
   if not m or G.meetingRecorded then return end
   G.meetingRecorded = true
   local ledger = {}
-  for i, d in pairs(G.drivers) do ledger[name(i)] = { penaltyPoints = d.penaltyPoints, gridDrop = d.gridDrop } end
+  for i, d in pairs(G.drivers) do ledger[name(i)] = { penaltyPoints = d.penaltyPoints, gridDrop = d.gridDrop,
+    contactPenalties = d.contactPenalties or 0, contactDsq = d.contactDsq or false } end
   if G.kind == "qualifying" then
     local rows = {}
     for i = 0, sim.carsCount - 1 do
@@ -308,7 +310,13 @@ local function recordMeeting()
     MT.recordRace(m, raceRows())
   end
   MT.carryLedger(m, ledger)
-  if not MT.nextSession(m) then MT.advance(m) end   -- last session: the meeting is complete
+  if not MT.nextSession(m) then                      -- last session: the meeting is complete
+    MT.advance(m)
+    -- the Organisers' review under the Driving Standards Policy (warnings are issued by the season)
+    for _, r in ipairs(MT.standardsReview(m)) do
+      say(("Driving standards: %s - %s Warning due (%s)"):format(r.name, r.outcome == "red" and "Red" or "Yellow", r.reason), false, true)
+    end
+  end
   saveMeeting(m)
 end
 
@@ -765,6 +773,48 @@ update = function(dt)
           end
         elseif not sn.inPit then ps.overT, ps.done, ps.top = 0, false, nil end
       end
+    end)
+  end
+
+  -- 1f. contact judgements (NCR Ch.12 App.7 1.5 / 1.8): judged R.contact.settleS after the contact,
+  -- once the consequence is known; the verdict goes through the stewards' contact ladder.
+  if G.incidents and #G.incidents > 0 then
+    CX.guard("contacts", function()
+      local keep = {}
+      for _, inc in ipairs(G.incidents) do
+        if not inc.judged and G.clock - inc.t >= R.contact.settleS then
+          inc.judged = true
+          local after = {}
+          for k, i in ipairs({ inc.a, inc.b }) do
+            local c = ac.getCar(i)
+            after[k] = c and { speedKmh = c.speedKmh, spun = CT.spun(c.look, c.velocity) } or nil
+          end
+          local v = CT.judge(inc.ea, inc.eb, after[1], after[2])
+          local culprit = v.atFault == "a" and inc.a or (v.atFault == "b" and inc.b or nil)
+          local who = culprit and name(culprit) or (name(inc.a) .. " / " .. name(inc.b))
+          local other = culprit and name(culprit == inc.a and inc.b or inc.a) or nil
+          local text = ("Contact %s%s: %s - %s%s"):format(who, other and (" with " .. other) or "",
+            v.verdict == "nfa" and "NFA" or (v.verdict == "noted" and "noted" or "penalty"), v.reason,
+            v.ref and (" (" .. v.ref .. ")") or "")
+          G.contacts[#G.contacts + 1] = ("[%s] %s"):format(fmtTime(sim.currentSessionTime), text)
+          if culprit and G.drivers[culprit] then
+            local car, d = ac.getCar(culprit), G.drivers[culprit]
+            local dec = ST.contact(d, v.verdict, ctxFor(car), { reason = v.reason, ref = v.ref })
+            if v.verdict == "penalty" then
+              ac.log("BRSCC RC: " .. text)   -- the evidence line; apply() announces the decision
+              d.contactPenalties = (d.contactPenalties or 0) + 1
+              if dec and dec.kind == "dsq_session" then d.contactDsq = true end
+              apply(culprit, car, dec, "causing a collision with " .. other)
+            else
+              say(text, culprit == 0 or inc.a == 0 or inc.b == 0, false)
+            end
+          else
+            say(text, inc.a == 0 or inc.b == 0, false)
+          end
+        end
+        if not inc.judged then keep[#keep + 1] = inc end
+      end
+      G.incidents = keep
     end)
   end
 
@@ -1386,9 +1436,24 @@ ac.onCarCollision(-1, function(i)
   local car = ac.getCar(i)
   if not car then return end
   local with = car.collidedWith
-  G.contacts[#G.contacts + 1] = ("[%s] %s contact with %s at %.3f spline, %.0f km/h, depth %.2f m"):format(
-    fmtTime(sim.currentSessionTime), name(i), with == 0 and "track/wall" or name(with - 1),
-    car.splinePosition, car.speedKmh, car.collisionDepth)
+  if with == 0 then return end                       -- the track or a wall: damage only, not a stewards' matter
+  local j = with - 1
+  local other = ac.getCar(j)
+  if not other or isSC(i) or isSC(j) then return end
+  -- not judged: cars in the pit lane, cars held on the grid or under the red flag
+  local function parked(k, c) return c.isInPitlane or (G.held and G.held[k] and not G.startDone) or (G.red and G.red.held[k]) end
+  if parked(i, car) or parked(j, other) then return end
+  G.incidents = G.incidents or {}
+  local a, b = math.min(i, j), math.max(i, j)
+  for _, inc in ipairs(G.incidents) do
+    if inc.a == a and inc.b == b and G.clock - inc.t < R.contact.pairWindowS then return end   -- one incident
+  end
+  local function ev(c)
+    local function v(p) return { x = p.x, y = p.y, z = p.z } end   -- a copy: CSP reuses the struct
+    return { pos = v(c.position), vel = v(c.velocity), look = v(c.look), speedKmh = c.speedKmh }
+  end
+  local ca, cb = ac.getCar(a), ac.getCar(b)
+  G.incidents[#G.incidents + 1] = { a = a, b = b, t = G.clock, ea = ev(ca), eb = ev(cb) }
 end)
 
 init()

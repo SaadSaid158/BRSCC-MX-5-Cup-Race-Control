@@ -69,6 +69,7 @@ Each milestone is a complete feature release.
 - **Contact judgements:** the evidence (positions, speeds, line, who was ahead) goes to a verdict of NFA, Noted or a penalty, and the reasons are logged.
 - Penalty points and the 12-point ban (NCR Ch.2 App.12).
 - **The BRSCC Driving Standards Policy:** Yellow and Red Warnings, review outcomes, and exclusion from the next round, the same for every driver.
+- *Progress (2026-11-30):* contact judgements in-game (contact.lua, sim 10c), the 12-point referral and the 2026 Driving Standards Policy (standards.lua) in the meeting and season. Not yet run in-game.
 
 ## M5 · v0.7: Championship
 - The season file and the 2026 calendar.

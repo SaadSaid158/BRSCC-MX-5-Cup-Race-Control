@@ -84,7 +84,7 @@ _G.ac = {
   accessAppWindow = function(n)
     return { valid = function() return true end, move = function(self, p) rec("move", n, p.x, p.y); return self end }
   end,
-  onCarCollision = function() end,
+  onCarCollision = function(_, f) _G.COLLIDE = f end,
 }
 _G.physics = {
   teleportCarTo = function(i, set) rec("teleport", i, set)        -- back on its grid slot, held there
@@ -545,6 +545,27 @@ do
   tick(40)
   cars[6].isInPitlane = false; cars[6].baseKmh = 120
   check("pit speeding reported", table.concat(logs, " | "):find("Driver 6: pit lane speeding, 80 km/h") ~= nil)
+end
+
+-- 10c. contact (NCR Ch.12 App.7 1.8): car 4 runs into the back of car 3 and spins it
+do
+  local fwd = { x = 1, y = 0, z = 0 }
+  cars[4].splinePosition = (cars[3].splinePosition - 3.8 / L) % 1
+  cars[4].lapCount = cars[3].lapCount
+  tick(1)
+  cars[3].look, cars[3].velocity, cars[3].speedKmh = fwd, { x = 100 / 3.6, y = 0, z = 0 }, 100
+  cars[4].look, cars[4].velocity, cars[4].speedKmh = fwd, { x = 125 / 3.6, y = 0, z = 0 }, 125
+  cars[4].collidedWith = 4; _G.COLLIDE(4)
+  cars[3].collidedWith = 5; _G.COLLIDE(3)                 -- AC reports it for both cars: one incident
+  cars[3].look, cars[3].stopped = { x = 0, y = 0, z = 1 }, true
+  tick(math.ceil(3.5 / dt))
+  cars[3].look, cars[3].stopped = fwd, false
+  cars[3].collidedWith, cars[4].collidedWith = 0, 0
+  local log = table.concat(logs, " | ")
+  check("contact: judged against the car behind", log:find("Contact Driver 4 with Driver 3: penalty") ~= nil)
+  local _, n = log:gsub("Contact Driver", "")
+  check("contact: one incident, not two", n == 1)
+  tick(math.ceil(3 / dt))   -- car 3 back up to speed before the red flag
 end
 
 -- 11. red flag (REGS 2.6, NCR App.6 Art.9): the Clerk of the Course stops the race; the field slows,

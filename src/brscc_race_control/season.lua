@@ -6,11 +6,12 @@
 -- rounds can't be dropped unless the driver took part in the final; penalty points x3 deducted.
 local R = require("rules")
 local P = require("points")
+local DS = require("standards")
 
 local M = {}
 
 function M.new(id, entries)
-  return { id = id, entries = entries, event = 1, rounds = {}, penaltyPoints = {}, finalEntrants = {} }
+  return { id = id, entries = entries, event = 1, rounds = {}, penaltyPoints = {}, finalEntrants = {}, dsp = DS.new() }
 end
 
 -- the next event on the calendar, or nil when the season is over
@@ -41,8 +42,29 @@ function M.addMeeting(s, m)
   end
   for name, d in pairs(m.drivers or {}) do
     s.penaltyPoints[name] = (s.penaltyPoints[name] or 0) + (d.penaltyPoints or 0)
+    DS.issue(s.dsp, name, d, s.event)
   end
   s.event = s.event + 1
+end
+
+-- Drivers at or over the penalty-point referral threshold (NCR Ch.2 App.12 1.6): excluded from the
+-- next round. The season runs inside 12 months, so its total is the 12-month total.
+function M.referred(s)
+  local out = {}
+  for name, pp in pairs(s.penaltyPoints) do if pp >= R.penaltyPointReferral then out[#out + 1] = name end end
+  table.sort(out)
+  return out
+end
+
+-- Drivers who can't race the next event: referred over penalty points, or suspended after a Red Warning.
+function M.excluded(s)
+  local out, seen = {}, {}
+  for _, n in ipairs(M.referred(s)) do out[#out + 1] = n; seen[n] = true end
+  for n in pairs(s.dsp.suspended) do
+    if not seen[n] and DS.suspendedFor(s.dsp, n, s.event) then out[#out + 1] = n end
+  end
+  table.sort(out)
+  return out
 end
 
 -- Standings: { {name=, total=, raw=, dropped = {round=true}, penaltyPoints=}, ... } best first.

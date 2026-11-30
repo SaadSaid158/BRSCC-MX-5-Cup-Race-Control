@@ -6,6 +6,7 @@
 -- Drivers are identified by name: CM renames the AI at every launch, so the meeting owns the entry
 -- list and writes it back each time.
 local R = require("rules")
+local DS = require("standards")
 local P = require("points")
 
 local M = {}
@@ -27,7 +28,7 @@ function M.new(id, track, entries, opts)
   local m = { id = id, track = track, entries = entries, session = 1, results = {}, grids = {}, sessions = sessions,
     opts = { qualiMinutes = opts and opts.qualiMinutes or 15, raceLaps = opts and opts.raceLaps or 10, races = races },
     drivers = {} }
-  for _, e in ipairs(entries) do m.drivers[e.name] = { points = 0, penaltyPoints = 0, gridDrop = 0 } end
+  for _, e in ipairs(entries) do m.drivers[e.name] = { points = 0, penaltyPoints = 0, gridDrop = 0, contactPenalties = 0, contactDsq = false } end
   return m
 end
 
@@ -139,8 +140,22 @@ function M.carryLedger(m, ledger)
     if d then
       d.penaltyPoints = d.penaltyPoints + (l.penaltyPoints or 0)
       d.gridDrop = d.gridDrop + (l.gridDrop or 0)
+      d.contactPenalties = (d.contactPenalties or 0) + (l.contactPenalties or 0)
+      d.contactDsq = d.contactDsq or l.contactDsq or false
     end
   end
+end
+
+-- The Organisers' review of the meeting under the BRSCC Driving Standards Policy 2026: the drivers due a
+-- Yellow or Red Warning -> { {name=, outcome=, reason=}, ... } by name. The season issues them.
+function M.standardsReview(m)
+  local out = {}
+  for name, d in pairs(m.drivers) do
+    local o, why = DS.review(d)
+    if o ~= "nfa" then out[#out + 1] = { name = name, outcome = o, reason = why } end
+  end
+  table.sort(out, function(a, b) return a.name < b.name end)
+  return out
 end
 
 -- Move to the next session and work out its grid (nil for qualifying: cars leave the pits).

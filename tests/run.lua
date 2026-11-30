@@ -595,6 +595,57 @@ do
   eq("season: total after drops and penalty points", me.total, 91)
   eq("season: penalty points carried", me.penaltyPoints, 3)
   eq("season: A's raw (98+100+98+98+100)", a.raw, 494)
+  eq("season: 3 penalty points isn't a referral", #SN.referred(s), 0)
+  s.penaltyPoints.A = 12
+  eq("season: 12 penalty points -> referred (NCR Ch.2 App.12 1.6)", SN.referred(s)[1], "A")
+end
+
+do -- contact judgement (NCR Ch.12 App.7 1.5 / 1.8)
+  local CT = require("contact")
+  local fwd = { x = 0, y = 0, z = 1 }
+  local function car(x, z, vx, kmh) return { pos = { x = x, y = 0, z = z }, vel = { x = vx, y = 0, z = kmh / 3.6 }, look = fwd, speedKmh = kmh } end
+  local ok, spun = { spun = false, speedKmh = 100 }, { spun = true, speedKmh = 30 }
+  local v = CT.judge(car(0, 0, 0, 120), car(0, 3.8, 0, 100), ok, spun)
+  eq("contact: rear-end that spins the car ahead -> penalty", v.verdict, "penalty")
+  eq("contact: ...against the car behind", v.atFault, "a")
+  v = CT.judge(car(0, 3.8, 0, 100), car(0, 0, 0, 120), spun, ok)
+  eq("contact: same, cars the other way round -> b at fault", v.atFault, "b")
+  eq("contact: rear-end, no consequence, 20 km/h closing -> noted", CT.judge(car(0, 0, 0, 120), car(0, 3.8, 0, 100), ok, ok).verdict, "noted")
+  eq("contact: light nudge from behind -> NFA", CT.judge(car(0, 0, 0, 104), car(0, 3.8, 0, 100), ok, ok).verdict, "nfa")
+  v = CT.judge(car(0, 0, -2, 110), car(-1.8, 0.5, 0, 110), ok, spun)
+  eq("contact: moved across onto a car alongside and spun it -> penalty", v.verdict, "penalty")
+  eq("contact: ...against the car that moved", v.atFault, "a")
+  eq("contact: moved across, no consequence -> noted", CT.judge(car(0, 0, -2, 110), car(-1.8, 0.5, 0, 110), ok, ok).verdict, "noted")
+  v = CT.judge(car(0, 0, -1.5, 110), car(-1.8, 0.5, 1.5, 110), ok, spun)
+  eq("contact: both moved together -> racing incident, noted, no one at fault", v.verdict .. tostring(v.atFault), "notednil")
+  eq("contact: side touch, both held, nothing happened -> NFA", CT.judge(car(0, 0, 0, 110), car(-1.8, 0.5, 0, 110), ok, ok).verdict, "nfa")
+  eq("contact: spun = heading 90 deg off travel", CT.spun({ x = 1, y = 0, z = 0 }, { x = 0, y = 0, z = 20 }), true)
+  eq("contact: not spun when crawling", CT.spun({ x = 1, y = 0, z = 0 }, { x = 0, y = 0, z = 1 }), false)
+end
+
+do -- BRSCC Driving Standards Policy 2026
+  local DS = require("standards")
+  local st = DS.new()
+  eq("dsp: one contact penalty -> NFA", DS.issue(st, "A", { contactPenalties = 1 }, 1), "nfa")
+  eq("dsp: two in a meeting -> Yellow Warning", DS.issue(st, "A", { contactPenalties = 2 }, 1), "yellow")
+  eq("dsp: Yellow alone doesn't suspend", DS.suspendedFor(st, "A", 2), false)
+  eq("dsp: second Yellow of the season -> Red Warning", DS.issue(st, "A", { contactPenalties = 2 }, 3), "red")
+  eq("dsp: Red -> suspended for the next meeting", DS.suspendedFor(st, "A", 4), true)
+  eq("dsp: ...and back after it", DS.suspendedFor(st, "A", 5), false)
+  eq("dsp: contact DSQ -> straight to Red", DS.issue(st, "B", { contactDsq = true }, 2), "red")
+  eq("dsp: B suspended for event 3", DS.suspendedFor(st, "B", 3), true)
+
+  local MT, SN = require("meeting"), require("season")
+  local m = MT.new("t", "trk", { { name = "A" }, { name = "B" } }, {})
+  MT.carryLedger(m, { A = { contactPenalties = 1 } })
+  MT.carryLedger(m, { A = { contactPenalties = 1 }, B = { contactPenalties = 1 } })
+  local rv = MT.standardsReview(m)
+  eq("dsp: meeting review sums contact penalties across its races", #rv == 1 and rv[1].name .. rv[1].outcome, "Ayellow")
+  local s = SN.new("s", { { name = "A" }, { name = "B" } })
+  m.drivers.A.contactDsq = true
+  m.results = {}
+  SN.addMeeting(s, m)
+  eq("dsp: season issues the Red and excludes A from the next event", table.concat(SN.excluded(s), ","), "A")
 end
 
 print(("%d passed, %d failed"):format(pass, fail))

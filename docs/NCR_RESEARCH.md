@@ -206,3 +206,11 @@ Source: [the BRSCC 2026 MX-5 regs PDF](https://brscc.co.uk/wp-content/uploads/20
 - **2.14:** parc fermé starts at the chequered flag (qualifying and races). No work on the cars; cars in the pit lane go straight to parc fermé.
 - **Blue flags and lapping:** not in the BRSCC regs, so the NCR applies: App.8 1.7 (stationary = a faster car close behind; waved = it's trying to pass) and App.7 1.5 (let it by at the first opportunity).
 - **Player teleport at the flag:** AC itself, not this app, sends the player car to the pits when they finish. CSP's `[AI_RACE_COOLDOWN]` in `new_behaviour.ini` is an AI-only cool-down lap (off by default). Whether a Lua app can keep the player on track for a cool-down lap is **open; check in-game**.
+
+## 14. BRSCC Driving Standards Policy 2026 (dated 01 January 2026, brscc.co.uk)
+- Applies to every BRSCC championship as regulations. The Organisers may investigate any incident, even one the Clerk of the Course already dealt with (or didn't penalise).
+- **Outcomes:** No Further Action; **Yellow Warning** (standards fell below the expected level); **Red Warning** (significantly below, or **two Yellow Warnings in a season**).
+- A Red Warning goes to a three-person review panel of BRSCC directors. The outcome "includes, but not be limited to": NFA, suspension of club membership, or expulsion. No racing membership = no entry accepted.
+- Appeals within 7 days to a three-director panel; no suspensive effect. Not refusing in-car video is also grounds for a Yellow Warning (no equivalent for us).
+- **Ours (R.dsp, OURS):** two contact penalties in one meeting = a Yellow Warning; a contact DSQ = a Red Warning; the panel's outcome = suspended for the next meeting. The same for every driver.
+- **Contact judgement (R.contact, all OURS):** NCR App.7 1.8 (causing a collision) and 1.5 (one move, a car's width, no forcing off). Nose-to-tail: the car behind is at fault if the car ahead spun or lost half its speed. Alongside: the car that moved across while the other held its line is at fault. Both moving = racing incident (Noted). No consequence = Noted or NFA.
