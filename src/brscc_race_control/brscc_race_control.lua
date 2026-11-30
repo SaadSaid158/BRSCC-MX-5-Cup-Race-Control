@@ -16,6 +16,8 @@ local MT = require("meeting")
 local RI = require("raceini")
 local RN = require("racenum")
 local SP = require("startproc")
+local BF = require("blueflags")
+local CDN = require("cooldown")
 local HC = require("hud_common")
 local SET = require("settings")
 local AP = require("autoposts")
@@ -595,6 +597,37 @@ update = function(dt)
     end)
   end
 
+  -- 1c. blue flags (NCR App.8 1.7 b/c, App.7 1.5) and the cool-down lap (REGS 2.8), races only
+  if G.kind == "race" and running and (not SET.get("standingStart") or G.startDone) then
+    CX.guard("blue", function()
+      G.bf, G.blue, G.cd = G.bf or BF.new(), G.blue or {}, G.cd or CDN.new()
+      for i, si in pairs(snap) do
+        local p0, best = si.lap + si.spline, nil
+        if not G.finished[i] and not si.inPit then
+          for j, sj in pairs(snap) do
+            local d = (sj.lap + sj.spline) - p0          -- one lap up and physically behind = lapping it
+            if j ~= i and not sj.inPit and d > 0.5 and d < 1 then
+              local g = (1 - d) * L / math.max(sj.speed / 3.6, 10)
+              if not best or g < best then best = g end
+            end
+          end
+        end
+        local sig = BF.signal(best)
+        G.blue[i] = sig
+        if BF.atPost(G.bf, i, S.at(G.map, si.spline), sig) then
+          say(("%s: ignored waved blue flags at 3 posts (NCR App.8 1.7c) - reported to the stewards"):format(name(i)), i == 0)
+        end
+        if G.finished[i] then CDN.finished(G.cd, i) end
+      end
+      local prog = {}
+      for i, si in pairs(snap) do if G.finished[i] and not si.inPit then prog[i] = si.lap + si.spline end end
+      for _, ps in ipairs(CDN.check(G.cd, prog)) do
+        say(("%s passed %s after the chequered flag (REGS 2.8 II) - reported to the stewards"):format(name(ps.passer), name(ps.passed)),
+          ps.passer == 0)
+      end
+    end)
+  end
+
   -- 2. hazards -> sector flags
   if running and G.kind == "race" and not G.greenSeen then G.greenSeen = true; D.raceStarted(G.det, snap) end
   local hazards, fresh = D.hazards(G.det, snap, dt)
@@ -842,6 +875,12 @@ local function buildView()
     personal = { lamps = { "bw" }, number = num, title = "BLACK / WHITE", line1 = "Track limits warning", line2 = "next breach: +5 s" }
   end
   v.flag = course or personal          -- course flags are safety-critical: they take the big panel
+  local blue = G.blue and G.blue[0]
+  if not v.flag and blue then
+    v.flag = { lamps = { "blue" }, title = blue == "waved" and "BLUE FLAG · WAVED" or "BLUE FLAG",
+      line1 = blue == "waved" and "A faster car is trying to pass: let it by" or "A faster car is close behind",
+      line2 = "NCR App.8 1.7" }
+  end
   local sv = G.startView
   if sv and not G.startDone then
     if sv.greenLap then v.flag = { lamps = { "green" }, title = "GREEN FLAG LAP", line1 = "Pole sets the pace · no overtaking",
@@ -918,7 +957,7 @@ local function buildView()
   if pend then v.record.dtLapsLeft = math.max(0, R.serveWithinLaps - (me.lapCount - pend.notifiedLap)) end
 
   -- race mode extras: flag only at the post, boards at the line, pit board once a lap
-  v.postFlag = course
+  v.postFlag = course or (blue and v.flag) or nil
   local sinceLine = G.lineT and (now - G.lineT) or 1e9
   if personal and sinceLine < 8 then v.lineBoard = personal end
   if G.kind == "race" and sinceLine < 8 then
