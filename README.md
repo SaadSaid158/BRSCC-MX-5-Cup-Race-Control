@@ -18,7 +18,7 @@ I'm using it to train for a real MX-5 Cup season, so the aim is realism over con
 - **Stewards:** drive-through and stop-go penalties, time penalties, penalty points and championship points. The **same consequences apply to every driver**, you included.
 - **Race meetings:** qualifying then three races (two at Oulton Park), with the grids set from qualifying and the previous race, grid penalties applied, and the same field of drivers all meeting. The app relaunches AC between sessions.
 - **Results:** classification per the Motorsport UK rules (80% of the winner's laps, across the line within 4 minutes of the winner), championship points, and meeting standings, live in a results panel.
-- **HUD:** seven movable glass panels: flags, lap and sectors, race-control messages, timing, track limits and penalties, pit board, and results. Each car's real race number is read from its livery. *Practice* mode shows everything; *Race* mode is realistic: flags only at the post, boards at the line, a pit board once a lap.
+- **HUD:** seven movable panels in the standard Assetto Corsa app style (flags, lap and sectors, race-control messages, timing, track limits and penalties, pit board, results), with real flag images. Each car's real race number is read from its livery. *Practice* mode shows everything; *Race* mode is realistic: flags only at the post, boards at the line, a pit board once a lap.
 - **Reports:** after each session you get provisional results, the race-control log, and evidence files.
 
 ## Install
@@ -29,7 +29,7 @@ I'm using it to train for a real MX-5 Cup season, so the aim is realism over con
 5. Start any **offline** session. The app runs automatically. Its windows are in the CSP app bar on the right of the screen, all named **BRSCC …**.
 
 ## Using it
-**Panels.** Turn each BRSCC panel on from the app bar and drag it where you want it. CSP remembers the layout. On a fresh install they're placed for you. To place them by hand, tick **Settings → Display → Arrange panels**: every panel shows sample content, marked SAMPLE. Untick it before you race. **Reset panel layout** puts them back. **Glass panels** switches between frosted glass and solid black.
+**Panels.** Turn each BRSCC panel on from the app bar and drag it where you want it. CSP remembers the layout. On a fresh install they're placed for you. To place them by hand, tick **Settings → Display → Arrange panels**: every panel shows sample content, marked SAMPLE. Untick it before you race. **Reset panel layout** puts them back.
 
 **A race meeting.**
 1. Start any race at the track from Content Manager.

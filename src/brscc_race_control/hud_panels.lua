@@ -47,14 +47,14 @@ function M.strip(v, arrange)
   local s, st = v.scale, v.strip
   local w, pad = 640 * s, 12 * s
   local h = 64 * s
-  H.panel(w, h)
+  H.panel(w, h, "LAP & SECTORS")
   local bx, bw, by, bh = pad, w - 2 * pad, 26 * s, 10 * s
   if st.postName then H.text(st.postName:upper(), 14 * s, pad, 6 * s, C.mute, F.label) end
   H.text("S/F", 13 * s, w - pad, 6 * s, C.mute, F.label, 1)
   local posts = st.posts
   local function segCol(seg)
     if seg.level > 0 then return C.yellow elseif seg.green then return C.green end
-    return v.glass and C.segGlass or C.seg      -- frosted glass swallows a 10% segment
+    return C.seg      -- frosted glass swallows a 10% segment
   end
   for k = 1, #posts do
     local a = posts[k].from
@@ -74,7 +74,7 @@ function M.strip(v, arrange)
     H.rect(bx + c.s * bw - 1 * s, by + bh + 4 * s, 2 * s, 8 * s, c.hazard and C.red or C.car, H.inner(1))
   end
   local mx = bx + st.me * bw                      -- you: a marker above the bar
-  ui.drawTriangleFilled(vec2(mx - 6 * s, by - 9 * s), vec2(mx + 6 * s, by - 9 * s), vec2(mx, by - 1 * s), C.timing)
+  H.tri({ mx - 6 * s, by - 9 * s }, { mx + 6 * s, by - 9 * s }, { mx, by - 1 * s }, C.timing)
   return w, h
 end
 
@@ -89,7 +89,7 @@ function M.messages(v, arrange)
   local tw = H.measure(tk.text, size)
   local inset = 6 * s
   local w, h = inset + tagW + pad + tw + pad, 38 * s
-  H.panel(w, h)
+  H.panel(w, h, "RACE CONTROL")
   H.rect(inset, inset, tagW, h - 2 * inset, tk.col or C.timing, H.inner(8))
   H.text(tag, 15 * s, inset + pad, 10 * s, C.black, F.label)
   H.text(tk.text, size, inset + tagW + pad, 8 * s, C.ink)
@@ -118,7 +118,7 @@ function M.timing(v, arrange)
     { "BEST", "", r.best or "-" },
   }
   local h = headH + #rows * rowH + 8 * s
-  H.panel(w, h)
+  H.panel(w, h, "TIMING")
   if r.pos then
     local pw = H.measure("P" .. r.pos, 48 * s, F.num)
     H.text("P" .. r.pos, 48 * s, pad, 2 * s, C.timing, F.num)
@@ -128,10 +128,7 @@ function M.timing(v, arrange)
   if r.subText then H.text(r.subText:upper(), 13 * s, w - pad, 36 * s, C.mute, F.label, 1) end
   local y = headH
   for k, row in ipairs(rows) do
-    if k % 2 == 1 then
-      if v.glass then H.rect(6 * s, y + 1 * s, w - 12 * s, rowH - 2 * s, C.inset, H.inner(7))
-      else H.rect(1, y, w - 2, rowH, C.plate) end
-    end
+    if k % 2 == 1 then H.rect(0, y, w, rowH, C.row) end
     H.text(row[1], 13 * s, pad, y + 8 * s, C.mute, F.label)
     H.text(row[2], 17 * s, pad + 58 * s, y + 5 * s, C.ink)
     H.text(row[3], 20 * s, w - pad, y + 3 * s, C.ink, F.num, 1)
@@ -155,11 +152,11 @@ function M.record(v, arrange)
   if rc.dsq then lines[#lines + 1] = { "DISQUALIFIED", C.red } end
   if #lines == 0 then lines[1] = { "NONE", C.mute } end
   local h = (96 + 24 * #lines) * s
-  H.panel(w, h)
+  H.panel(w, h, "TRACK LIMITS & PENALTIES")
   H.text("TRACK LIMITS", 13 * s, pad, 10 * s, C.mute, F.label)
   local pipW = (w - 2 * pad - 5 * 4 * s) / 6
   for k = 1, 6 do
-    local col = v.glass and C.segGlass or C.seg
+    local col = C.seg
     if k <= (rc.tl or 0) then col = (k >= 5) and C.red or C.amber end
     H.rect(pad + (k - 1) * (pipW + 4 * s), 30 * s, pipW, 6 * s, col, H.inner(3))
   end
@@ -197,7 +194,7 @@ function M.results(v, arrange)
   local w = pad + tableW + (rs.standings and (18 * s + standW) or 0) + pad
   local nRows = math.max(#rs.rows, rs.standings and #rs.standings or 0)
   local h = 40 * s + (nRows + 1) * rowH + (rs.note and 24 * s or 8 * s) + 8 * s
-  H.panel(w, h)
+  H.panel(w, h, "RESULTS")
   H.text(rs.title, 22 * s, pad, 6 * s, C.ink, F.num)
   if rs.sub then H.text(rs.sub, 12 * s, pad + tableW, 14 * s, C.mute, F.label, 1) end
   local y = 40 * s
@@ -208,7 +205,7 @@ function M.results(v, arrange)
   end
   y = y + rowH
   for k, r in ipairs(rs.rows) do
-    if k % 2 == 1 then H.rect(pad, y, tableW, rowH, v.glass and C.inset or C.plate, H.inner(7)) end
+    if k % 2 == 1 then H.rect(pad, y, tableW, rowH, C.row, H.inner(7)) end
     local vals = { r.pos, r.no or "", r.name, tostring(r.laps), r.time, r.pen, r.pts }
     x = pad
     for i, c in ipairs(cols) do
@@ -229,7 +226,7 @@ function M.results(v, arrange)
     local sy = 40 * s + rowH
     H.text("PTS", 11 * s, sx + standW - 6 * s, 40 * s + 5 * s, C.mute, F.label, 1)
     for k, st in ipairs(rs.standings) do
-      if k % 2 == 1 then H.rect(sx, sy, standW, rowH, v.glass and C.inset or C.plate, H.inner(7)) end
+      if k % 2 == 1 then H.rect(sx, sy, standW, rowH, C.row, H.inner(7)) end
       H.text(tostring(k), 15 * s, sx + 6 * s, sy + 2 * s, C.ink, F.num)
       H.text(st[1], 15 * s, sx + 28 * s, sy + 2 * s, C.ink)
       H.text(tostring(st[2]), 15 * s, sx + standW - 6 * s, sy + 2 * s, C.ink, F.num, 1)

@@ -880,9 +880,10 @@ local function hudWindow(draw)
   if not G or not G.kind or sim.isOnlineRace or not ac.getCar(0) then return end
   local ok, err = pcall(function()
     if viewAt ~= G.clock or not viewCache then viewCache, viewAt = buildView(), G.clock end
-    HC.ctx = viewCache
+    HC.ctx, HC.oy = viewCache, 0
     local w, h = draw(viewCache, arrange)
-    if w then ui.dummy(vec2(w, h)) end
+    if w then ui.dummy(vec2(w, h + HC.oy)) end   -- + the AC-style title strip
+    HC.oy = 0
   end)
   if not ok then
     G.hudErr = tostring(err)
@@ -958,7 +959,6 @@ function script.rcSettings(dt)
       radio("Race: realistic (flags at the post, boards at the line, pit board) [basic]", "hudMode", "race")
       ui.header("Size")
       slider("HUD scale", "hudScale", 0.6, 1.5, "%.2f")
-      check("Glass panels (the blur needs CSP Graphics Adjustments; the tint works without)", "hudGlass")
       ui.header("Layout")
       if ui.checkbox("Arrange panels: show every panel with sample content", arrange) then arrange = not arrange end
       ui.textWrapped("Each panel is its own app window: drag it where you want it, and switch it on or off " ..
