@@ -22,7 +22,7 @@ local GP = require("gaps")
 local CX = require("compat")
 local P = require("points")
 
-local VERSION = "0.3.0"
+local VERSION = "0.3.1"
 SET.load()
 local sim = ac.getSim()
 local G = nil
@@ -289,6 +289,7 @@ local function recordMeeting()
     MT.recordRace(m, raceRows())
   end
   MT.carryLedger(m, ledger)
+  if not MT.nextSession(m) then MT.advance(m) end   -- last session: the meeting is complete
   saveMeeting(m)
 end
 
@@ -1058,8 +1059,6 @@ local function meetingUI()
   local m = meetingNow()
   ui.header("BRSCC meeting")
   if not m then
-    ui.textWrapped("Qualifying, then races 1, 2 and 3 (REGS 2.3.3). The app sets each grid and relaunches AC " ..
-      "between sessions; this field of drivers stays the same all meeting.")
     local q, qc = ui.slider("##qmin", meetQualiMin, 5, 30, "Qualifying: %.0f min", true)
     if qc then meetQualiMin = q end
     local l, lc = ui.slider("##rlaps", meetRaceLaps, 3, 25, "Races: %.0f laps", true)
@@ -1072,6 +1071,8 @@ local function meetingUI()
       saveMeeting(nm)
       relaunch(nm, nil)
     end
+    ui.textWrapped("Qualifying, then races 1, 2 and 3 (REGS 2.3.3). The app sets each grid and relaunches AC " ..
+      "between sessions; this field of drivers stays the same all meeting.")
     return
   end
   local cur = MT.current(m)

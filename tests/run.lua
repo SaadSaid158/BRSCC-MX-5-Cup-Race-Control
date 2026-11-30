@@ -395,6 +395,18 @@ do
   eq("standings leader", MT.standings(m)[1].name, "Me")
 end
 
+-- post names from sections.ini (the and/or trap named every post after the first section)
+do
+  local AP = require("autoposts")
+  local secs = AP.sectionsFromIni({ sections = {
+    SECTION_0 = { IN = { 0.953 }, OUT = { 1 }, TEXT = { "Pits Straight" } },
+    SECTION_1 = { IN = { 0 }, OUT = { 0.027 }, TEXT = { "Pits Straight" } },
+    SECTION_2 = { IN = { 0.065 }, OUT = { 0.128 }, TEXT = { "Abbey" } } } })
+  eq("posts: mid-lap point is in no section", AP.sectionName(secs, 0.5), nil)
+  eq("posts: Abbey found", AP.sectionName(secs, 0.1), "Abbey")
+  eq("posts: pit straight across the line", AP.sectionName(secs, 0.99), "Pits Straight")
+end
+
 -- race numbers --------------------------------------------------------------------------------------
 do
   local RN = require("racenum")

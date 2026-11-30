@@ -89,10 +89,15 @@ local function sectionName(sections, s)
   if not sections then return nil end
   for _, sec in ipairs(sections) do
     local a, b = sec.from, sec.to
-    local inside = (a <= b) and (s >= a and s <= b) or (s >= a or s <= b)
+    -- (not `a <= b and X or Y`: when X is false that falls through to Y, and every point matched the
+    -- first section, so most posts were named after the pit straight)
+    local inside
+    if a <= b then inside = s >= a and s <= b else inside = s >= a or s <= b end
     if inside then return sec.name end
   end
 end
+
+M.sectionName = sectionName   -- for the unit tests
 
 function M.build(pos, lengthM, opts)
   opts = opts or {}
