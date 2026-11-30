@@ -89,6 +89,7 @@ _G.ac = {
 _G.physics = {
   teleportCarTo = function(i, set) rec("teleport", i, set)        -- back on its grid slot, held there
     cars[i].splinePosition, cars[i].parked = (0.99 - i * 0.004) % 1, true end,
+  setCarPosition = function(i, pos, look) rec("setpos", i) end,
   setGentleStop = function(i, on) rec("gentle", i, on); if not on then cars[i].parked = false end end,
   setAITopSpeed = function(i, v) rec("top", i, v); cars[i].topCap = v end,
   setAIThrottleLimit = function(i, v) rec("throttle", i, v) end,
@@ -534,6 +535,18 @@ do
   end)
   check("blue: ignoring waved blues is reported", table.concat(logs, " | "):find("Driver 5: ignored waved blue") ~= nil)
   check("blue: the lapping car isn't reported", table.concat(logs, " | "):find("Driver 2: ignored waved blue") == nil)
+end
+
+-- 11. red flag (REGS 2.6, NCR App.6 Art.9): the Clerk of the Course stops the race; the field slows,
+--     stops on the grid; Case B restart from the order one lap before, via the 5 s board
+do
+  _G.press = "Red flag (Clerk of the Course)"; tick(2)
+  local log = function() return table.concat(logs, " | ") end
+  check("red: red flag shown", log():find("RED FLAG %- stopped by the Clerk") ~= nil)
+  tick(3200)                                               -- slow lap to the grid, then the restart
+  check("red: case decided and restart called", log():find("Case [AB]: restart") ~= nil, log():match("Case [^|]*"))
+  local _, n = log():gsub("Lights out", "")
+  check("red: the race restarted (lights out again)", n >= 2, n)
 end
 
 print(("%d passed, %d failed"):format(pass, fail))

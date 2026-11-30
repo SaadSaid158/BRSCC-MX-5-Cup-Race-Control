@@ -18,6 +18,7 @@ local RN = require("racenum")
 local SP = require("startproc")
 local BF = require("blueflags")
 local CDN = require("cooldown")
+local RF = require("redflag")
 local HC = require("hud_common")
 local SET = require("settings")
 local AP = require("autoposts")
@@ -525,6 +526,15 @@ update = function(dt)
   if not G.kind then return end
   local L = sim.trackLengthM
   local running = sim.isSessionStarted and sim.currentSessionTime > 0
+  if G.kind == "race" and not running and not G.slots then
+    pcall(function()
+      local slots = {}
+      for _, c in ac.iterateCars() do
+        slots[c.racePosition] = { pos = vec3(c.position.x, c.position.y, c.position.z), look = vec3(c.look.x, c.look.y, c.look.z) }
+      end
+      G.slots = slots
+    end)
+  end
 
   -- 1. snapshot
   local snap = {}
@@ -535,7 +545,9 @@ update = function(dt)
     if i == 0 and G.prev[0] and car.lapCount > G.prev[0].lap then G.lineT = G.clock end
     local beyond, codes = wheelsBeyond(car)
     snap[i] = { spline = car.splinePosition, speed = car.speedKmh, wheelsOut = car.wheelsOutside,
-      inPit = car.isInPitlane, retired = car.isRetired, lap = car.lapCount, beyond = beyond, codes = codes }
+      -- a car held on its grid slot (standing start, or parked on the grid under a red) is not an incident
+      inPit = car.isInPitlane or ((G.held and G.held[i] and not G.startDone) or (G.red and G.red.held[i])) or false,
+      retired = car.isRetired, lap = car.lapCount, beyond = beyond, codes = codes }
     -- excursion log (every time any wheel leaves AC's allowed area): for tuning track limits
     local out = (beyond or 0) > 0 or car.wheelsOutside > 0
     local e = G.exc[i]
@@ -551,6 +563,70 @@ update = function(dt)
       end
       G.exc[i] = nil
     end
+  end
+
+  -- 1a. red flag (REGS 2.6, NCR App.6 Art.9): red at every post, the field slows and stops on the grid
+  -- (parc ferme), then Case A (restart, original grid), B (restart, order one lap before the red) or C
+  -- (results declared one lap before the red).
+  if G.kind == "race" and running and not G.finished[0] then
+    CX.guard("red", function()
+      -- G.slots: each car's grid spot, captured before the start
+      if not G.red then
+        if G.start and not G.startDone then return end   -- the start procedure is running: cars are meant to be still
+        local stopped = 0
+        for _, h in ipairs(G.hazards or {}) do if h.severity == 2 then stopped = stopped + 1 end end
+        G.redT = (stopped >= R.redFlag.autoStoppedCars) and (G.redT or 0) + dt or 0
+        if G.redT >= R.redFlag.autoAfterS then G.redRequest = ("%d cars stopped on the circuit"):format(stopped) end
+        if G.redRequest then
+          local lead = 0
+          for _, sn in pairs(snap) do lead = math.max(lead, sn.lap - (G.lapOffset or 0)) end
+          G.red = { leaderLaps = lead, held = {}, t = 0, running = {} }
+          for i, sn in pairs(snap) do G.red.running[i] = not sn.retired and sn.speed > 5 end
+          say("RED FLAG - " .. G.redRequest .. ". Slow down, no overtaking, return to the grid (REGS 2.6.1)", true)
+          G.redRequest = nil
+        end
+        return
+      end
+      local red = G.red
+      if red.decided then return end
+      red.t = red.t + dt
+      local all = true
+      for i, sn in pairs(snap) do
+        local car = ac.getCar(i)
+        if not red.held[i] and not sn.inPit and not sn.retired then
+          if car.lapCount - (G.lapOffset or 0) > red.leaderLaps or (G.cross and G.cross[i] and
+              G.cross[i][car.lapCount - (G.lapOffset or 0)] and car.lapCount - (G.lapOffset or 0) >= red.leaderLaps) then
+            physics.teleportCarTo(i, "START")              -- stops on the grid, held (parc ferme)
+            physics.setGentleStop(i, true)
+            red.held[i] = true
+          else all = false end
+        end
+      end
+      if not all and red.t < R.redFlag.gridWaitS then return end
+      red.decided = true
+      local sess = ac.getSession(sim.currentSessionIndex)
+      local total = sess and (sess.laps or 0) - (G.lapOffset or 0) or 0
+      red.case = RF.case(red.leaderLaps, total > 0 and red.leaderLaps / total or 0)
+      if red.case == "C" then
+        say(("Case C: results declared at the end of lap %d (REGS 2.6.4)"):format(math.max(0, red.leaderLaps - 1)), true)
+        G.redDeclared = true
+        writeReport()
+        return
+      end
+      if red.case == "B" and G.slots then
+        local order = RF.order(G.cross or {}, red.leaderLaps, red.running)
+        for k, id in ipairs(order) do
+          local slot = G.slots[k]
+          if slot then physics.setCarPosition(id, slot.pos, slot.look) end
+        end
+      end
+      say(("Case %s: restart from %s (REGS 2.6.%s)"):format(red.case,
+        red.case == "A" and "the original grid" or "the order one lap before the red", red.case == "A" and "2" or "3"), true)
+      G.start, G.startDone, G.held = SP.new(), false, {}
+      G.start.phase = "five"                             -- grid formed: 5 s board, red lights, lights out
+      for i in pairs(red.held) do G.held[i] = {} end
+      G.red = nil
+    end)
   end
 
   -- 1b. standing start (REGS 2.5.2, NCR App.6): AC's lights-out starts the green-flag lap; each car that
@@ -702,6 +778,9 @@ update = function(dt)
           apply(i, car, { kind = "lap_deleted", lap = lapIdx }, "lap set through double yellow")
         end
         G.doubleLap[i] = nil
+        G.cross = G.cross or {}
+        G.cross[i] = G.cross[i] or {}
+        G.cross[i][car.lapCount - (G.lapOffset or 0)] = sim.currentSessionTime
         G.laps[i][#G.laps[i] + 1] = { lap = lapIdx, ms = car.previousLapTimeMs,
           valid = car.isLastLapValid and not deleted and not G.tlLaps[i][lapIdx] }
         apply(i, car, ST.onLap(d, ctx), "drive-through not served within 3 laps (NCR App.10 2.1)")
@@ -754,7 +833,8 @@ update = function(dt)
         end
         AI.apply(i, car, { level = (G.finished[i] or s.inPit or D.isHazard(G.det, i)) and 0 or s.level, hazardAheadM = hz,
           aheadGapM = gap, aheadKmh = aheadKmh, giveBackKmh = gb,
-          paceKmh = (G.start and G.start.phase == "green_lap" and not (G.held and G.held[i])) and R.start.greenLapKmh or nil })
+          paceKmh = (G.red and R.redFlag.slowKmh)
+            or ((G.start and G.start.phase == "green_lap" and not (G.held and G.held[i])) and R.start.greenLapKmh or nil) })
       end
     end
 
@@ -875,6 +955,8 @@ local function buildView()
     personal = { lamps = { "bw" }, number = num, title = "BLACK / WHITE", line1 = "Track limits warning", line2 = "next breach: +5 s" }
   end
   v.flag = course or personal          -- course flags are safety-critical: they take the big panel
+  if G.red then v.flag = { lamps = { "red" }, title = "RED FLAG", line1 = "Slow down · no overtaking · return to the grid",
+    line2 = "REGS 2.6.1 · the grid is parc ferme" } end
   local blue = G.blue and G.blue[0]
   if not v.flag and blue then
     v.flag = { lamps = { "blue" }, title = blue == "waved" and "BLUE FLAG · WAVED" or "BLUE FLAG",
@@ -1209,6 +1291,7 @@ function script.rcWindow(dt)
   ui.text(("%s  |  %s  |  posts: %d (%s)"):format(G.trackId, G.kind or "unsupported session", #G.map, G.mapSource or "?"))
   if ui.button("Write report now") then writeReport(true) end
   CX.guard("meetingUI", meetingUI)
+  if G.kind == "race" and not G.red and ui.button("Red flag (Clerk of the Course)") then G.redRequest = "stopped by the Clerk of the Course" end
   ui.header("Stewards")
   local any = false
   for i = 0, sim.carsCount - 1 do

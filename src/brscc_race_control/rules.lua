@@ -190,6 +190,10 @@ R.redFlag = {
   caseCFraction = 0.75,                     -- REGS 2.6.4 "more than 75%"
   -- REGS 2.6.3 says "more than two laps" and 2.6.2 says "less than two": exactly 2 laps is not
   -- covered by either. OURS: exactly 2 laps = Case B.
+  autoStoppedCars = 2,                      -- OURS: the CoC stops the race when this many cars are stopped ON track ...
+  autoAfterS = 10,                          -- ... for this long
+  slowKmh = 60,                             -- OURS: REGS 2.6.1 "slow to a safe and reasonable pace"
+  gridWaitS = 150,                          -- OURS: at most this long for the field to reach the grid
 }
 
 return R
