@@ -129,6 +129,7 @@ R.start = {                                 -- REGS 2.5.2
   redLightsAfterBoardS = 5,
   lightsOutMinS = 2, lightsOutMaxS = 7,     -- NCR Ch.12 App.6 Art.6.13: lights out 2-7 s after on
   jumpMoveM = 0.5,                          -- OURS: moved this far from the grid slot before lights out = jump start
+  greenLapMaxS = 240,                       -- OURS: the green-flag lap never holds the start longer than this
   greenLapKmh = 110,                        -- OURS: pace of the green-flag lap (the pole car sets it, App.6 6.12)
 }
 

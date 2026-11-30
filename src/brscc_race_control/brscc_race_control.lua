@@ -567,8 +567,14 @@ update = function(dt)
           local p = car.position
           G.held[i].pos = { x = p.x, y = p.y, z = p.z }
         end
-        if not G.held[i] and not car.isRetired and not sn.inPit then all = false end
+        -- a car that never left its slot (REGS 2.5.4 / NCR App.6 6.11: unable to start) doesn't hold up
+        -- the rest: it is already on its grid spot
+        G.startMoved = G.startMoved or {}
+        if sn.speed > 15 then G.startMoved[i] = true end
+        if not G.held[i] and not car.isRetired and not sn.inPit and G.startMoved[i] then all = false end
       end
+      G.greenT = (G.greenT or 0) + dt
+      if G.greenT > R.start.greenLapMaxS then all = true end   -- OURS: never wait forever
       G.startView = SP.update(G.start, dt, { gridComplete = all })
       -- jump start (NCR App.6 Art.7-8): moved from the slot before the lights go out
       for i, h in pairs(G.held) do
