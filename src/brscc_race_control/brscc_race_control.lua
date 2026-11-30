@@ -647,7 +647,7 @@ update = function(dt)
         red.case == "A" and "the original grid" or "the order one lap before the red", red.case == "A" and "2" or "3"), true)
       G.start, G.startDone, G.held = SP.new(), false, {}
       G.start.phase = "five"                             -- grid formed: 5 s board, red lights, lights out
-      for i in pairs(red.held) do G.held[i] = {} end
+      for i in pairs(red.held) do G.held[i] = { placed = true, t = 0 } end   -- already on the grid
       G.red = nil
     end)
   end
@@ -683,25 +683,24 @@ update = function(dt)
     end)
   end
 
-  -- 1b. standing start (REGS 2.5.2, NCR App.6): AC's lights-out starts the green-flag lap; each car goes
-  -- back to its grid slot short of the line (R.start.holdShortM: AC's AI won't drive up behind cars parked
-  -- on the grid, so nobody may meet them) and is held; 5 s board, red lights, out 2-7 s later.
+  -- 1b. standing start (REGS 2.5.2, NCR App.6): AC's lights-out starts the green-flag lap. Each car is
+  -- held where it crosses the line; once the whole field is over it, every car goes back to its grid slot
+  -- together (seen in-game: AC's AI won't drive up behind cars parked on the grid, and a car put on its
+  -- slot before it has crossed the line stays frozen in AC's pre-start state). Then 5 s board, red
+  -- lights, out 2-7 s later.
   if G.kind == "race" and running and SET.get("standingStart") and not G.startDone then
     CX.guard("start", function()
       if not G.start then
-        G.start, G.held, G.lapOffset, G.greenLapRun, G.halfway = SP.new(), {}, 1, true, {}
+        G.start, G.held, G.lapOffset, G.greenLapRun = SP.new(), {}, 1, true
         G.start.phase = "green_lap"
       end
       local all = true
       for i, sn in pairs(snap) do
         local car = ac.getCar(i)
-        if sn.spline > 0.3 and sn.spline < 0.7 then G.halfway[i] = true end
-        local nearLine = G.halfway[i] and (1 - sn.spline) * L <= R.start.holdShortM
-        if not G.held[i] and (car.lapCount >= 1 or nearLine) then
-          physics.teleportCarTo(i, "START")
-          if car.isAIControlled or testDriver then physics.setGentleStop(i, true) end
-          G.held[i] = { pos = nil, t = 0 }
-        elseif G.held[i] then
+        if not G.held[i] and car.lapCount >= 1 then
+          if car.isAIControlled or testDriver then physics.setGentleStop(i, true) end   -- held past the line
+          G.held[i] = { pos = nil, t = 0, placed = false }
+        elseif G.held[i] and G.held[i].placed then
           local h = G.held[i]
           h.t = (h.t or 0) + dt
           -- the jump-start reference: R.start.settleS after this car was put on its slot (a teleport or a
@@ -721,6 +720,16 @@ update = function(dt)
       if next(G.held) == nil then all = false end
       G.greenT = (G.greenT or 0) + dt
       if G.greenT > R.start.greenLapMaxS then all = true end   -- OURS: never wait forever
+      if all then                                -- the whole field is over the line: back to the grid
+        for i, h in pairs(G.held) do
+          if h.placed == false then
+            physics.teleportCarTo(i, "START")
+            local car = ac.getCar(i)
+            if car and (car.isAIControlled or testDriver) then physics.setGentleStop(i, true) end
+            h.placed, h.t = true, 0
+          end
+        end
+      end
       G.startView = SP.update(G.start, dt, { gridComplete = all })
       -- jump start (NCR App.6 Art.7-8): moved from the slot before the lights go out
       for i, h in pairs(G.held) do
