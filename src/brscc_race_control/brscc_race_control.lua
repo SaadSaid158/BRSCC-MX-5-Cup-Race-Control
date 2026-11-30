@@ -677,7 +677,9 @@ update = function(dt)
       local ev = NT.updateSC(G.scState, dt, { started = true, stoppedOnTrack = stopped, hazards = any,
         leaderLap = leadLap, leaderSpline = leadS, leaderCrossed = crossed })
       if ev == "deploy" then
-        physics.setAINoInput(sc, false); physics.setAITopSpeed(sc, R.sc.paceKmh)
+        -- out of its pit box: AC's AI won't leave a box by itself (the pit guard does the same for stuck cars)
+        physics.setAINoInput(sc, false); physics.setAIPitStopRequest(sc, false); physics.awakeCar(sc)
+        physics.setAITopSpeed(sc, R.sc.paceKmh)
         say("SAFETY CAR deployed - no overtaking, close up behind it (NCR App.8 Art.2.6)", true)
       elseif ev == "lights_off" then
         say("Safety Car lights off - in this lap; the leader sets the pace (NCR App.8 Art.2.10-2.11)", true)
