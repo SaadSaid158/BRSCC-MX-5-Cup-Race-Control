@@ -291,10 +291,10 @@ local function attachMeeting(trackId)
 end
 local function relaunch(m, grid)
   local spec = MT.spec(m)
-  local entries = m.entries
+  -- competitors only: the Safety Car is never an entrant (race.ini may still carry one from a race)
+  local entries = {}
+  for _, e in ipairs(m.entries) do if e.name ~= SC_NAME then entries[#entries + 1] = e end end
   if spec and spec.type == 3 then
-    entries = {}
-    for _, e in ipairs(m.entries) do entries[#entries + 1] = e end
     entries[#entries + 1] = { name = SC_NAME, keys = { MODEL = SET.get("scCarModel"), DRIVER_NAME = SC_NAME,
       SKIN = "", AI_LEVEL = 100, AI_AGGRESSION = 0, NATION_CODE = "GBR", NATIONALITY = "United Kingdom" } }
   end
@@ -1539,7 +1539,8 @@ local function meetingUI()
     if lc then meetRaceLaps = l end
     local function start(test)
       local ini = RI.parse(io.load(raceIniPath()))
-      local entries = RI.entries(ini)
+      local entries = {}
+      for _, e in ipairs(RI.entries(ini)) do if e.name ~= SC_NAME then entries[#entries + 1] = e end end
       local nm = MT.new(os.date("%Y%m%d_%H%M%S") .. "_" .. G.trackId .. (test and "_test" or ""), G.trackId, entries,
         test and { qualiMinutes = 3, raceLaps = 3, test = true } or { qualiMinutes = meetQualiMin, raceLaps = meetRaceLaps })
       saveMeeting(nm)

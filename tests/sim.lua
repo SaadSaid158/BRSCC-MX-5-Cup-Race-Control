@@ -414,11 +414,14 @@ end
 do
   local DOCS = ac.getFolder(ac.FolderID.ACDocuments)
   local INI = DOCS .. "/cfg/race.ini"
-  local lines = { "[RACE]", "CARS=" .. N, "TRACK=fake_track", "" }
+  local lines = { "[RACE]", "CARS=" .. (N + 1), "TRACK=fake_track", "" }
   for i = 0, N - 1 do
     lines[#lines + 1] = "[CAR_" .. i .. "]"; lines[#lines + 1] = "DRIVER_NAME=Driver " .. i
     lines[#lines + 1] = i == 0 and "MODEL=-" or "MODEL=mx5"; lines[#lines + 1] = ""
   end
+  -- a Safety Car left in race.ini from an earlier race: never a competitor
+  lines[#lines + 1] = "[CAR_" .. N .. "]"; lines[#lines + 1] = "DRIVER_NAME=Safety Car"; lines[#lines + 1] = "MODEL=bmw_1m"
+  lines[#lines + 1] = ""
   lines[#lines + 1] = "[SESSION_0]"; lines[#lines + 1] = "NAME=Quick Race"; lines[#lines + 1] = "TYPE=3"
   FILES[INI] = table.concat(lines, string.char(13, 10))
   local RI = require("raceini")
