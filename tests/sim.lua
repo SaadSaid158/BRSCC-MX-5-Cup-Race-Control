@@ -432,10 +432,14 @@ do
     and RESTARTS[1]:find("TYPE=2") ~= nil, RESTARTS[1])
   check("meeting: saved", active() ~= nil and active().session == 1)
 
+  sim.sessionTimeLeft = 600000
   relaunchInto(ac.SessionType.Qualify)
   cars[0].previousLapTimeMs = 61000                        -- the player qualifies slowest
   tick(3800)                                               -- 3+ laps each
-  sim.isSessionFinished = true; tick(2)
+  -- the clock runs out; AC never says "finished" to Lua: race control waits for every car to cross again
+  sim.sessionTimeLeft = 0; tick(20)
+  check("meeting: qualifying not over the moment time runs out", active().results.qualifying == nil)
+  tick(1300)
   local m = active()
   check("meeting: qualifying recorded", m and m.results.qualifying ~= nil and #m.results.qualifying.order == N)
   check("meeting: player qualified last", m and m.results.qualifying.order[N] == "Driver 0",
@@ -452,9 +456,10 @@ do
   relaunchInto(ac.SessionType.Race)
   cars[0].previousLapTimeMs = 60000
   tick(400)
-  for i = 1, N - 1 do cars[i].isRaceFinished = true end   -- the AI take the flag first
+  cars[0].isRaceFinished = true; sim.isSessionFinished = true; tick(20)   -- the player finishes first
+  check("meeting: race not called when only the player has finished", active().results.race1 == nil)
+  for i = 1, N - 1 do cars[i].isRaceFinished = true end   -- then the rest take the flag
   tick(20)
-  cars[0].isRaceFinished = true; tick(20)                  -- everyone in: race control can call it
   m = active()
   local r = m and m.results.race1
   check("meeting: race 1 recorded once every car took the flag", r ~= nil, m and m.session)

@@ -71,6 +71,13 @@ R.minQualifyingLaps = 3                     -- REGS 2.3.2
 -- disregarded), crossing the finish line (not in the pit lane) under own power within 4 minutes of the winner.
 R.classification = { minFraction = 0.8, afterWinnerS = 240 }
 
+-- Meeting flow (OURS): qualifying is over once the clock has run out and every car has crossed the line
+-- once more or is in the pit lane, at most this long after time; AC never signals it to Lua apps.
+R.qualiOverAfterS = 180
+-- After a session is recorded the meeting moves on by itself (AC's results screen and replay hide app
+-- windows, so a Continue button can't be reached): like a timetable calling the next session.
+R.meetingAutoContinueS = 60
+
 -- Safety Car, NCR Ch.12 App.8 Art.2 (M3). AC has no SC car: race control runs a virtual one by
 -- pacing the leader and queueing the field (the AI caps the yellows already use).
 R.sc = {

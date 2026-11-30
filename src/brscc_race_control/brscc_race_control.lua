@@ -462,6 +462,23 @@ local function raceOver()
   return true
 end
 
+-- Qualifying is over once the clock has run out and every car has crossed the line again or is in the
+-- pit lane (R.qualiOverAfterS at most).
+local function qualiOver()
+  if (sim.sessionTimeLeft or 1) > 0 then return false end
+  if not G.qualiEndT then
+    G.qualiEndT, G.qualiEndLaps = sim.currentSessionTime, {}
+    for i = 0, sim.carsCount - 1 do local c = ac.getCar(i); if c then G.qualiEndLaps[i] = c.lapCount end end
+    return false
+  end
+  if sim.currentSessionTime - G.qualiEndT > R.qualiOverAfterS * 1000 then return true end
+  for i = 0, sim.carsCount - 1 do
+    local c = ac.getCar(i)
+    if c and not c.isInPitlane and not c.isRetired and c.lapCount <= (G.qualiEndLaps[i] or 0) then return false end
+  end
+  return true
+end
+
 -- main tick -----------------------------------------------------------------------------
 local update
 -- Test driver: the game's AI drives the player car (physics.setCarAutopilot, user car only; it
@@ -481,6 +498,17 @@ function script.rcUpdate(dt)
     if CX.guard("testDriver", physics.setCarAutopilot, testDriver, false) then testDriverApplied = testDriver end
   end
   CX.guard("update", update, dt)
+  CX.guard("autoContinue", function()
+    local m = G and G.meetingRecorded and not G.stayHere and G.meeting
+    if not m or not MT.nextSession(m) then return end
+    G.autoAt = G.autoAt or (os.time() + R.meetingAutoContinueS)
+    if os.time() >= G.autoAt and not G.relaunching then
+      G.relaunching = true
+      local grid = MT.advance(m)
+      saveMeeting(m)
+      relaunch(m, grid)
+    end
+  end)
 end
 update = function(dt)
   if sim.isOnlineRace or sim.isPaused or sim.isReplayActive then return end
@@ -679,9 +707,13 @@ update = function(dt)
   end
 
   -- 6. end of session
-  if sim.isSessionFinished or (G.kind == "race" and raceOver()) then
-    writeReport()
-  end
+  -- races end by our own check: AC raises isSessionFinished as soon as the PLAYER finishes, which would
+  -- classify everyone behind before they cross the line. Qualifying: AC never raises it for Lua apps.
+  local over
+  if G.kind == "race" then over = raceOver() or (sim.isSessionFinished and next(G.finished) == nil)
+  elseif G.kind == "qualifying" then over = sim.isSessionFinished or qualiOver()
+  else over = sim.isSessionFinished end
+  if over then writeReport() end
 end
 
 -- HUD view model -------------------------------------------------------------------------
@@ -1047,6 +1079,10 @@ local function meetingUI()
   if G.meetingRecorded then
     local nxt = MT.nextSession(m)
     if nxt then
+      if G.autoAt and not G.stayHere then
+        ui.text(("Continuing to %s in %d s"):format(nxt.name, math.max(0, G.autoAt - os.time())))
+        if ui.button("Stay here") then G.stayHere = true end
+      end
       if ui.button(("Continue to %s"):format(nxt.name)) then
         local grid = MT.advance(m)
         saveMeeting(m)
@@ -1059,7 +1095,7 @@ local function meetingUI()
   else
     ui.textWrapped("When this session ends, its results go into the meeting and the next session is offered here.")
   end
-  if m.results.qualifying then
+  if m.results.race1 then
     ui.header("Meeting standings")
     for k, st in ipairs(MT.standings(m)) do
       ui.text(("%2d  %-24s %3d pts%s"):format(k, st.name, st.points,
