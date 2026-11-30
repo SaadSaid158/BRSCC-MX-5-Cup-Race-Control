@@ -88,8 +88,9 @@ _G.ac = {
   onCarCollision = function(_, f) _G.COLLIDE = f end,
 }
 _G.physics = {
-  teleportCarTo = function(i, set) rec("teleport", i, set)        -- back on its grid slot, held there
-    cars[i].splinePosition, cars[i].parked = (0.99 - i * 0.004) % 1, true end,
+  teleportCarTo = function(i, set) rec("teleport", i, set)
+    if set == "PIT" then cars[i].parked, cars[i].isInPit, cars[i].isInPitlane = true, true, true   -- into its box
+    else cars[i].splinePosition, cars[i].parked = (0.99 - i * 0.004) % 1, true end end,       -- its grid slot
   setCarPosition = function(i, pos, look) rec("setpos", i) end,
   setGentleStop = function(i, on) rec("gentle", i, on); cars[i].gentle = on or nil; if not on then cars[i].parked = false end end,
   setCarVelocity = function(i, v) rec("setvel", i) end,
@@ -150,6 +151,7 @@ _G.ui = setmetatable({
   drawLine = function(a, b, k, t) draws[#draws + 1] = ('<line x1="%.1f" y1="%.1f" x2="%.1f" y2="%.1f" stroke="%s" stroke-width="%.1f"/>'):format(a.x, a.y, b.x, b.y, col(k), t or 1) end,
   button = function(label) if _G.press and label == _G.press then _G.press = nil; return true end end,
   tabBar = function(_, _, f) f() end,
+  sameLine = function() end,
   tabItem = function(_, _, f) f() end,
   slider = function(_, v) return v, false end,
 }, { __index = function() return function() end end })
@@ -285,8 +287,10 @@ local flagCalls = 0
 for _, c in ipairs(calls) do if c[1] == "flag" then flagCalls = flagCalls + 1 end end
 check("AC race flag never overridden (v0.1.2: may have sent AI to the pits)", flagCalls == 0, flagCalls)
 
--- 4. car 9 restarts -> flags clear and AI caps are released
-cars[9].stopped = false
+-- 4. car 9, stopped on track a minute, has been recovered by the marshals -> flags clear, AI caps released
+check("marshals recovered the car stopped on track (R.marshal.recoverAfterS)",
+  table.concat(logs, " | "):find("Driver 9: car recovered to the pits by the marshals") ~= nil)
+cars[9].stopped, cars[9].parked, cars[9].isInPit, cars[9].isInPitlane = false, false, false, false   -- rejoins
 tick(400)
 local released = true
 for i = 1, N - 1 do if cars[i].topCap < math.huge then released = false end end
@@ -549,9 +553,18 @@ end
 -- 10b. pit-lane speeding (REGS 2.7.4): car 6 through the pit lane at 80 km/h
 do
   cars[6].isInPitlane = true; cars[6].baseKmh = 80
-  tick(40)
-  cars[6].isInPitlane = false; cars[6].baseKmh = 120
+  tick(200)                                    -- 10 s down the pit lane at 80 km/h (about 220 m)
+  cars[6].isInPitlane = false; cars[6].baseKmh = 120; tick(2)
   check("pit speeding reported", table.concat(logs, " | "):find("Driver 6: pit lane speeding, 80 km/h") ~= nil)
+  -- car 7 keeps to 55 km/h, then accelerates to 85 over the last 60 m before the exit: AC's pit area runs
+  -- past the speed-limit line, so that isn't speeding
+  cars[7].isInPitlane = true; cars[7].baseKmh = 55
+  tick(160)
+  cars[7].baseKmh = 85
+  tick(50)                                     -- 2.5 s at 85 km/h: about 60 m
+  cars[7].isInPitlane = false; cars[7].baseKmh = 120; tick(2)
+  check("no pit speeding for accelerating out past the limit line",
+    table.concat(logs, " | "):find("Driver 7: pit lane speeding") == nil)
 end
 
 -- 10c. contact (NCR Ch.12 App.7 1.8): car 4 runs into the back of car 3 and spins it

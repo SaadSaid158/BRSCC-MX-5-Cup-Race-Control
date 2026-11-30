@@ -80,7 +80,7 @@ R.code60OvertakeTimeS = 60                  -- NCR Ch.12 App.8 Art.3.9: "1 minut
 
 -- Speeds / procedures ------------------------------------------------------------
 R.pitLimitKmh = 60                          -- REGS 2.7.4 (NCR Ch.12 App.11 Art.3.6.a)
-R.pitSpeeding = { toleranceKmh = 2, overForS = 0.5 }   -- OURS: over the limit by this, this long = speeding
+R.pitSpeeding = { toleranceKmh = 2, overForS = 0.5, exitGraceM = 120 }   -- OURS: over the limit by this, this long = speeding; not in the last 120 m before the pit-lane exit
 R.code60Kmh = 60                            -- NCR Ch.12 App.8 Art.3.5
 R.fcyKmh = 80                               -- NCR Ch.12 App.8 Art.4.5
 R.scMaxGapCarLengths = 5                    -- NCR Ch.12 App.8 Art.2.6
@@ -104,11 +104,13 @@ R.meetingAutoContinueS = 60
 
 -- Safety Car, NCR Ch.12 App.8 Art.2 (M3). AC has no SC car: race control runs a virtual one by
 -- pacing the leader and queueing the field (the AI caps the yellows already use).
+R.marshal = { recoverAfterS = 60 }     -- OURS: a car stopped on track this long is recovered to the pits
 R.sc = {
   deployAfterS = 20,          -- OURS: a car stopped ON track (double yellow) for this long -> the CoC deploys the SC
   clearForS = 10,             -- OURS: all hazards gone this long -> the SC can come in
   minLaps = 1,                -- OURS (2.9: out until most cars are lined up): at least one full lap
-  paceKmh = 100,              -- OURS: virtual SC pace
+  paceKmh = 100,              -- OURS: Safety Car pace
+  outLapKmh = 110,            -- OURS: the SC's lap 1 behind the field, then into its box (AC can't park it sooner)
 }
 
 -- Code 60, NCR Ch.12 App.8 Art.3 (a per-event option in the Final Instructions). Speed: R.code60Kmh;

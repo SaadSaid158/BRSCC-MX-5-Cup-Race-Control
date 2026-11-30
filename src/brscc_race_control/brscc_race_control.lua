@@ -59,9 +59,11 @@ local function isSC(i) return name(i) == SC_NAME end
 -- in the pits). physics.blockTeleportingToPits is newer than some CSP builds, so it's optional.
 local pitBlock = nil
 local function holdPitTeleports(on)
+  if on and not physics.blockTeleportingToPits then ac.log("BRSCC RC: this CSP can't block pit teleports") end
   if on and not pitBlock and physics.blockTeleportingToPits then
     local ok, d = pcall(physics.blockTeleportingToPits)
     if ok then pitBlock = d end
+    ac.log("BRSCC RC: pit teleports blocked: " .. tostring(ok))
   elseif not on and pitBlock then
     pcall(pitBlock); pitBlock = nil
   end
@@ -618,7 +620,6 @@ update = function(dt)
           local lead = 0
           for _, sn in pairs(snap) do lead = math.max(lead, sn.lap - (G.lapOffset or 0)) end
           G.red = { leaderLaps = lead, held = {}, t = 0, running = {} }
-          holdPitTeleports(true)
           for i, sn in pairs(snap) do G.red.running[i] = not sn.retired and sn.speed > 5 end
           say("RED FLAG - " .. G.redRequest .. ". Slow down, no overtaking, return to the grid (REGS 2.6.1)", true)
           G.redRequest = nil
@@ -680,11 +681,26 @@ update = function(dt)
   local sc = G.scIndex
   if G.kind == "race" and running and sc and SET.get("neutralisation") == "sc" then
     CX.guard("safetyCar", function()
+      local scCar = ac.getCar(sc)
       if not G.scState then
-        G.scState = NT.newSC(L)
-        physics.teleportCarTo(sc, "PIT"); physics.setAINoInput(sc, true)
+        -- Seen in-game: a car teleported while its lap count is still 0 (to its box, or placed on track)
+        -- loses its AI for good, and holding it in its box interrupts AC's pit stop so it never leaves. So
+        -- the Safety Car does lap 1 behind the field, makes an ordinary AI pit stop, and is held by a gentle
+        -- stop in the pit lane once it has pulled away from its box, ready at the pit exit.
+        G.scState, G.scParked = NT.newSC(L), false
+        physics.setAITopSpeed(sc, R.sc.outLapKmh); physics.setAIPitStopRequest(sc, true)
       end
-      if G.start and not G.startDone or G.red then return end
+      if not G.scParked and scCar then
+        if scCar.isInPit then G.scBoxed = true end
+        if G.scBoxed and not scCar.isInPit and scCar.isInPitlane and scCar.speedKmh > 5 then
+          physics.setGentleStop(sc, true); physics.setAIPitStopRequest(sc, false)
+          G.scParked, G.scBoxed = true, false
+          ac.log("BRSCC RC: Safety Car held in the pit lane, ready (lap " .. scCar.lapCount .. ")")
+        end
+      end
+      -- the Safety Car is on the track in front of the field (not in its box or the pit lane)
+      G.scOnTrack = scCar ~= nil and NT.scActive(G.scState) and not scCar.isInPitlane and scCar.speedKmh > 20
+      if (SET.get("standingStart") and not G.startDone) or G.red then return end
       local lead, leadI, leadS = -1, nil, 0
       for i, sn in pairs(snap) do if sn.lap + sn.spline > lead then lead, leadI, leadS = sn.lap + sn.spline, i, sn.spline end end
       local leadLap = leadI and snap[leadI].lap or 0
@@ -692,20 +708,37 @@ update = function(dt)
       for _, h in ipairs(G.hazards or {}) do any = true; if h.severity == 2 then stopped = true end end
       local crossed = G.scLeadLap ~= nil and leadLap > G.scLeadLap
       G.scLeadLap = leadLap
-      local ev = NT.updateSC(G.scState, dt, { started = true, stoppedOnTrack = stopped, hazards = any,
+      -- no Safety Car once the chequered flag is out (cars stopping on the cool-down lap aren't an incident)
+      local ev = NT.updateSC(G.scState, dt, { started = next(G.finished) == nil, stoppedOnTrack = stopped, hazards = any,
         leaderLap = leadLap, leaderSpline = leadS, leaderCrossed = crossed,
         clerkDeploy = G.clerkSC == "deploy", clerkIn = G.clerkSC == "in" })
       G.clerkSC = nil
       if ev == "deploy" then
         -- out of its pit box: AC's AI won't leave a box by itself (the pit guard does the same for stuck cars)
-        physics.setAINoInput(sc, false); physics.setAIPitStopRequest(sc, false); physics.awakeCar(sc)
+        physics.setGentleStop(sc, false); physics.setAINoInput(sc, false); physics.setAIPitStopRequest(sc, false)
         physics.setAITopSpeed(sc, R.sc.paceKmh)
+        G.scParked = true                          -- out on track now; only a new pit request parks it again
+        G.scDiag = { t = 0, next = 0, placed = false }
         say("SAFETY CAR deployed - no overtaking, close up behind it (NCR App.8 Art.2.6)", true)
       elseif ev == "lights_off" then
         say("Safety Car lights off - in this lap; the leader sets the pace (NCR App.8 Art.2.10-2.11)", true)
       elseif ev == "green" then
-        physics.teleportCarTo(sc, "PIT"); physics.setAINoInput(sc, true)
+        -- back to its box the way it came out: a pit request, never a teleport
+        physics.setAIPitStopRequest(sc, true); physics.setAITopSpeed(sc, R.sc.paceKmh)
+        G.scParked = false
         say("Green flag - racing resumes once past the control line (NCR App.8 Art.2.12)", true)
+      end
+      -- after a deploy: log what the Safety Car is doing (placing it on track kills its AI: seen in-game)
+      local dg = G.scDiag
+      if dg and scCar then
+        dg.t = dg.t + dt
+        if dg.t >= dg.next and dg.t <= 30 then
+          dg.next = dg.next + 3
+          ac.log(("BRSCC RC: SC diag t=%.0f inPit=%s pitlane=%s speed=%.0f retired=%s lap=%d spline=%.3f"):format(dg.t,
+            tostring(scCar.isInPit), tostring(scCar.isInPitlane), scCar.speedKmh, tostring(scCar.isRetired),
+            scCar.lapCount, scCar.splinePosition))
+        end
+        if dg.t > 31 then G.scDiag = nil end
       end
       -- test scenario: my car stopped on track is "recovered" once the Safety Car has been out a while
       local rc = G.scn and G.scn.recover
@@ -776,7 +809,6 @@ update = function(dt)
       G.startView = SP.update(G.start, dt, { gridComplete = true })
       if G.startView.started then
         G.startDone = true
-        holdPitTeleports(false)
         for i in pairs(G.held) do physics.setGentleStop(i, false) end
         D.raceStarted(G.det, snap)               -- every car gets its grid-stall clock again
         say("Lights out - race start", true)
@@ -819,20 +851,59 @@ update = function(dt)
   if running then
     CX.guard("pitSpeed", function()
       G.pitSp = G.pitSp or {}
+      -- AC's pit area runs on past the speed-limit line at the exit (seen in-game: AI "speeding" at 80 km/h as
+      -- they accelerate out). So a breach is only decided when the car leaves the pit lane: speeding in the
+      -- last R.pitSpeeding.exitGraceM before that point doesn't count.
       for i, sn in pairs(snap) do
-        local ps = G.pitSp[i] or { overT = 0, done = false }
+        local ps = G.pitSp[i] or { overT = 0, cands = {} }
         G.pitSp[i] = ps
         if sn.inPit and not ac.getCar(i).isInPit then
-          if sn.speed > R.pitLimitKmh + R.pitSpeeding.toleranceKmh then ps.overT = ps.overT + dt; ps.top = math.max(ps.top or 0, sn.speed)
+          ps.was = true
+          if sn.speed > R.pitLimitKmh + R.pitSpeeding.toleranceKmh then ps.overT = ps.overT + dt
           else ps.overT = 0 end
-          if ps.overT >= R.pitSpeeding.overForS and not ps.done then
-            ps.done = true
-            say(("%s: pit lane speeding, %.0f km/h (limit %d, REGS 2.7.4) - reported to the stewards")
-              :format(name(i), ps.top, R.pitLimitKmh), i == 0, true)
+          if ps.overT >= R.pitSpeeding.overForS then ps.cands[#ps.cands + 1] = { kmh = sn.speed, spline = sn.spline } end
+        elseif not sn.inPit then
+          if ps.was then                         -- just left the pit lane: here is its exit
+            local top = nil
+            for _, c in ipairs(ps.cands) do
+              if ((sn.spline - c.spline) % 1) * L > R.pitSpeeding.exitGraceM then top = math.max(top or 0, c.kmh) end
+            end
+            if top then
+              say(("%s: pit lane speeding, %.0f km/h (limit %d, REGS 2.7.4) - reported to the stewards")
+                :format(name(i), top, R.pitLimitKmh), i == 0, true)
+            end
           end
-        elseif not sn.inPit then ps.overT, ps.done, ps.top = 0, false, nil end
+          ps.overT, ps.cands, ps.was = 0, {}, false
+        end
       end
     end)
+  end
+
+  -- 1g. marshals (races): AC's own recovery teleports a car stopped for ~20 s into its box and can retire it
+  -- (seen in-game: red-flagged cars and the parked Safety Car). It is blocked for the whole race, and the
+  -- marshals recover a car stopped on the track for R.marshal.recoverAfterS instead, the same for every car.
+  if G.kind == "race" and running then
+    holdPitTeleports(true)
+    if G.startDone or not SET.get("standingStart") then
+      CX.guard("marshals", function()
+        G.recT = G.recT or {}
+        for i, sn in pairs(snap) do
+          local held = (G.red and G.red.held[i]) or (G.held and G.held[i] and not G.startDone)
+          if not sn.inPit and not sn.retired and not held and not G.finished[i] and sn.speed < 3 then
+            G.recT[i] = (G.recT[i] or 0) + dt
+            if G.recT[i] >= R.marshal.recoverAfterS then
+              G.recT[i] = 0
+              physics.setGentleStop(i, false)
+              if G.scn then G.scn.stopped[i] = nil end
+              physics.teleportCarTo(i, "PIT")
+              say(("%s: car recovered to the pits by the marshals"):format(name(i)), i == 0, false)
+            end
+          else
+            G.recT[i] = 0
+          end
+        end
+      end)
+    end
   end
 
   -- 1f. contact judgements (NCR Ch.12 App.7 1.5 / 1.8): judged R.contact.settleS after the contact,
@@ -1009,7 +1080,7 @@ update = function(dt)
         AI.apply(i, car, { level = (G.finished[i] or s.inPit or D.isHazard(G.det, i)) and 0 or s.level, hazardAheadM = hz,
           aheadGapM = gap, aheadKmh = aheadKmh, giveBackKmh = gb,
           paceKmh = TS.cap(G.scn or TS.new(), i, (G.red and R.redFlag.slowKmh)
-            or ((G.scState and NT.scActive(G.scState)) and R.sc.paceKmh)          -- behind the Safety Car
+            or (G.scOnTrack and R.sc.paceKmh)          -- behind the Safety Car, once it's actually on track
             or (G.finished[i] and R.start.cooldownKmh)                        -- cool-down lap (REGS 2.8)
             or ((G.blue and G.blue[i] == "waved") and math.max(40, car.speedKmh * R.blue.yieldFactor))   -- App.7 1.5
             or nil) })
@@ -1512,18 +1583,24 @@ clerkPanel = function()
     ui.textWrapped("Any call here voids this session: no points, penalty points or warnings count from it.")
   end
   if G.kind ~= "race" then ui.text("Race calls are available in races."); return end
+  -- the buttons always sit in the same place (seen in-game: a shifting button got the wrong click); one that
+  -- doesn't apply right now says so and does nothing
   local scOn = SET.get("neutralisation") == "sc" and G.scIndex ~= nil
   local scOut = G.scState and NT.scActive(G.scState)
-  if scOn and not scOut and not G.red and ui.button("Deploy the Safety Car") then
+  local canDeploy = scOn and not scOut and not G.red and next(G.finished) == nil
+  local canIn = scOut and G.scState.phase == "deployed"
+  if ui.button(canDeploy and "Deploy the Safety Car" or "Deploy the Safety Car (n/a)") and canDeploy then
     clerkAct("Safety Car deployed by the Clerk"); G.clerkSC = "deploy"
   end
-  if scOut and G.scState.phase == "deployed" and ui.button("Safety Car in this lap") then
+  ui.sameLine()
+  if ui.button(canIn and "Safety Car in this lap" or "Safety Car in this lap (n/a)") and canIn then
     clerkAct("Safety Car called in by the Clerk"); G.clerkSC = "in"
   end
-  if not scOn then ui.textWrapped("No Safety Car in this race (it is entered by the meeting, or Rules > neutralisation isn't SC).") end
-  if not G.red and ui.button("Red flag") then
+  ui.sameLine()
+  if ui.button(G.red and "Red flag (out)" or "Red flag") and not G.red then
     clerkAct("red flag by the Clerk"); G.redRequest = "stopped by the Clerk of the Course"
   end
+  if not scOn then ui.textWrapped("No Safety Car in this race (it is entered by the meeting, or Rules > neutralisation isn't SC).") end
 end
 
 -- Race Control window: stewards' ledger + log ----------------------------------------------------
