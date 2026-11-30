@@ -87,6 +87,9 @@ _G.ac = {
   onCarCollision = function() end,
 }
 _G.physics = {
+  teleportCarTo = function(i, set) rec("teleport", i, set)        -- back on its grid slot, held there
+    cars[i].splinePosition, cars[i].parked = (0.99 - i * 0.004) % 1, true end,
+  setGentleStop = function(i, on) rec("gentle", i, on); if not on then cars[i].parked = false end end,
   setAITopSpeed = function(i, v) rec("top", i, v); cars[i].topCap = v end,
   setAIThrottleLimit = function(i, v) rec("throttle", i, v) end,
   setAICaution = function(i, v) rec("caution", i, v) end,
@@ -187,6 +190,7 @@ end
 _G.rgbm = setmetatable({ colors = {} }, { __call = function(_, r, g, b, m) return { r, g, b, m, r = r, g = g, b = b, mult = m } end })
 
 dofile(APP .. "brscc_race_control.lua")
+require("settings").set("standingStart", false)   -- scenarios 0-8 use AC's plain start; section 9 tests ours
 
 -- simple physics: cars move at min(base, AI cap); car 0 (player) is scripted -------------------
 local t, dt = 0, 0.05
@@ -207,6 +211,7 @@ local function tick(n, f)
       else
         c.speedKmh = 0
       end
+      c.position = { x = c.splinePosition * L, y = 0, z = 0 }
     end
     script.rcUpdate(dt)
     clearDraws()
@@ -479,6 +484,42 @@ do
   check("meeting: race 2 relaunch from race 1's result", #RESTARTS == 3 and
     RI.parse(RESTARTS[3]).sections.CAR_1.DRIVER_NAME == (r and r.order[1] ~= "Driver 0" and r.order[1] or r and r.order[2]),
     RESTARTS[3] and RI.parse(RESTARTS[3]).sections.CAR_1.DRIVER_NAME)
+end
+
+-- 9. standing start (REGS 2.5.2, NCR App.6): green-flag lap, back to the grid, 5 s board, red lights, go;
+--    car 3 creeps forward under the red lights -> jump start (+10 s)
+do
+  require("settings").set("standingStart", true)
+  sim.raceSessionType, session.type, sim.isSessionFinished = ac.SessionType.Race, ac.SessionType.Race, false
+  for i = 0, N - 1 do
+    local c = cars[i]
+    c.lapCount, c.isRaceFinished, c.stopped, c.parked, c.isInPitlane, c.isRetired = 0, false, false, false, false, false
+    -- just past the line: in AC, leaving the grid across the line doesn't count as a lap; here it would
+    c.splinePosition, c.wheelsOutside, c.topCap = 0.06 - i * 0.004, 0, math.huge
+  end
+  T0 = t; SESSION_START(); tick(1)
+  local function count(kind, arg3)
+    local n = 0
+    for _, c in ipairs(calls) do if c[1] == kind and (arg3 == nil or c[3] == arg3) then n = n + 1 end end
+    return n
+  end
+  local before = count("teleport")
+  local boardUp = false                                    -- the whole queue round at the 110 km/h pace on 2 km,
+  for _ = 1, 4000 do                                       -- until the 5 s board shows on the HUD
+    tick(1)
+    if table.concat(draws, " "):find("5 SEC BOARD") then boardUp = true; break end
+  end
+  check("start: 5 s board shown once the grid is complete", boardUp)
+  check("start: every car back on its grid slot after the green-flag lap", count("teleport") - before == N,
+    count("teleport") - before)
+  cars[3].splinePosition = cars[3].splinePosition + 2 / L  -- creeps 2 m forward before lights out
+  tick(400)                                                -- red lights, then out within 2-7 s
+  local log = table.concat(logs, " | ")
+  check("start: lights out", log:find("Lights out") ~= nil)
+  check("start: jump start penalised (NCR App.6 Art.7)", log:find("Driver 3: %+10s time penalty %- false start") ~= nil,
+    log:match("Driver 3:[^|]*") )
+  check("start: no jump for a car that held still", log:find("Driver 5: %+10s") == nil)
+  check("start: everyone released", count("gentle", false) >= N - 1, count("gentle", false))
 end
 
 print(("%d passed, %d failed"):format(pass, fail))

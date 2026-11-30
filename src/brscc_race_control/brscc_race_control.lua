@@ -15,6 +15,7 @@ local HP = require("hud_panels")
 local MT = require("meeting")
 local RI = require("raceini")
 local RN = require("racenum")
+local SP = require("startproc")
 local HC = require("hud_common")
 local SET = require("settings")
 local AP = require("autoposts")
@@ -231,7 +232,7 @@ local function raceRows()
   for i = 0, sim.carsCount - 1 do
     local car, d = ac.getCar(i), G.drivers[i]
     if car and d then
-      rows[#rows + 1] = { i = i, name = name(i), laps = car.lapCount, finishMs = G.finished[i],
+      rows[#rows + 1] = { i = i, name = name(i), laps = math.max(0, car.lapCount - (G.lapOffset or 0)), finishMs = G.finished[i],
         penaltyS = d.timePenaltyS, dsq = d.dsq or G.black[i], bestMs = bestValid(i) }
     end
   end
@@ -262,7 +263,11 @@ local function attachMeeting(trackId)
   return m
 end
 local function relaunch(m, grid)
-  local text = RI.forSession(m.entries, grid, MT.spec(m))
+  local spec = MT.spec(m)
+  if spec and spec.type == 3 and SET.get("standingStart") then   -- AC counts the green-flag lap as lap 1
+    spec.laps, spec.raceLaps = spec.laps + 1, spec.raceLaps + 1
+  end
+  local text = RI.forSession(m.entries, grid, spec)
   ac.log("BRSCC RC meeting: relaunching into " .. MT.current(m).name)
   ac.restartAssettoCorsa(text)
 end
@@ -546,6 +551,44 @@ update = function(dt)
     end
   end
 
+  -- 1b. standing start (REGS 2.5.2, NCR App.6): AC's lights-out starts the green-flag lap; each car that
+  -- completes it goes back to its grid slot and is held; 5 s board, red lights, out 2-7 s later.
+  if G.kind == "race" and running and SET.get("standingStart") and not G.startDone then
+    CX.guard("start", function()
+      if not G.start then G.start, G.held, G.lapOffset = SP.new(), {}, 1; G.start.phase = "green_lap" end
+      local all = true
+      for i, sn in pairs(snap) do
+        local car = ac.getCar(i)
+        if not G.held[i] and car.lapCount >= 1 then
+          physics.teleportCarTo(i, "START")
+          if car.isAIControlled or testDriver then physics.setGentleStop(i, true) end
+          G.held[i] = { pos = nil }
+        elseif G.held[i] and not G.held[i].pos then
+          local p = car.position
+          G.held[i].pos = { x = p.x, y = p.y, z = p.z }
+        end
+        if not G.held[i] and not car.isRetired and not sn.inPit then all = false end
+      end
+      G.startView = SP.update(G.start, dt, { gridComplete = all })
+      -- jump start (NCR App.6 Art.7-8): moved from the slot before the lights go out
+      for i, h in pairs(G.held) do
+        local car = ac.getCar(i)
+        if h.pos and not h.jumped and car then
+          local dx, dz = car.position.x - h.pos.x, car.position.z - h.pos.z
+          if SP.isJump(G.start, math.sqrt(dx * dx + dz * dz)) then
+            h.jumped = true
+            apply(i, car, ST.jumpStart(G.drivers[i], ctxFor(car)), "false start (NCR App.6 Art.7)")
+          end
+        end
+      end
+      if G.startView.started then
+        G.startDone = true
+        for i in pairs(G.held) do physics.setGentleStop(i, false) end
+        say("Lights out - race start", true)
+      end
+    end)
+  end
+
   -- 2. hazards -> sector flags
   if running and G.kind == "race" and not G.greenSeen then G.greenSeen = true; D.raceStarted(G.det, snap) end
   local hazards, fresh = D.hazards(G.det, snap, dt)
@@ -671,7 +714,8 @@ update = function(dt)
           if msg then say(("%s: %s"):format(name(i), msg)) end
         end
         AI.apply(i, car, { level = (G.finished[i] or s.inPit or D.isHazard(G.det, i)) and 0 or s.level, hazardAheadM = hz,
-          aheadGapM = gap, aheadKmh = aheadKmh, giveBackKmh = gb })
+          aheadGapM = gap, aheadKmh = aheadKmh, giveBackKmh = gb,
+          paceKmh = (G.start and G.start.phase == "green_lap" and not (G.held and G.held[i])) and R.start.greenLapKmh or nil })
       end
     end
 
@@ -792,6 +836,13 @@ local function buildView()
     personal = { lamps = { "bw" }, number = num, title = "BLACK / WHITE", line1 = "Track limits warning", line2 = "next breach: +5 s" }
   end
   v.flag = course or personal          -- course flags are safety-critical: they take the big panel
+  local sv = G.startView
+  if sv and not G.startDone then
+    if sv.greenLap then v.flag = { lamps = { "green" }, title = "GREEN FLAG LAP", line1 = "Pole sets the pace · no overtaking",
+      line2 = "Form up on your grid slot" }
+    elseif sv.board then v.flag = { lamps = {}, title = sv.board .. " BOARD", line1 = "The grid is complete" }
+    elseif sv.lights == "red" then v.flag = { lamps = {}, title = "RED LIGHTS", line1 = "Hold the car still · lights out in 2-7 s" } end
+  end
 
   -- track strip
   local segs = {}
@@ -813,8 +864,10 @@ local function buildView()
     r.pos = me.racePosition
     r.leader = me.racePosition == 1
     if not timed and sess.laps > 0 then
-      r.lapText = ("LAP %d / %d"):format(math.min(me.lapCount + 1, sess.laps), sess.laps)
-      local togo = sess.laps - me.lapCount
+      local off = G.lapOffset or 0              -- the green-flag lap, which AC counts
+      local total = sess.laps - off
+      r.lapText = ("LAP %d / %d"):format(math.max(1, math.min(me.lapCount + 1 - off, total)), total)
+      local togo = total - math.max(0, me.lapCount - off)
       r.subText = togo <= 1 and "Final lap" or (togo .. " laps to go")
     else
       r.lapText = ("LAP %d"):format(me.lapCount + 1)
