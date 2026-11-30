@@ -523,17 +523,16 @@ do
   check("start: everyone released", count("gentle", false) >= N - 1, count("gentle", false))
 end
 
--- 10. blue flags (NCR App.8 1.7c): car 2, a lap up, sits 15 m behind car 5, which doesn't let it by
+-- 10. blue flags (NCR App.8 1.7c): car 2, a lap up, sits 15 m behind the player (car 0), who doesn't let
+--     it by (lapped AI yield by themselves, App.7 1.5)
 do
-  cars[2].lapCount = cars[5].lapCount + 1
-  cars[2].splinePosition = (cars[5].splinePosition - 15 / L) % 1
-  tick(1300, function(k, c)                                -- a full lap, car 2 held 15 m behind car 5
+  tick(1300, function(k, c)                                -- a full lap, car 2 held 15 m behind the player
     if k == 2 then
-      c.lapCount = cars[5].lapCount + 1
-      c.splinePosition = (cars[5].splinePosition - 15 / L) % 1
+      c.lapCount = cars[0].lapCount + 1
+      c.splinePosition = (cars[0].splinePosition - 15 / L) % 1
     end
   end)
-  check("blue: ignoring waved blues is reported", table.concat(logs, " | "):find("Driver 5: ignored waved blue") ~= nil)
+  check("blue: ignoring waved blues is reported", table.concat(logs, " | "):find("Driver 0: ignored waved blue") ~= nil)
   check("blue: the lapping car isn't reported", table.concat(logs, " | "):find("Driver 2: ignored waved blue") == nil)
 end
 

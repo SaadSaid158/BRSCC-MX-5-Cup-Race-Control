@@ -110,7 +110,8 @@ R.neutralDefault = "sc"
 R.blue = {
   stationaryGapS = 2.0,     -- OURS: a lapping car within this (seconds behind) -> stationary blue ("close behind")
   wavedGapS = 0.8,          -- OURS: within this -> waved blue ("trying to pass")
-  ignoredPosts = 3,         -- OURS: a waved blue shown at this many posts without letting the car by -> reported
+  ignoredPosts = 3,
+  yieldFactor = 0.9,                        -- OURS: a lapped AI under a waved blue lifts to this share of its speed         -- OURS: a waved blue shown at this many posts without letting the car by -> reported
 }
 -- 2026 calendar, REGS 1.5 (7 events, 20 rounds). track: AC folder/layout when the circuit is installed.
 -- races: REGS 2.3.3, qualifying + 3 races per event, Oulton Park 2. final: the last event (REGS 1.6.2).
@@ -130,7 +131,8 @@ R.start = {                                 -- REGS 2.5.2
   lightsOutMinS = 2, lightsOutMaxS = 7,     -- NCR Ch.12 App.6 Art.6.13: lights out 2-7 s after on
   jumpMoveM = 0.5,                          -- OURS: moved this far from the grid slot before lights out = jump start
   greenLapMaxS = 240,                       -- OURS: the green-flag lap never holds the start longer than this
-  greenLapKmh = 110,                        -- OURS: pace of the green-flag lap (the pole car sets it, App.6 6.12)
+  greenLapKmh = 110,
+  cooldownKmh = 100,                        -- OURS: AI pace on the cool-down lap (REGS 2.8: slow progressively)                        -- OURS: pace of the green-flag lap (the pole car sets it, App.6 6.12)
 }
 
 -- Yellow flags (NCR Ch.12 App.8 Art.1.7 e/f, 1.8, 1.10) -------------------------------

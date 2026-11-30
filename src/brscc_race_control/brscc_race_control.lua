@@ -834,6 +834,8 @@ update = function(dt)
         AI.apply(i, car, { level = (G.finished[i] or s.inPit or D.isHazard(G.det, i)) and 0 or s.level, hazardAheadM = hz,
           aheadGapM = gap, aheadKmh = aheadKmh, giveBackKmh = gb,
           paceKmh = (G.red and R.redFlag.slowKmh)
+            or (G.finished[i] and R.start.cooldownKmh)                        -- cool-down lap (REGS 2.8)
+            or ((G.blue and G.blue[i] == "waved") and math.max(40, car.speedKmh * R.blue.yieldFactor))   -- App.7 1.5
             or ((G.start and G.start.phase == "green_lap" and not (G.held and G.held[i])) and R.start.greenLapKmh or nil) })
       end
     end
