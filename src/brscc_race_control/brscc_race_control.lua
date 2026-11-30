@@ -942,7 +942,8 @@ update = function(dt)
         local o = G.yp.open[i]
         if o and G.kind == "race" and snap[o.victim] then gb = snap[o.victim].speed end
         if #d.pending > 0 then AI.requestPit(i) end
-        if G.kind == "race" and R.aiPitGuard and not G.finished[i] then
+        local heldByRC = (G.held and G.held[i] and not G.startDone) or (G.red and G.red.held[i])
+        if G.kind == "race" and R.aiPitGuard and not G.finished[i] and not heldByRC then
           local sess = ac.getSession(sim.currentSessionIndex)
           local lapsLeft
           if sess and not sess.isTimedRace and (sess.laps or 0) > 0 then
@@ -1512,7 +1513,16 @@ function script.rcWindow(dt)
 end
 
 -- events --------------------------------------------------------------------------------------
-ac.onSessionStart(function() init() end)
+-- CSP can raise a session-start event in the middle of a race (seen in-game, with the field held on the
+-- grid). A real start or restart has no laps on the board: only then is the race control state reset.
+ac.onSessionStart(function(idx)
+  local p = ac.getCar(0)
+  if G and G.kind == "race" and idx == sim.currentSessionIndex and p and (p.lapCount or 0) > 0 then
+    ac.log("BRSCC RC: session-start event mid-race ignored (lap " .. p.lapCount .. ")")
+    return
+  end
+  init()
+end)
 
 ac.onCarCollision(-1, function(i)
   if not G or not G.kind then return end
