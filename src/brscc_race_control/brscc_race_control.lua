@@ -695,7 +695,10 @@ update = function(dt)
           physics.teleportCarTo(i, "START")
           if car.isAIControlled or testDriver then physics.setGentleStop(i, true) end
           G.held[i] = { pos = nil }
-        elseif G.held[i] and not G.held[i].pos then
+        elseif G.held[i] and not G.held[i].pos and G.start.phase ~= "green_lap"
+            and (G.start.phase ~= "five" or G.start.t >= R.start.settleS) then
+          -- the jump-start reference: once the car has settled on its slot (a teleport or a re-grid
+          -- moves it a little for a moment), from the 5 s board on
           local p = car.position
           G.held[i].pos = { x = p.x, y = p.y, z = p.z }
         end
@@ -705,6 +708,8 @@ update = function(dt)
         if sn.speed > 15 then G.startMoved[i] = true end
         if not G.held[i] and not car.isRetired and not sn.inPit and G.startMoved[i] then all = false end
       end
+      -- nobody has moved yet at the very start: the grid is only complete once a car has done the lap
+      if next(G.held) == nil then all = false end
       G.greenT = (G.greenT or 0) + dt
       if G.greenT > R.start.greenLapMaxS then all = true end   -- OURS: never wait forever
       G.startView = SP.update(G.start, dt, { gridComplete = all })
@@ -722,6 +727,7 @@ update = function(dt)
       if G.startView.started then
         G.startDone = true
         for i in pairs(G.held) do physics.setGentleStop(i, false) end
+        D.raceStarted(G.det, snap)               -- every car gets its grid-stall clock again
         say("Lights out - race start", true)
       end
     end)
@@ -865,6 +871,7 @@ update = function(dt)
   for _, car in ac.iterateCars() do CX.guard("car " .. car.index, function()
     local i = car.index
     local s, d, pv = snap[i], G.drivers[i], G.prev[i]
+    if not s then return end   -- the Safety Car (not in the snapshot): driven by the SC block, never judged
     if not d then d = ST.newDriver(i); G.drivers[i] = d; G.laps[i] = {}; G.tlLaps[i] = {} end
     local ctx = ctxFor(car)
 

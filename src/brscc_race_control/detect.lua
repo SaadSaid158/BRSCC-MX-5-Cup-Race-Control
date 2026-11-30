@@ -12,7 +12,7 @@ local car
 function M.raceStarted(st, cars)
   for id, s in pairs(cars) do
     local c = car(st, id)
-    if not s.inPit then c.gridT = 0 end
+    if not s.inPit then c.gridT, c.armed, c.slowT = 0, false, 0 end   -- a standing start: not a stopped car yet
   end
 end
 

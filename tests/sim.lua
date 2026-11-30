@@ -518,6 +518,7 @@ do
   check("start: 5 s board shown once the grid is complete", boardUp)
   check("start: every car back on its grid slot after the green-flag lap", count("teleport") - before == N,
     count("teleport") - before)
+  tick(math.ceil(3 / dt))                                  -- settled on the 5 s board (R.start.settleS)
   cars[3].splinePosition = cars[3].splinePosition + 2 / L  -- creeps 2 m forward before lights out
   tick(400)                                                -- red lights, then out within 2-7 s
   local log = table.concat(logs, " | ")

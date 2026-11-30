@@ -154,6 +154,7 @@ R.start = {                                 -- REGS 2.5.2
   redLightsAfterBoardS = 5,
   lightsOutMinS = 2, lightsOutMaxS = 7,     -- NCR Ch.12 App.6 Art.6.13: lights out 2-7 s after on
   jumpMoveM = 0.5,                          -- OURS: moved this far from the grid slot before lights out = jump start
+  settleS = 2,                              -- OURS: the slot reference is taken this long into the 5 s board
   greenLapMaxS = 240,                       -- OURS: the green-flag lap never holds the start longer than this
   greenLapKmh = 110,
   cooldownKmh = 100,                        -- OURS: AI pace on the cool-down lap (REGS 2.8: slow progressively)                        -- OURS: pace of the green-flag lap (the pole car sets it, App.6 6.12)
@@ -216,8 +217,8 @@ R.redFlag = {
   caseCFraction = 0.75,                     -- REGS 2.6.4 "more than 75%"
   -- REGS 2.6.3 says "more than two laps" and 2.6.2 says "less than two": exactly 2 laps is not
   -- covered by either. OURS: exactly 2 laps = Case B.
-  autoStoppedCars = 2,                      -- OURS: the CoC stops the race when this many cars are stopped ON track ...
-  autoAfterS = 10,                          -- ... for this long
+  autoStoppedCars = 3,                      -- OURS: the circuit counts as blocked (REGS 2.6.1 "the need arise") with this many stopped ON track ...
+  autoAfterS = 30,                          -- ... for this long. A single stopped car is the Safety Car (NCR App.8 Art.2), not a red
   slowKmh = 60,                             -- OURS: REGS 2.6.1 "slow to a safe and reasonable pace"
   gridWaitS = 150,                          -- OURS: at most this long for the field to reach the grid
 }
