@@ -523,6 +523,9 @@ do
   tick(400)                                                -- red lights, then out within 2-7 s
   local log = table.concat(logs, " | ")
   check("start: lights out", log:find("Lights out") ~= nil)
+  tick(math.ceil(20 / dt))                                 -- the field crosses the line and gets going
+  check("start: green-flag lap counting worked out from the first crossing",
+    table.concat(logs, " | "):find("green%-flag lap") ~= nil)
   check("start: jump start penalised (NCR App.6 Art.7)", log:find("Driver 3: %+10s time penalty %- false start") ~= nil,
     log:match("Driver 3:[^|]*") )
   check("start: no jump for a car that held still", log:find("Driver 5: %+10s") == nil)

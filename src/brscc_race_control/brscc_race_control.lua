@@ -683,24 +683,33 @@ update = function(dt)
     end)
   end
 
-  -- 1b. standing start (REGS 2.5.2, NCR App.6): AC's lights-out starts the green-flag lap; each car that
-  -- completes it goes back to its grid slot and is held; 5 s board, red lights, out 2-7 s later.
+  -- 1b. standing start (REGS 2.5.2, NCR App.6): AC's lights-out starts the green-flag lap; each car goes
+  -- back to its grid slot short of the line (R.start.holdShortM: AC's AI won't drive up behind cars parked
+  -- on the grid, so nobody may meet them) and is held; 5 s board, red lights, out 2-7 s later.
   if G.kind == "race" and running and SET.get("standingStart") and not G.startDone then
     CX.guard("start", function()
-      if not G.start then G.start, G.held, G.lapOffset = SP.new(), {}, 1; G.start.phase = "green_lap" end
+      if not G.start then
+        G.start, G.held, G.lapOffset, G.greenLapRun, G.halfway = SP.new(), {}, 1, true, {}
+        G.start.phase = "green_lap"
+      end
       local all = true
       for i, sn in pairs(snap) do
         local car = ac.getCar(i)
-        if not G.held[i] and car.lapCount >= 1 then
+        if sn.spline > 0.3 and sn.spline < 0.7 then G.halfway[i] = true end
+        local nearLine = G.halfway[i] and (1 - sn.spline) * L <= R.start.holdShortM
+        if not G.held[i] and (car.lapCount >= 1 or nearLine) then
           physics.teleportCarTo(i, "START")
           if car.isAIControlled or testDriver then physics.setGentleStop(i, true) end
-          G.held[i] = { pos = nil }
-        elseif G.held[i] and not G.held[i].pos and G.start.phase ~= "green_lap"
-            and (G.start.phase ~= "five" or G.start.t >= R.start.settleS) then
-          -- the jump-start reference: once the car has settled on its slot (a teleport or a re-grid
-          -- moves it a little for a moment), from the 5 s board on
-          local p = car.position
-          G.held[i].pos = { x = p.x, y = p.y, z = p.z }
+          G.held[i] = { pos = nil, t = 0 }
+        elseif G.held[i] then
+          local h = G.held[i]
+          h.t = (h.t or 0) + dt
+          -- the jump-start reference: R.start.settleS after this car was put on its slot (a teleport or a
+          -- re-grid moves it a little for a moment), from the 5 s board on
+          if not h.pos and G.start.phase ~= "green_lap" and h.t >= R.start.settleS then
+            local p = car.position
+            h.pos = { x = p.x, y = p.y, z = p.z }
+          end
         end
         -- a car that never left its slot (REGS 2.5.4 / NCR App.6 6.11: unable to start) doesn't hold up
         -- the rest: it is already on its grid spot
@@ -729,8 +738,31 @@ update = function(dt)
         for i in pairs(G.held) do physics.setGentleStop(i, false) end
         D.raceStarted(G.det, snap)               -- every car gets its grid-stall clock again
         say("Lights out - race start", true)
+        if G.greenLapRun then                    -- see 1b2: does AC count the green-flag lap?
+          G.greenLapRun, G.lapCheck = nil, {}
+          for i in pairs(snap) do G.lapCheck[i] = ac.getCar(i).lapCount end
+        end
       end
     end)
+  end
+
+  -- 1b2. Cars are held short of the line, so whether AC counts the green-flag lap when they cross it after
+  -- lights out is AC's business. Look at the first car well into the race and set the offset to match.
+  if G.lapCheck and G.startDone then
+    for i, sn in pairs(snap) do
+      local base = G.lapCheck[i]
+      if base and sn.spline > 0.1 and sn.spline < 0.5 and sn.speed > 30 then
+        local car = ac.getCar(i)
+        if car.lapCount > base then
+          ac.log("BRSCC RC: AC counted the green-flag lap as lap 1 (lap offset 1)")
+        else
+          G.lapOffset = base
+          ac.log("BRSCC RC: AC did not count the green-flag lap (lap offset " .. base .. ")")
+        end
+        G.lapCheck = nil
+        break
+      end
+    end
   end
 
   -- 1c. blue flags (NCR App.8 1.7 b/c, App.7 1.5) and the cool-down lap (REGS 2.8), races only
