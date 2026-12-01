@@ -5,3 +5,6 @@ reports/
 *_excursions.csv
 .DS_Store
 Thumbs.db
+
+# Graphify knowledge graph (local, rebuilt with /graphify . --update)
+graphify-out/
