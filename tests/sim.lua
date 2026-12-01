@@ -290,7 +290,11 @@ check("AC race flag never overridden (v0.1.2: may have sent AI to the pits)", fl
 
 -- 4. car 9, stopped on track a minute, has been recovered by the marshals -> flags clear, AI caps released
 check("marshals recovered the car stopped on track (R.marshal.recoverAfterS)",
-  table.concat(logs, " | "):find("Driver 9: car recovered to the pits by the marshals") ~= nil)
+  table.concat(logs, " | "):find("Driver 9: car recovered by the marshals %- out of the race") ~= nil)
+tick(2)
+local parked9 = false
+for _, c in ipairs(calls) do if c[1] == "noinput" and c[2] == 9 and c[3] == true then parked9 = true end end
+check("marshals: the recovered car stays parked in its box (out of the race)", parked9)
 cars[9].stopped, cars[9].parked, cars[9].isInPit, cars[9].isInPitlane = false, false, false, false   -- rejoins
 tick(400)
 local released = true

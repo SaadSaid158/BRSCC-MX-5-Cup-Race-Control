@@ -517,7 +517,8 @@ local function raceOver()
   if sim.currentSessionTime - first > R.classification.afterWinnerS * 1000 then return true end
   for i = 0, sim.carsCount - 1 do
     local c = ac.getCar(i)
-    if c and not isSC(i) and not G.finished[i] and not c.isRetired and not c.isInPitlane and not G.black[i] then return false end
+    if c and not isSC(i) and not G.finished[i] and not c.isRetired and not c.isInPitlane and not G.black[i]
+        and not (G.out and G.out[i]) then return false end
   end
   return true
 end
@@ -1011,7 +1012,11 @@ update = function(dt)
               physics.setGentleStop(i, false); physics.setAINoInput(i, false)
               if G.scn then G.scn.stopped[i] = nil end
               physics.teleportCarTo(i, "PIT")
-              say(("%s: car recovered to the pits by the marshals"):format(name(i)), i == 0, false)
+              -- a car the marshals had to recover takes no further part in the race (OURS: standard club
+              -- practice; the BRSCC regs don't say): parked in its box, classified on the laps it did
+              G.out = G.out or {}
+              G.out[i] = true
+              say(("%s: car recovered by the marshals - out of the race"):format(name(i)), i == 0, true)
             end
           else
             G.recT[i] = 0
@@ -1177,7 +1182,7 @@ update = function(dt)
     end
 
     if car.isAIControlled then
-      if G.black[i] then
+      if G.black[i] or (G.out and G.out[i]) then
         AI.parkIfInBox(i, car)
       else
         -- nearest car physically ahead, nearest hazard ahead
