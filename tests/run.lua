@@ -136,6 +136,11 @@ do
   eq("grid 2 after repair", grid[2], "b"); eq("pit lane", pit[1], "c")
   local slots = redflag.caseAGrid({ "a", "b", "c" }, { a = true, c = true })
   eq("case A gap kept", slots[2], nil); eq("case A slot 3", slots[3], "c")
+  local plan = redflag.caseBPlan({ [0] = "me", [1] = "x", [2] = "y", [3] = "z" }, { 2, 0, 3, 1 }, { [3] = true }, 15, 6)
+  eq("case B: restart grid in part-1 order", table.concat(plan.grid, ","), "y,me,x")
+  eq("case B: a marshal-recovered car isn't restarted (REGS 2.4.2)", plan.grid[3], "x")
+  eq("case B: part 1 counts one lap less than the leader (REGS 2.6.3)", plan.counted, 5)
+  eq("case B: the restart runs the rest of the distance (OURS)", plan.laps, 10)
 end
 
 

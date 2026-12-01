@@ -650,19 +650,27 @@ do
 end
 
 -- 11. red flag (REGS 2.6, NCR App.6 Art.9): the Clerk of the Course stops the race; the field slows,
---     stops on the grid; Case B restart from the order one lap before, via the 5 s board
+--     stops on the grid; Case B: AC relaunched with the order one lap before as the grid and the rest of
+--     the distance (re-gridding a running session deadlocks in-game); the ledger and the void carry over
 do
   _G.press = "Red flag"; tick(2)
   check("red: a Clerk call voids the race", table.concat(logs, " | "):find("RACE CONTROL TEST") ~= nil)
   local log = function() return table.concat(logs, " | ") end
   check("red: red flag shown", log():find("RED FLAG %- stopped by the Clerk") ~= nil)
-  local _, lo0 = log():gsub("Lights out", "")              -- slow lap to the grid, then the restart:
-  for _ = 1, 6000 do                                       -- wait for it (up to 300 s), not a fixed time
+  local r0 = #RESTARTS
+  for _ = 1, 6000 do                                       -- slow lap to the grid (up to 300 s), not a fixed time
     tick(1)
-    local _, lo = log():gsub("Lights out", "")
-    if lo > lo0 then break end
+    if #RESTARTS > r0 then break end
   end
-  check("red: case decided and restart called", log():find("Case [AB]: restart") ~= nil, log():match("Case [^|]*"))
+  check("red B: AC relaunched for the restart (REGS 2.6.3)", #RESTARTS > r0 and log():find("Case B: part 1 counted") ~= nil,
+    log():match("Case [^|]*"))
+  local text = RESTARTS[#RESTARTS] or ""
+  check("red B: the relaunch is a race over the rest of the distance", text:find("TYPE=3") ~= nil and text:find("LAPS=%d") ~= nil)
+  FILES[ac.getFolder(ac.FolderID.ACDocuments) .. "/cfg/race.ini"] = text   -- what AC starts from
+  for i = 0, N - 1 do local c = cars[i]; c.lapCount, c.isRaceFinished, c.stopped, c.parked, c.gentle = 0, false, false, false, nil end
+  PRESTART = false; sim.isSessionStarted = true; T0 = t; SESSION_START(); tick(40)
+  check("red B: part 2 picks up the carried ledger and the void", log():find("Case B restart: part 2") ~= nil
+    and log():find("still void") ~= nil)
   local _, n = log():gsub("Lights out", "")
   check("red: the race restarted (lights out again)", n >= 2, n)
   local blocked, released = false, false

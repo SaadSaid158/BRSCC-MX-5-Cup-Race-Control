@@ -64,6 +64,11 @@ reference: open it when the task needs it.
   (gentle stops kept through AC's restart); a red flag didn't end Code 60; AC's own pit limiter is 80 km/h so
   every AI pit stop was "speeding" (AI now held to 57 in the pit lane, first 80 m after entry ignored); Code 60
   penalised two coasting AI (a car slowing >= 2 km/h/s now counts as complying); stuck AI retired into their boxes.
+  **Case B redesigned (not yet run in-game):** AC is relaunched with race.ini set to the order one lap before
+  the red (REGS 2.6.3, read from the published PDF) over the rest of the distance (OURS: the regs give no
+  distance); marshal-recovered cars aren't restarted; cars not running at the red go to the back (OURS); the
+  ledger and the void carry by driver name (caseb.json). Known gap: NCR App.6 9.1f (track-limit breaches on the
+  rolled-back lap don't count) isn't applied. Old note:
   **Blocker: Case B restart deadlocks in-game.** Cars teleported to the grid and the parked field never drive
   off (AC behaviour, see section on AC). Needs a redesign: probably relaunch AC with a race.ini whose grid is
   the order one lap before the red and the remaining laps (as the meeting relaunch does), carrying part 1 for

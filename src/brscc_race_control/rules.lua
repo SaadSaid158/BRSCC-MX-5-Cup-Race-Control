@@ -279,6 +279,7 @@ R.redFlag = {
   autoAfterS = 30,                          -- ... for this long. A single stopped car is the Safety Car (NCR App.8 Art.2), not a red
   slowKmh = 60,                             -- OURS: REGS 2.6.1 "slow to a safe and reasonable pace"
   gridWaitS = 150,                          -- OURS: at most this long for the field to reach the grid
+  caseBCarryS = 1800,                       -- OURS: a Case B relaunch's carried ledger is only picked up this soon after
 }
 
 return R

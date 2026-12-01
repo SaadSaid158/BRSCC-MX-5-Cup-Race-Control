@@ -37,6 +37,21 @@ function M.order(crossings, leaderLaps, running)
   return out, L
 end
 
+-- Case B as a fresh race (AC's AI can't be re-gridded in a running session: the field deadlocked in-game).
+-- names[id] = entrant name; order = M.order(...) ids; out[id] = recovered by the marshals (REGS 2.4.2: out of
+-- the race, not restarted); scheduled = the race's laps; leaderLaps = the leader's laps at the red.
+-- -> { grid = { names }, laps = n, counted = L }. Cars not classified in part 1 (not running at the red,
+-- NCR App.8 1.7j) aren't in the grid list: the race.ini writer puts them at the back (OURS). The restart runs
+-- the rest of the scheduled distance after the L laps of part 1 (OURS: REGS 2.6.3 doesn't give the distance).
+function M.caseBPlan(names, order, out, scheduled, leaderLaps)
+  local counted = math.max(leaderLaps - 1, 0)
+  local grid = {}
+  for _, id in ipairs(order) do
+    if not (out and out[id]) and names[id] then grid[#grid + 1] = names[id] end
+  end
+  return { grid = grid, laps = math.max(1, (scheduled or 0) - counted), counted = counted }
+end
+
 -- Who is on the restart grid, and who goes to the pit lane (NCR App.6 Art.9.2).
 -- order: from M.order (or the original grid for Case A)
 -- state[id] = { repaired = bool, inPitAtRed = bool }

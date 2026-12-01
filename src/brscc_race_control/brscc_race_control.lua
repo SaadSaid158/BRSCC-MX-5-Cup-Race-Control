@@ -337,6 +337,64 @@ local function meetingNow()
   return G.meeting
 end
 
+-- Case B (REGS 2.6.3) as a fresh race: AC's AI can't be re-gridded in a running session (seen in-game: cars
+-- teleported to the grid and the parked field never drove off). AC is relaunched with the restart grid (the
+-- order one lap before the red) and the rest of the distance; the stewards' ledger and the void go with it,
+-- matched by driver name. The restarted race is the result (REGS 2.6.3), so the meeting records it as usual.
+local function caseBFile() return meetingDir() .. "/caseb.json" end
+local function caseBRelaunch(red)
+  if not ac.restartAssettoCorsa then return false end
+  local ini = RI.parse(io.load(raceIniPath()))
+  local sec = ini.sections.SESSION_0 or {}
+  local m = meetingNow()
+  local names, carry, out = {}, {}, {}
+  for i = 0, sim.carsCount - 1 do
+    names[i] = name(i)
+    if G.out and G.out[i] then out[names[i]] = true end
+    local d = G.drivers[i]
+    if d and not isSC(i) then carry[names[i]] = d end
+  end
+  local sess = ac.getSession(sim.currentSessionIndex)
+  local scheduled = sess and (sess.laps or 0) - (G.lapOffset or 0) or 0
+  local order = RF.order(G.cross or {}, red.leaderLaps, red.running)
+  local plan = RF.caseBPlan(names, order, G.out, scheduled, red.leaderLaps)
+  local entries = {}
+  for _, e in ipairs(m and m.entries or RI.entries(ini)) do
+    if e.name ~= SC_NAME and not out[e.name] then entries[#entries + 1] = e end
+  end
+  if G.scIndex then
+    entries[#entries + 1] = { name = SC_NAME, keys = { MODEL = SET.get("scCarModel"), DRIVER_NAME = SC_NAME,
+      SKIN = "", AI_LEVEL = 100, AI_AGGRESSION = 0, NATION_CODE = "GBR", NATIONALITY = "United Kingdom" } }
+  end
+  local text = RI.forSession(entries, plan.grid,
+    { name = sec.NAME or "Race", type = 3, laps = plan.laps, raceLaps = plan.laps })
+  io.save(caseBFile(), JSON.stringify({ track = G.trackId, session = sec.NAME, t = os.time(), voided = G.voided,
+    counted = plan.counted, drivers = carry }))
+  say(("Case B: part 1 counted to lap %d; the race restarts over %d laps from that order (REGS 2.6.3) - " ..
+    "restarting the session"):format(plan.counted, plan.laps), true)
+  ac.restartAssettoCorsa(text)
+  return true
+end
+-- The relaunched part 2 picks up what was carried (once, just after the relaunch, same track and session).
+local function caseBPickUp()
+  local data
+  pcall(function() data = JSON.parse(io.load(caseBFile())) end)
+  if type(data) ~= "table" or not data.drivers then return end
+  io.save(caseBFile(), "")
+  local here
+  pcall(function() here = RI.parse(io.load(raceIniPath())).sections.SESSION_0.NAME end)
+  if data.track ~= G.trackId or data.session ~= here or os.time() - (data.t or 0) > R.redFlag.caseBCarryS then return end
+  for i = 0, sim.carsCount - 1 do
+    local d = data.drivers[name(i)]
+    if d and G.drivers[i] then
+      for k, v in pairs(d) do if k ~= "id" then G.drivers[i][k] = v end end
+    end
+  end
+  if data.voided then G.voided = data.voided end
+  say(("Case B restart: part 2 of the race, after %d laps of part 1 - penalties carried (REGS 2.6.3)%s")
+    :format(data.counted or 0, data.voided and "; still void (" .. data.voided .. ")" or ""), true)
+end
+
 -- Record the finished session into the meeting (once).
 local function recordMeeting()
   local m = meetingNow()
@@ -628,6 +686,7 @@ update = function(dt)
   if G then G.clock = G.clock + dt end
   if not G then init() end
   if not G.kind then return end
+  if G.kind == "race" and not G.caseBChecked then G.caseBChecked = true; CX.guard("caseBPickUp", caseBPickUp) end
   local L = sim.trackLengthM
   local running = sim.isSessionStarted and sim.currentSessionTime > 0
   if G.kind == "race" and not running and not G.slots then
@@ -731,7 +790,9 @@ update = function(dt)
         restartCarry = nil
         G.red = red
       end
-      if red.case == "B" and G.slots then
+      if red.case == "B" and CX.guard("caseB", function() if caseBRelaunch(red) then G.red = nil; G.caseBRelaunched = true end end)
+          and G.caseBRelaunched then return end
+      if red.case == "B" and G.slots then           -- no relaunch available: re-grid in place (deadlocks in-game)
         local order = RF.order(G.cross or {}, red.leaderLaps, red.running)
         for k, id in ipairs(order) do
           local slot = G.slots[k]
