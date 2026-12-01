@@ -41,11 +41,11 @@ reference: open it when the task needs it.
   test scenarios, test meetings (qualifying -> race relaunch), the Clerk panel and the void.
 
 **Built but NOT verified in-game (the v0.4.0 test plan covers them):**
-- **The Safety Car surviving a LONG pit-lane hold.** Held with `physics.setAIStopCounter(sc, R.sc.holdS)` renewed
-  every 30 s it drives off fine after ~1 min (verified 2026-12-01), but after ~3 min AC retired it in its box.
-  Fix (untested): `physics.preventAIFromRetiring` renewed every frame for the SC and every car race control holds.
-  The timed release (the SC leaves its box when the leader is `R.sc.releaseLeadM` from it) is verified: it joined
-  250 m ahead of the leader.
+- **Verified in-game 2026-12-01 18:00:** the Safety Car held 4.5 min in its box (not retired, with
+  `physics.preventAIFromRetiring`), deployed, released to pick up the leader (249 m ahead), drove off (pit exit at
+  15 s, 100 km/h), lights off, green, and back in the pit lane ready. Code 60 called from the Clerk window ran
+  (countdown, on, prepare to go green, green), but every car got +10 s for speeding 2 s after it came on: fixed with
+  a 6 s slow-down allowance (R.code60.slowDownS / R.fcy.slowDownS, OURS); re-check in-game.
 - The SC queue (the AI sees the SC as the car ahead; only the car behind it at 100 km/h, the rest close up at
   140 km/h, 5 car lengths), SC pitting on its lights-off lap, racing from the line.
 - Code 60 / FCY (wired 2026-12-01), the Clerk of the Course window, Case A void carry-over.
