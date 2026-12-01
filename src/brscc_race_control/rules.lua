@@ -51,14 +51,16 @@ R.trackLimitsLadder = {
 }
 R.trackLimitsQualifying = "delete_lap"            -- NCR Ch.12 App.7 Art.1.11(a)
 -- NCR Ch.12 App.6 Art.9.1(f): breaches on laps discounted by a red-flag roll-back don't count.
-R.contactLadder = { "warning", "time5", "drive_through", "dsq_session" }  -- OURS (handoff 5.2)
 -- Contact judgement (contact.lua): how the evidence maps to NCR Ch.12 App.7 1.5 / 1.8. All OURS:
 -- Motorsport UK publishes no formula for a clerk's judgement.
 R.contact = {
-  settleS = 3,             -- OURS: judge the consequence this long after the contact
-  rearOverlapM = 3.0,      -- OURS: centres this far apart along the road = nose to tail (an MX-5 is 3.9 m)
-  inLineM = 1.4,           -- OURS: ...and this close across it
-  lightTouchKmh = 8,       -- OURS: a nudge from behind under this closing speed is NFA
+  settleS = 4,             -- OURS: "under investigation": the consequence is judged this long after the contact
+  decideAfterS = 12,       -- OURS: the decision is announced this long after the contact (within a lap)
+  significantOverlap = 0.25, -- OURS: share of a car length alongside that earns racing room (MSUK: "significant
+                           --       overlap", judged in the circumstances; no fixed BRSCC figure)
+  inLineM = 1.4,           -- OURS: nose to tail = less than that overlap and this close across the road
+  lightTouchKmh = 8,       -- OURS: a contact with no consequence under this closing speed is NFA
+  highImpactKmh = 50,      -- OURS: closing this fast with a consequence = severity 4 (dangerous)
   movedMs = 1.0,           -- OURS: lateral speed towards the other car = moved across
   heldMs = 0.4,            -- OURS: under this = held its line
   minHurtKmh = 40,         -- OURS: a speed loss only counts above this
@@ -66,6 +68,15 @@ R.contact = {
   spinMinMs = 4,           -- OURS: yaw only counts as a spin above this speed
   spinCos = 0.5,           -- OURS: heading over 60 deg off the direction of travel = spun
   pairWindowS = 10,        -- OURS: one incident per pair of cars inside this window (a car nudging another)
+  -- Sanction by severity (1-4) and session. REGS 4.2.2: qualifying -> grid penalty (up to 10 places), race ->
+  -- time penalty (NCR Ch.2 Annexe A: up to 60 s). The steps are OURS: the regs leave the size to the CoC.
+  sanctions = {
+    race = { { kind = "warning" }, { kind = "time", seconds = 5 }, { kind = "time", seconds = 10 }, { kind = "dsq_session" } },
+    qualifying = { { kind = "warning" }, { kind = "grid", places = 3 }, { kind = "grid", places = 5 }, { kind = "dsq_session" } },
+    practice = { { kind = "warning" }, { kind = "reprimand" }, { kind = "reprimand" }, { kind = "dsq_session" } },
+  },
+  -- REGS 4.2.2(iii): a race offender who isn't classified gets a grid penalty in the next race instead
+  notClassifiedGridPlaces = 3,  -- OURS: the size of that penalty
 }
 -- BRSCC Driving Standards Policy 2026 (standards.lua). The policy leaves "below the expected level" and
 -- the review panel's outcome to the Organisers; these are our reading.
@@ -84,7 +95,8 @@ R.offences = {
   pitSpeeding = { kind = "time", seconds = 5 },    -- OURS: REGS 2.7.4 limit, no set penalty
   ignoredBlue = { kind = "time", seconds = 5 },    -- OURS: NCR App.8 1.7c / App.7 1.5, no set penalty
   cooldownPass = { kind = "time", seconds = 5 },   -- OURS: REGS 2.8 II, no set penalty
-  neutralSpeeding = { kind = "time", seconds = 10 }, -- OURS: over the Code 60 / FCY limit (NCR App.8 3.5 / 4.5)
+  neutralSpeeding = { kind = "time", seconds = 10 },
+  extraCrossing = { kind = "time", seconds = 5 },  -- OURS: crossing the line again after the flag (REGS 2.3.5 / 2.4.3), no set penalty -- OURS: over the Code 60 / FCY limit (NCR App.8 3.5 / 4.5)
 }
 R.pitSpeeding = { toleranceKmh = 2, overForS = 0.5, exitGraceM = 120 }   -- OURS: over the limit by this, this long = speeding; not in the last 120 m before the pit-lane exit
 R.code60Kmh = 60                            -- NCR Ch.12 App.8 Art.3.5

@@ -339,7 +339,17 @@ local function recordMeeting()
     end
     MT.recordQualifying(m, rows)
   elseif G.kind == "race" then
-    MT.recordRace(m, raceRows(), G.voided ~= nil)
+    local out = MT.recordRace(m, raceRows(), G.voided ~= nil)
+    -- REGS 4.2.2(iii): an offender who isn't classified can't serve a time penalty; it becomes a grid
+    -- penalty in the next race
+    for _, r in ipairs(out or {}) do
+      local d = r.i and G.drivers[r.i]
+      if d and not r.classified and not r.dsq and (d.conductTimeS or 0) > 0 and ledger[r.name] then
+        ledger[r.name].gridDrop = (ledger[r.name].gridDrop or 0) + R.contact.notClassifiedGridPlaces
+        say(("%s: not classified - time penalty becomes a %d-place grid penalty next race (REGS 4.2.2)")
+          :format(r.name, R.contact.notClassifiedGridPlaces), r.i == 0, true)
+      end
+    end
   end
   if not G.voided then MT.carryLedger(m, ledger) end   -- a voided session's stewarding counts for nothing
   if not MT.nextSession(m) then                      -- last session: the meeting is complete
@@ -1040,43 +1050,55 @@ update = function(dt)
     end)
   end
 
-  -- 1f. contact judgements (NCR Ch.12 App.7 1.5 / 1.8): judged R.contact.settleS after the contact,
-  -- once the consequence is known; the verdict goes through the stewards' contact ladder.
+  -- 1f. contact (stewarding v2, contact.lua; NCR Ch.12 App.7 1.5 / 1.8): like real race control, an
+  -- incident is noted at once, investigated once the consequence is known (R.contact.settleS) and decided a
+  -- little later (R.contact.decideAfterS); every decision gives its reasons.
   if G.incidents and #G.incidents > 0 then
     CX.guard("contacts", function()
       local keep = {}
       for _, inc in ipairs(G.incidents) do
-        if not inc.judged and G.clock - inc.t >= R.contact.settleS then
-          inc.judged = true
+        local pair = ("%s / %s (%s)"):format(name(inc.a), name(inc.b), inc.post or "?")
+        local mine = inc.a == 0 or inc.b == 0
+        if not inc.v and G.clock - inc.t >= R.contact.settleS then
           local after = {}
           for k, i in ipairs({ inc.a, inc.b }) do
             local c = ac.getCar(i)
-            after[k] = c and { speedKmh = c.speedKmh, spun = CT.spun(c.look, c.velocity) } or nil
+            after[k] = c and { speedKmh = c.speedKmh, racePos = c.racePosition, spun = CT.spun(c.look, c.velocity),
+              off = c.wheelsOutside >= R.yellow.offTrackWheels } or nil
           end
-          local v = CT.judge(inc.ea, inc.eb, after[1], after[2])
-          local culprit = v.atFault == "a" and inc.a or (v.atFault == "b" and inc.b or nil)
-          local who = culprit and name(culprit) or (name(inc.a) .. " / " .. name(inc.b))
-          local other = culprit and name(culprit == inc.a and inc.b or inc.a) or nil
-          local text = ("Contact %s%s: %s - %s%s"):format(who, other and (" with " .. other) or "",
-            v.verdict == "nfa" and "NFA" or (v.verdict == "noted" and "noted" or "penalty"), v.reason,
-            v.ref and (" (" .. v.ref .. ")") or "")
-          G.contacts[#G.contacts + 1] = ("[%s] %s"):format(fmtTime(sim.currentSessionTime), text)
-          if culprit and G.drivers[culprit] then
-            local car, d = ac.getCar(culprit), G.drivers[culprit]
-            local dec = ST.contact(d, v.verdict, ctxFor(car), { reason = v.reason, ref = v.ref })
-            if v.verdict == "penalty" then
-              ac.log("BRSCC RC: " .. text)   -- the evidence line; apply() announces the decision
-              d.contactPenalties = (d.contactPenalties or 0) + 1
-              if dec and dec.kind == "dsq_session" then d.contactDsq = true end
-              apply(culprit, car, dec, "causing a collision with " .. other)
-            else
-              say(text, culprit == 0 or inc.a == 0 or inc.b == 0, false)
-            end
-          else
-            say(text, inc.a == 0 or inc.b == 0, false)
-          end
+          local da, db = G.drivers[inc.a], G.drivers[inc.b]
+          inc.v = CT.judge(inc.ea, inc.eb, after[1], after[2], { neutralised = inc.neutralised,
+            repeatA = da and da.contactPenalties or 0, repeatB = db and db.contactPenalties or 0 })
+          if inc.v.severity > 0 then say("Under investigation: incident " .. pair, mine, false) end
         end
-        if not inc.judged then keep[#keep + 1] = inc end
+        if inc.v and G.clock - inc.t >= R.contact.decideAfterS then
+          local v = inc.v
+          local culprit = v.atFault == "a" and inc.a or (v.atFault == "b" and inc.b or nil)
+          local outcome = v.verdict == "nfa" and "no further action" or (v.verdict == "racing_incident" and
+            "racing incident, no further action" or (v.verdict == "warning" and "warning" or "penalty"))
+          local text = ("Incident %s: %s%s - %s%s"):format(pair, culprit and (name(culprit) .. " responsible, ") or "",
+            outcome, v.reason, v.ref and (" (" .. v.ref .. ")") or "")
+          G.contacts[#G.contacts + 1] = ("[%s] severity %d: %s"):format(fmtTime(sim.currentSessionTime), v.severity, text)
+          ac.log("BRSCC RC: " .. text)
+          local d = culprit and G.drivers[culprit]
+          if d and (v.verdict == "warning" or v.verdict == "penalty") and not G.black[culprit] then
+            local car = ac.getCar(culprit)
+            local sn = v.verdict == "warning" and { kind = "warning" } or CT.sanction(G.kind, v.severity)
+            local other = name(culprit == inc.a and inc.b or inc.a)
+            local dec = ST.penalise(d, sn.kind, ctxFor(car), { seconds = sn.seconds, places = sn.places,
+              reason = v.reason, ref = v.ref })
+            if v.verdict == "penalty" then
+              d.contactPenalties = (d.contactPenalties or 0) + 1
+              if sn.kind == "time" then d.conductTimeS = (d.conductTimeS or 0) + (dec.seconds or 0) end
+              if sn.kind == "dsq_session" then d.contactDsq = true end
+            end
+            apply(culprit, car, dec, ("causing a collision with %s (severity %d)"):format(other, v.severity))
+          elseif v.severity > 0 then
+            say(("Incident %s: %s"):format(pair, outcome), mine, false)
+          end
+          inc.done = true
+        end
+        if not inc.done then keep[#keep + 1] = inc end
       end
       G.incidents = keep
     end)
@@ -1178,7 +1200,21 @@ update = function(dt)
 
     if G.kind == "race" and car.isRaceFinished and not G.finished[i] then
       G.finished[i] = sim.currentSessionTime
+      G.finishLap = G.finishLap or {}
+      G.finishLap[i] = car.lapCount
       ST.onFinish(d, ctx)
+    end
+    -- REGS 2.3.5 / 2.4.3: after the flag, cross the finish line only once. Races: no lap after the one that
+    -- took the flag; qualifying: one crossing after the clock ran out (G.qualiEndLaps, set in qualiOver).
+    G.crossedOnce = G.crossedOnce or {}
+    if not G.crossedOnce[i] and not s.inPit then
+      local limit = (G.kind == "race" and G.finishLap and G.finishLap[i])
+        or (G.kind == "qualifying" and G.qualiEndLaps and G.qualiEndLaps[i] and G.qualiEndLaps[i] + 1) or nil
+      if limit and car.lapCount > limit then
+        G.crossedOnce[i] = true
+        decide(i, "extraCrossing", "crossing the finish line again after the flag",
+          G.kind == "race" and "REGS 2.4.3" or "REGS 2.3.5")
+      end
     end
 
     if car.isAIControlled then
@@ -1894,10 +1930,17 @@ ac.onCarCollision(-1, function(i)
   end
   local function ev(c)
     local function v(p) return { x = p.x, y = p.y, z = p.z } end   -- a copy: CSP reuses the struct
-    return { pos = v(c.position), vel = v(c.velocity), look = v(c.look), speedKmh = c.speedKmh }
+    return { pos = v(c.position), vel = v(c.velocity), look = v(c.look), speedKmh = c.speedKmh, racePos = c.racePosition }
   end
   local ca, cb = ac.getCar(a), ac.getCar(b)
-  G.incidents[#G.incidents + 1] = { a = a, b = b, t = G.clock, ea = ev(ca), eb = ev(cb) }
+  local L = sim.trackLengthM
+  -- under a yellow, the Safety Car, Code 60 or the FCY, contact is judged more strictly
+  local neutralised = G.scOnTrack or G.neutralKmh ~= nil or F.levelFor(G.flags, ca.splinePosition, L) > 0
+    or F.levelFor(G.flags, cb.splinePosition, L) > 0
+  local post = G.map[S.at(G.map, ca.splinePosition)].name
+  G.incidents[#G.incidents + 1] = { a = a, b = b, t = G.clock, ea = ev(ca), eb = ev(cb), neutralised = neutralised, post = post }
+  -- only the cars involved are told straight away; everyone sees the decision
+  if a == 0 or b == 0 then say(("Incident noted: %s / %s (%s)"):format(name(a), name(b), post), true, false) end
 end)
 
 init()

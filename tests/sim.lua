@@ -388,6 +388,16 @@ check("report written", saved ~= nil)
 local trace = nil
 for _, c in ipairs(calls) do if c[1] == "save" and c[2]:match("_trace%.csv$") then trace = c[3] end end
 check("trace csv written", trace ~= nil)
+-- REGS 2.4.3: a car that carries on past the flag and crosses the line again is penalised (once)
+do
+  local n0 = #logs
+  tick(1400)                                    -- 70 s at 120 km/h: every car crosses the line again
+  local log = table.concat(logs, " | ", n0 + 1)
+  check("line twice: crossing again after the flag penalised (REGS 2.4.3)",
+    log:find("Driver 5: %+5s time penalty %- crossing the finish line again") ~= nil)
+  local _, k = log:gsub("Driver 5: [^|]*crossing the finish line again", "")
+  check("line twice: only once per car", k == 1, k)
+end
 local exc = nil
 for _, c in ipairs(calls) do if c[1] == "save" and c[2]:match("_excursions%.csv$") then exc = c[3] end end
 check("excursions csv written with grass + kerb rows", exc ~= nil and exc:find("x2/x2/x2/x2") ~= nil and exc:find("x4/x4/x4/x4,0") ~= nil, exc and exc:sub(1, 300))
@@ -582,15 +592,20 @@ do
   cars[4].look, cars[4].velocity, cars[4].speedKmh = fwd, { x = 125 / 3.6, y = 0, z = 0 }, 125
   cars[4].collidedWith = 4; _G.COLLIDE(4)
   cars[3].collidedWith = 5; _G.COLLIDE(3)                 -- AC reports it for both cars: one incident
-  cars[3].look, cars[3].stopped = { x = 0, y = 0, z = 1 }, true
-  tick(math.ceil(3.5 / dt))
+  local n0 = #logs
+  cars[3].look, cars[3].stopped = { x = 0, y = 0, z = 1 }, true   -- spun, stopped
+  tick(math.ceil(6 / dt))                                         -- under investigation after 4 s
   cars[3].look, cars[3].stopped = fwd, false
   cars[3].collidedWith, cars[4].collidedWith = 0, 0
-  local log = table.concat(logs, " | ")
-  check("contact: judged against the car behind", log:find("Contact Driver 4 with Driver 3: penalty") ~= nil)
-  local _, n = log:gsub("Contact Driver", "")
-  check("contact: one incident, not two", n == 1)
-  tick(math.ceil(3 / dt))   -- car 3 back up to speed before the red flag
+  check("contact: under investigation once the consequence is known",
+    table.concat(logs, " | ", n0 + 1):find("Under investigation: incident Driver 3 / Driver 4") ~= nil)
+  tick(math.ceil(8 / dt))                                         -- decided 12 s after the contact
+  local log = table.concat(logs, " | ", n0 + 1)
+  check("contact: car behind responsible, with reasons", log:find("Incident Driver 3 / Driver 4 %([^)]*%): Driver 4 responsible, penalty %- hit the car ahead") ~= nil,
+    log:match("Incident Driver 3[^|]*"))
+  check("contact: penalty applied by the stewards", log:find("Driver 4: %+%d+s time penalty %- causing a collision with Driver 3") ~= nil)
+  local _, n = log:gsub("Incident Driver 3 / Driver 4 %(", "")
+  check("contact: one incident, not two", n == 1, n)
 end
 
 -- 10d. test scenarios (Settings > Testing): make incidents on demand

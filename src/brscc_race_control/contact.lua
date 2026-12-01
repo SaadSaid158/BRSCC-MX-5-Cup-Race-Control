@@ -1,10 +1,16 @@
--- contact.lua: the stewards' judgement of a car-to-car contact, from the evidence at the moment of
--- contact and a few seconds after it. Pure logic, no CSP API (vectors only need .x/.y/.z).
+-- contact.lua: the stewards' judgement of a car-to-car contact (stewarding v2, docs/STEWARDING_V2.md).
+-- Pure logic, no CSP API (vectors only need .x/.y/.z).
 --
--- The rules it applies: NCR Ch.12 App.7 1.8 (causing a collision is penalised) and 1.5 (one change of
--- direction; leave a car's width; no forcing a car off). How the evidence maps to a verdict is ours
--- (R.contact, marked OURS): Motorsport UK publishes no formula, so this is the clerk's judgement
--- written down, and every verdict carries its reasons for the log.
+-- An incident is judged like a Clerk of the Course would, on several pieces of evidence, in three steps:
+--   1. responsibility: who caused it (nose to tail: the car behind; alongside with a significant overlap: the
+--      car that moved across onto a car holding its line), or nobody (racing incident);
+--   2. severity 0-4 from the consequence (places lost, off the track, spun, high-speed impact), with modifiers
+--      (under yellow / SC / Code 60 / FCY, a repeat in the same session);
+--   3. sanction from the severity and the session (REGS 4.2.2: qualifying -> grid penalty, race -> time
+--      penalty; NCR Ch.2 Annexe A limits).
+-- The rules: NCR Ch.12 App.7 1.8 (causing a collision), 1.5 (one move, a car's width, no forcing off). The
+-- thresholds are ours (R.contact, marked OURS): Motorsport UK publishes no formula, it judges "significant
+-- overlap" in the circumstances, so this is that judgement written down. Every verdict carries its reasons.
 local R = require("rules")
 
 local M = {}
@@ -18,8 +24,8 @@ local function norm(a)
 end
 
 -- The two cars in one frame: m along their mean heading, s across it (y is up).
--- Returns gapLong (m, + = b ahead of a), gapLat (m, + = b on a's +s side), and each car's lateral
--- speed towards the other (m/s, + = closing).
+-- Returns gapLong (m, + = b ahead of a), gapLat (m, + = b on a's +s side), each car's lateral speed towards
+-- the other (m/s, + = closing), and the overlap (0 = nose to tail, 1 = fully alongside).
 function M.geometry(a, b)
   local m = norm({ x = a.look.x + b.look.x, y = 0, z = a.look.z + b.look.z })
   local s = { x = -m.z, y = 0, z = m.x }
@@ -30,13 +36,13 @@ function M.geometry(a, b)
     gapLong = gapLong, gapLat = gapLat,
     aClosing = dot(a.vel, s) * side,
     bClosing = -dot(b.vel, s) * side,
+    overlap = math.max(0, math.min(1, 1 - math.abs(gapLong) / R.carLengthM)),
   }
 end
 
--- Did the contact cost this car? before: { speedKmh }, after: { spun = bool, speedKmh = n }
+-- Did the contact slow this car badly? before: { speedKmh }, after: { speedKmh }
 function M.hurt(before, after)
   if not after then return false end
-  if after.spun then return true end
   return before.speedKmh > R.contact.minHurtKmh and after.speedKmh < before.speedKmh * R.contact.hurtSpeedFraction
 end
 
@@ -47,47 +53,82 @@ function M.spun(look, vel)
   return dot(look, vel) / sp < R.contact.spinCos
 end
 
--- a, b: { pos, vel, look, speedKmh } at contact; aAfter, bAfter: { spun, speedKmh } settleS later.
--- -> { verdict = "nfa"|"noted"|"penalty", atFault = "a"|"b"|nil, kind = "rear"|"side", reason, ref }
-function M.judge(a, b, aAfter, bAfter)
+-- What the contact cost one car: 0 nothing, 2 a place lost / off the track / slowed badly, 3 spun or two
+-- places or more lost. before: { speedKmh, racePos }, after: { speedKmh, racePos, spun, off }
+function M.consequence(before, after)
+  if not after then return 0, nil end
+  local lost = (before.racePos and after.racePos) and (after.racePos - before.racePos) or 0
+  if after.spun then return 3, "spun" end
+  if lost >= 2 then return 3, ("lost %d places"):format(lost) end
+  if after.off then return 2, "forced off the track" end
+  if lost >= 1 then return 2, "lost a place" end
+  if M.hurt(before, after) then return 2, "lost most of its speed" end
+  return 0, nil
+end
+
+-- 1. Responsibility. -> atFault "a" | "b" | nil, kind "rear" | "side", reason
+function M.responsibility(a, b)
   local C = R.contact
   local g = M.geometry(a, b)
-  local aHurt, bHurt = M.hurt(a, aAfter), M.hurt(b, bAfter)
-  local relKmh = math.abs(a.speedKmh - b.speedKmh)
-
-  -- Nose to tail: more than an overlap apart along the road, and in line across it.
-  if math.abs(g.gapLong) >= C.rearOverlapM and math.abs(g.gapLat) < C.inLineM then
+  if g.overlap < C.significantOverlap and math.abs(g.gapLat) < C.inLineM then
+    -- nose to tail: the car behind is responsible (it hit the car ahead)
     local behind = g.gapLong > 0 and "a" or "b"
-    local victimHurt = (behind == "a") and bHurt or aHurt
-    if victimHurt then
-      return { verdict = "penalty", atFault = behind, kind = "rear",
-        reason = "hit the car ahead from behind; it spun or was forced to lose the place", ref = "NCR Ch.12 App.7 1.8" }
-    end
-    if relKmh < C.lightTouchKmh then
-      return { verdict = "nfa", kind = "rear", reason = "light touch from behind, no consequence" }
-    end
-    return { verdict = "noted", atFault = behind, kind = "rear",
-      reason = ("contact from behind, %.0f km/h closing, no consequence"):format(relKmh), ref = "NCR Ch.12 App.7 1.8" }
+    return behind, "rear", "hit the car ahead from behind", g
   end
-
-  -- Alongside: one car closing while the other holds its line is the one at fault.
   local aMoved, bMoved = g.aClosing > C.movedMs, g.bClosing > C.movedMs
   local aHeld, bHeld = g.aClosing < C.heldMs, g.bClosing < C.heldMs
-  local culprit = nil
-  if aMoved and bHeld then culprit = "a" elseif bMoved and aHeld then culprit = "b" end
-  if culprit then
-    local victimHurt = (culprit == "a") and bHurt or aHurt
-    if victimHurt then
-      return { verdict = "penalty", atFault = culprit, kind = "side",
-        reason = "moved across onto a car alongside; it spun or was forced off", ref = "NCR Ch.12 App.7 1.5, 1.8" }
-    end
-    return { verdict = "noted", atFault = culprit, kind = "side",
-      reason = "moved across onto a car alongside, no consequence", ref = "NCR Ch.12 App.7 1.5" }
+  if g.overlap >= C.significantOverlap then
+    if aMoved and bHeld then return "a", "side", "moved across onto a car alongside (significant overlap)", g end
+    if bMoved and aHeld then return "b", "side", "moved across onto a car alongside (significant overlap)", g end
+    return nil, "side", "side by side, both on the move: racing incident", g
   end
-  if aHurt or bHurt then
-    return { verdict = "noted", kind = "side", reason = "side-by-side contact, both on the move: racing incident" }
-  end
-  return { verdict = "nfa", kind = "side", reason = "side-by-side touch, no consequence" }
+  -- a small overlap, off line: the car that moved across onto the other is responsible, else nobody
+  if aMoved and not bMoved then return "a", "side", "moved across onto a car with little overlap", g end
+  if bMoved and not aMoved then return "b", "side", "moved across onto a car with little overlap", g end
+  return nil, "side", "little overlap, neither car clearly responsible: racing incident", g
+end
+
+-- a, b: { pos, vel, look, speedKmh, racePos } at the contact; aAfter, bAfter: { speedKmh, racePos, spun, off }
+-- some seconds later. mods: { neutralised = bool (yellow / SC / Code 60 / FCY), repeatA = n, repeatB = n
+-- (earlier contact penalties this session) }.
+-- -> { verdict = "nfa"|"racing_incident"|"warning"|"penalty", atFault = "a"|"b"|nil, severity = 0-4,
+--      kind = "rear"|"side", reason = text, ref = text }
+function M.judge(a, b, aAfter, bAfter, mods)
+  local C = R.contact
+  mods = mods or {}
+  local atFault, kind, why = M.responsibility(a, b)
+  local relKmh = math.abs(a.speedKmh - b.speedKmh)
+
+  -- 2. severity: from the other car's consequence (or the worse of the two, when nobody is to blame)
+  local sevA, whatA = M.consequence(a, aAfter)
+  local sevB, whatB = M.consequence(b, bAfter)
+  local sev, what
+  if atFault == "a" then sev, what = sevB, whatB
+  elseif atFault == "b" then sev, what = sevA, whatA
+  elseif sevA >= sevB then sev, what = sevA, whatA
+  else sev, what = sevB, whatB end
+  if sev == 0 and relKmh >= C.lightTouchKmh then sev = 1 end
+  if sev >= 2 and relKmh >= C.highImpactKmh then sev, what = 4, ("high-speed impact (%.0f km/h closing), %s"):format(relKmh, what) end
+  local reasons = { why }
+  if what then reasons[#reasons + 1] = "the other car " .. what end
+  if sev >= 1 and mods.neutralised then sev = sev + 1; reasons[#reasons + 1] = "under a yellow / Safety Car" end
+  local rep = atFault == "a" and mods.repeatA or (atFault == "b" and mods.repeatB) or 0
+  if sev >= 1 and atFault and rep > 0 then sev = sev + 1; reasons[#reasons + 1] = "repeat offence this session" end
+  sev = math.min(sev, 4)
+
+  local verdict
+  if sev == 0 then verdict, atFault = "nfa", nil; reasons = { "contact with no consequence" }
+  elseif not atFault then verdict = sev >= 2 and "racing_incident" or "nfa"
+  elseif sev == 1 then verdict = "warning"
+  else verdict = "penalty" end
+  return { verdict = verdict, atFault = atFault, severity = sev, kind = kind,
+    reason = table.concat(reasons, "; "), ref = atFault and (kind == "side" and "NCR Ch.12 App.7 1.5, 1.8" or "NCR Ch.12 App.7 1.8") or nil }
+end
+
+-- 3. Sanction for a severity in a session (R.contact.sanctions; REGS 4.2.2). -> { kind=, seconds=, places= }
+function M.sanction(session, severity)
+  local t = R.contact.sanctions[session] or R.contact.sanctions.practice
+  return t[math.max(1, math.min(4, severity))]
 end
 
 return M

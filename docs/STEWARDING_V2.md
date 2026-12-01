@@ -176,6 +176,13 @@ SC (OURS).
 
 ## 9. Build plan
 
+**Progress (2026-12-01, not yet run in-game):** steps 1 and 2 are built for car-to-car contact
+(`contact.lua`: responsibility, severity 0-4 with the yellow/SC and repeat modifiers, sanctions per session
+with REGS 4.2.2; race control: noted -> under investigation -> decision with reasons). REGS 4.2.2(iii)
+(not classified -> grid penalty next race) and REGS 2.3.5 / 2.4.3 (cross the line once) are in. Qualifying
+sanctions are grid penalties (REGS 4.2.2), not deleted laps as section 5 first proposed.
+
+
 1. **Incident file and investigation process** (section 4 and 6): the data and the HUD states. Pure logic + sim.
 2. **Responsibility and severity scoring** (section 5) replacing `contact.lua`'s single judgement. Unit tests with
    recorded contact cases.

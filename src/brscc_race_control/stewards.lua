@@ -9,7 +9,6 @@ function M.newDriver(id)
   return {
     id = id,
     trackLimits = 0,        -- breaches this race (R.trackLimitsLadder index)
-    contactStep = 0,        -- position on R.contactLadder this race
     timePenaltyS = 0,       -- added to elapsed time at the end
     gridDrop = 0,           -- carried to the next race (REGS 4.2.2 / NCR Annexe A 1.7)
     pending = {},           -- unserved drive-through / stop-go: { kind=, notifiedLap= }
@@ -104,31 +103,6 @@ function M.trackLimits(d, ctx)
     out.decision = record(d, { kind = step.action, lap = ctx.lap, time = ctx.time, reason = why.reason, ref = why.ref })
   end
   return out
-end
-
--- Contact / driving-standards verdict. verdict: "nfa" | "noted" | "penalty"
-function M.contact(d, verdict, ctx, opts)
-  opts = opts or {}
-  if verdict ~= "penalty" then
-    return record(d, { kind = verdict, lap = ctx.lap, time = ctx.time, reason = opts.reason })
-  end
-  if ctx.session == "practice" then
-    return M.penalise(d, "reprimand", ctx, opts)       -- OURS (approved): practice = reprimands only
-  end
-  if ctx.session == "qualifying" then                   -- REGS 4.2.2: grid penalty up to 10
-    opts.places = opts.places or 3
-    return M.penalise(d, "grid", ctx, opts)
-  end
-  d.contactStep = math.min(d.contactStep + 1, #R.contactLadder)
-  local step = R.contactLadder[d.contactStep]
-  if step == "warning" then
-    return record(d, { kind = "warning", lap = ctx.lap, time = ctx.time, reason = opts.reason })
-  elseif step == "time5" then
-    opts.seconds = 5
-    return M.penalise(d, "time", ctx, opts)
-  else
-    return M.penalise(d, step, ctx, opts)
-  end
 end
 
 function M.jumpStart(d, ctx)                           -- NCR Ch.12 App.6 Art.7-8

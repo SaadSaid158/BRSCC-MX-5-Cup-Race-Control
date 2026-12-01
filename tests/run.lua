@@ -101,16 +101,18 @@ do
   stewards.jumpStart(d, { session = "race", lap = 0, lapsTotal = 20 })
   eq("jump start 10 s", d.timePenaltyS, 10); eq("jump start 0 pts", d.penaltyPoints, 0)
 end
-do
-  local d = stewards.newDriver("c")
+do -- v2 sanctions go through the stewards like any penalty (contact.lua picks them)
+  local CT = require("contact")
   local ctx = { session = "race", lap = 4, lapsTotal = 20 }
-  eq("contact 1 warning", stewards.contact(d, "penalty", ctx).kind, "warning")
-  eq("contact 2 time", stewards.contact(d, "penalty", ctx).kind, "time")
-  eq("contact 2 5 s", d.timePenaltyS, 5)
-  eq("contact 3 DT", stewards.contact(d, "penalty", ctx).kind, "drive_through")
-  eq("contact 4 DSQ", stewards.contact(d, "penalty", ctx).kind, "dsq_session")
-  eq("contact NFA", stewards.contact(stewards.newDriver("n"), "nfa", ctx).kind, "nfa")
-  eq("practice reprimand", stewards.contact(stewards.newDriver("p"), "penalty", { session = "practice", lap = 1 }).kind, "reprimand")
+  local d = stewards.newDriver("c")
+  local sn = CT.sanction("race", 2)
+  stewards.penalise(d, sn.kind, ctx, { seconds = sn.seconds, reason = "collision" })
+  eq("contact sanction: +5 s added", d.timePenaltyS, 5)
+  eq("contact sanction: 3 penalty points (NCR Ch.2 App.12 1.5)", d.penaltyPoints, 3)
+  local q = stewards.newDriver("q")
+  sn = CT.sanction("qualifying", 3)
+  stewards.penalise(q, sn.kind, { session = "qualifying", lap = 2 }, { places = sn.places })
+  eq("contact sanction: qualifying -> 5-place grid drop (REGS 4.2.2)", q.gridDrop, 5)
 end
 
 -- red flag ----------------------------------------------------------------------
@@ -601,25 +603,41 @@ do
   eq("season: 12 penalty points -> referred (NCR Ch.2 App.12 1.6)", SN.referred(s)[1], "A")
 end
 
-do -- contact judgement (NCR Ch.12 App.7 1.5 / 1.8)
+do -- contact judgement v2 (NCR Ch.12 App.7 1.5 / 1.8; docs/STEWARDING_V2.md)
   local CT = require("contact")
   local fwd = { x = 0, y = 0, z = 1 }
-  local function car(x, z, vx, kmh) return { pos = { x = x, y = 0, z = z }, vel = { x = vx, y = 0, z = kmh / 3.6 }, look = fwd, speedKmh = kmh } end
-  local ok, spun = { spun = false, speedKmh = 100 }, { spun = true, speedKmh = 30 }
-  local v = CT.judge(car(0, 0, 0, 120), car(0, 3.8, 0, 100), ok, spun)
-  eq("contact: rear-end that spins the car ahead -> penalty", v.verdict, "penalty")
-  eq("contact: ...against the car behind", v.atFault, "a")
-  v = CT.judge(car(0, 3.8, 0, 100), car(0, 0, 0, 120), spun, ok)
-  eq("contact: same, cars the other way round -> b at fault", v.atFault, "b")
-  eq("contact: rear-end, no consequence, 20 km/h closing -> noted", CT.judge(car(0, 0, 0, 120), car(0, 3.8, 0, 100), ok, ok).verdict, "noted")
-  eq("contact: light nudge from behind -> NFA", CT.judge(car(0, 0, 0, 104), car(0, 3.8, 0, 100), ok, ok).verdict, "nfa")
-  v = CT.judge(car(0, 0, -2, 110), car(-1.8, 0.5, 0, 110), ok, spun)
-  eq("contact: moved across onto a car alongside and spun it -> penalty", v.verdict, "penalty")
-  eq("contact: ...against the car that moved", v.atFault, "a")
-  eq("contact: moved across, no consequence -> noted", CT.judge(car(0, 0, -2, 110), car(-1.8, 0.5, 0, 110), ok, ok).verdict, "noted")
-  v = CT.judge(car(0, 0, -1.5, 110), car(-1.8, 0.5, 1.5, 110), ok, spun)
-  eq("contact: both moved together -> racing incident, noted, no one at fault", v.verdict .. tostring(v.atFault), "notednil")
-  eq("contact: side touch, both held, nothing happened -> NFA", CT.judge(car(0, 0, 0, 110), car(-1.8, 0.5, 0, 110), ok, ok).verdict, "nfa")
+  local function car(x, z, vx, kmh, pos) return { pos = { x = x, y = 0, z = z }, vel = { x = vx, y = 0, z = kmh / 3.6 }, look = fwd, speedKmh = kmh, racePos = pos } end
+  local function aft(kmh, pos, spun, off) return { speedKmh = kmh, racePos = pos, spun = spun or false, off = off or false } end
+  -- nose to tail
+  local v = CT.judge(car(0, 0, 0, 120, 6), car(0, 3.8, 0, 100, 5), aft(100, 6), aft(30, 6, true))
+  eq("v2: rear-end that spins the car ahead -> penalty against the car behind", v.verdict .. (v.atFault or "-"), "penaltya")
+  eq("v2: ...severity 3 (spun)", v.severity, 3)
+  v = CT.judge(car(0, 3.8, 0, 100, 5), car(0, 0, 0, 120, 6), aft(30, 6, true), aft(100, 5))
+  eq("v2: same, cars the other way round -> b responsible", v.atFault, "b")
+  v = CT.judge(car(0, 0, 0, 120, 6), car(0, 3.8, 0, 100, 5), aft(110, 5), aft(98, 6))
+  eq("v2: rear-end that costs the car ahead a place -> severity 2 penalty", v.verdict .. v.severity, "penalty2")
+  v = CT.judge(car(0, 0, 0, 120, 6), car(0, 3.8, 0, 100, 5), aft(105, 6), aft(100, 5))
+  eq("v2: rear-end, no consequence, 20 km/h closing -> warning", v.verdict, "warning")
+  eq("v2: light nudge from behind, nothing happened -> NFA", CT.judge(car(0, 0, 0, 104, 6), car(0, 3.8, 0, 100, 5), aft(100, 6), aft(100, 5)).verdict, "nfa")
+  v = CT.judge(car(0, 0, 0, 160, 6), car(0, 3.8, 0, 100, 5), aft(150, 6), aft(20, 9, true))
+  eq("v2: high-speed punt that spins the car ahead -> severity 4", v.severity, 4)
+  -- alongside
+  v = CT.judge(car(0, 0, -2, 110, 4), car(-1.8, 0.5, 0, 110, 5), aft(110, 4), aft(70, 7, false, true))
+  eq("v2: moved across onto a car alongside and forced it off -> penalty", v.verdict .. (v.atFault or "-"), "penaltya")
+  v = CT.judge(car(0, 0, -1.5, 110, 4), car(-1.8, 0.5, 1.5, 110, 5), aft(110, 4), aft(20, 8, true))
+  eq("v2: both moved together, a car spun -> racing incident, nobody responsible", v.verdict .. tostring(v.atFault), "racing_incidentnil")
+  eq("v2: side touch, both held, nothing happened -> NFA", CT.judge(car(0, 0, 0, 110, 4), car(-1.8, 0.5, 0, 110, 5), aft(110, 4), aft(110, 5)).verdict, "nfa")
+  -- modifiers
+  local base = CT.judge(car(0, 0, 0, 120, 6), car(0, 3.8, 0, 100, 5), aft(110, 5), aft(98, 6))
+  local yel = CT.judge(car(0, 0, 0, 120, 6), car(0, 3.8, 0, 100, 5), aft(110, 5), aft(98, 6), { neutralised = true })
+  eq("v2: under a yellow / SC the same contact is one step more severe", yel.severity - base.severity, 1)
+  local rep = CT.judge(car(0, 0, 0, 120, 6), car(0, 3.8, 0, 100, 5), aft(110, 5), aft(98, 6), { repeatA = 1 })
+  eq("v2: a repeat offence this session is one step more severe", rep.severity - base.severity, 1)
+  -- sanctions (REGS 4.2.2)
+  eq("v2: race severity 2 -> +5 s", CT.sanction("race", 2).seconds, 5)
+  eq("v2: race severity 3 -> +10 s", CT.sanction("race", 3).seconds, 10)
+  eq("v2: qualifying severity 2 -> grid penalty (REGS 4.2.2)", CT.sanction("qualifying", 2).kind, "grid")
+  eq("v2: severity 4 -> DSQ", CT.sanction("race", 4).kind, "dsq_session")
   eq("contact: spun = heading 90 deg off travel", CT.spun({ x = 1, y = 0, z = 0 }, { x = 0, y = 0, z = 20 }), true)
   eq("contact: not spun when crawling", CT.spun({ x = 1, y = 0, z = 0 }, { x = 0, y = 0, z = 1 }), false)
 end
