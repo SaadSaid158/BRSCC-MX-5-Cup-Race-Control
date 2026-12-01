@@ -49,6 +49,14 @@ reference: open it when the task needs it.
   Second run (18:15): Code 60 errored every frame with a car stopped on track (`c60 and A or B` ran the FCY
   update on Code 60's state), so the AI was never capped: fixed. The test driver's AI level above 1 stalled the car
   on track: the pace setting is now 0.8-1.
+  Third run (20:20, 15 laps): test driver at 1.00 with the field slowed went P10 -> P2 in 5 laps. Code 60: no
+  errors, the AI capped at 60, but the whole field was still over 65 km/h 8 s after the board (AC's AI brakes
+  gently): the AI is now capped from the 5-4-3-2-1 boards (R.code60.aiSlowBeforeS). Re-check in-game.
+  Safety Car with an AI car stopped (scenario): deployed, marshals recovered the stopped car (REGS 2.4.2),
+  SC released to the leader, lights off, green, re-held. BUT the scenario's car stops on the racing line: the
+  field piled up behind it at The Link (a contact, +5 s), and three cars ended up in their pit boxes ("stuck in
+  its pit box ... released") even with pit teleports blocked - not understood yet. Several AI cars got the
+  "more than 5 car lengths" warning, some after lights off. Pit-lane speeding still untested.
 - The SC queue (the AI sees the SC as the car ahead; only the car behind it at 100 km/h, the rest close up at
   140 km/h, 5 car lengths), SC pitting on its lights-off lap, racing from the line.
 - Code 60 / FCY (wired 2026-12-01), the Clerk of the Course window, Case A void carry-over.

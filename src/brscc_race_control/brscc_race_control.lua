@@ -916,6 +916,10 @@ update = function(dt)
         say("Full Course Yellow becomes a SAFETY CAR (NCR App.8 4.12)", true); G.escalateSC = true
       end
       local on = G.nst.phase == "active" or G.nst.phase == "ending"
+      -- the AI starts slowing on the 5-4-3-2-1 boards (3.2), as a driver would: AC's AI brakes gently to a new
+      -- top speed and, capped only at the board, the whole field was still over 65 km/h 8 s later (in-game)
+      local boards = c60 and G.nst.phase == "countdown" and G.nst.t >= R.code60.countdownS - R.code60.aiSlowBeforeS
+      if boards then G.neutralKmh = R.code60Kmh end
       if on then
         G.neutralKmh = c60 and R.code60Kmh or R.fcyKmh
         for i, sn in pairs(snap) do

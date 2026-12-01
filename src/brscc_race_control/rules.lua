@@ -169,6 +169,7 @@ R.code60 = {
   countdownS = 15,            -- 3.2: at least 15 s, then 5-4-3-2-1 Code 60
   toleranceKmh = 5,           -- OURS: speed allowed over 60 before it counts
   overForS = 2,               -- OURS: ... for this long
+  aiSlowBeforeS = 5,          -- OURS: the AI is capped from the 5-4-3-2-1 boards (3.2), not only once it's on
   slowDownS = 6,              -- OURS: time to brake down to 60 once it's on before speeding counts (in-game the
                               -- whole field was penalised 2 s after the board: nobody gets from 160 to 60 that fast)
   greenCountdownS = 30,       -- 3.7: "prepare to go green in less than 30 s"

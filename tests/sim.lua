@@ -677,8 +677,12 @@ do
   _G.press = "Code 60"; tick(2)
   local log = function() return table.concat(logs, " | ", n0 + 1) end
   check("c60: called, countdown", log():find("CODE 60 in 15 s") ~= nil)
+  tick(math.ceil(12 / dt))
+  local early = 0
+  for i = 1, N - 1 do if cars[i].topCap <= 60 then early = early + 1 end end
+  check("c60: AI slowing from the 5-4-3-2-1 boards, before it's on", early >= N - 3, early)
   cars[7].stopped = true                     -- a car stopped on track while it's on (in-game this errored)
-  tick(math.ceil(16 / dt))
+  tick(math.ceil(4 / dt))
   cars[7].stopped = false
   check("c60: active", log():find("CODE 60 %- 60 km/h") ~= nil)
   local capped = 0
