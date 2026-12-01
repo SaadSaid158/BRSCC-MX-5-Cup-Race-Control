@@ -5,6 +5,36 @@ References are to the NCR 2026 and the BRSCC MX-5 regs 2026 as summarised in `NC
 "check", the exact article still has to be confirmed in the NCR before the value goes into `rules.lua`. Every value
 we choose ourselves is marked **OURS**, as everywhere else.
 
+## 0. What real BRSCC documents say (found 2026-12-01)
+
+Sources: BRSCC Final Instructions, Oulton Park International, 25 May 2024 and 12 July 2025 (brscc.co.uk), and
+REGS 2.4 (missed earlier). The answers to section 8 came from a web search; they are leads, not BRSCC rulings.
+
+- **Judicials (FI 2024 §17, 2025 same):** "Breaches of driving standards will be firmly dealt with." The Clerk
+  of the Course may keep results provisional and take judicial action later, using TV, in-car or data-logging
+  evidence at their discretion. -> supports the investigation stage and decisions after the race (section 6).
+- **No fixed overlap rule and no lap-1 exemption** (search, unconfirmed): Motorsport UK judges "significant
+  overlap" in the circumstances; lap-1 contact is investigated like any other, though congestion can weigh.
+  -> overlap threshold stays OURS; the lap-1 modifier is dropped (section 5).
+- **NFA is a normal outcome:** a published Clerk of Course decision sheet (MX-5 SuperCup, Snetterton, car #73,
+  qualifying) was "no further action". -> racing incidents and NFA must be common outcomes, not rare.
+- **Track limits (FI 2024 §24.2):** 2nd warning flag, 3rd +5 s, 4th +10 s, 5th drive-through, 6th DSQ.
+  -> exactly our ladder (confirmed).
+- **Marshal recovery (REGS 2.4.2):** a car removed by mechanical means can't rejoin the session.
+  -> done in races (v0.3.3+); still to do in qualifying and practice.
+- **Disrupted races (REGS 2.4.1):** the CoC isn't obliged to resume or rerun a race. -> section 7.
+- **Crossing the line (REGS 2.4.3):** at the end of each session, cross the finish line only once. -> new
+  infringement 18.
+- **Pit exit (FI 2024 §6.3.5):** don't join the circuit before the end of the blend line. -> new infringement 19.
+- **Safety Car (FI 2025 §13.2):** joins from the pit lane; **at the start it may sit at the rear of the grid
+  and deploy from there on lap 1.** -> our SC already runs lap 1 behind the field; let it deploy from there.
+- **Standing start (FI 2024 §13.1.1):** the lap from the assembly area is the green-flag lap; cars then form the
+  grid; 5 s board; red lights out 2-7 s later. -> in AC the assembly area is the pit lane. Starting the race
+  from the pits may give us a real green-flag lap after all (to try in-game).
+- **Second-race grids (FI 2024 §12):** unless the championship regs say otherwise, the grid comes from the first
+  race's finishing order, retirements at the back in reverse order of retirement. -> check our grids put
+  retirements in that order.
+
 ## 1. Goals
 
 1. **Judge like a real Clerk of the Course and stewards**, not like a trigger. One contact is weighed on several
@@ -55,6 +85,8 @@ collision partner and depth, damage, pit state.
 | 15 | Passing after the chequered flag | REGS 2.8 II | Order change after the flag | Time (OURS) | Exists |
 | 16 | Ignoring the black flag / black-orange | App.8 1 (check the exact article) | Not in the pit lane within the laps allowed | DSQ | Partial |
 | 17 | Unsafe release from the pits | check the NCR | AC drives AI pit stops itself, so only the player can be judged | Time | Not feasible for AI; player only |
+| 18 | Crossing the finish line more than once at the end of a session | REGS 2.4.3 | Lap count rising after the flag | Time (OURS) | New |
+| 19 | Joining the circuit before the end of the pit-exit blend line | FI §6.3.5 | Pit-exit spline vs the blend-line point (per track) | Time (OURS) | New; needs the blend-line point per track |
 
 ## 4. Evidence: the incident file
 
@@ -87,8 +119,9 @@ Each incident is scored instead of matched against one rule.
 - 3: a car spun or retired, or several cars affected -> larger time penalty or drive-through
 - 4: dangerous (high-speed impact, repeated, deliberate) -> DSQ, referred under the Driving Standards Policy
 
-**Modifiers (all OURS):** lap 1 or a restart -1 (only for severity 1-2); under yellow or the SC +1; a repeat
-offence in the same meeting +1; the offender gained a place and gave it back -1.
+**Modifiers (all OURS):** under yellow or the SC +1; a repeat offence in the same meeting +1; the offender gained
+a place and gave it back -1. No lap-1 exemption (section 0), but first-lap congestion is part of the evidence: a
+chain-reaction contact behind an earlier incident points the responsibility at the first car.
 
 **Sanction table.** Severity maps to a penalty within NCR Ch.2 Annexe A (time up to 60 s, places up to 10,
 DSQ) and its penalty points (App.12 1.5: time 3, DSQ 4). Proposed (OURS, for review):
@@ -123,6 +156,7 @@ incident file.
 | Race, 75% or more | Case C: results declared one lap before the red | REGS 2.6.4 |
 | Race that can't be restarted (time, conditions) | Results as Case C, or no result if under the minimum | check the NCR |
 | Qualifying / practice | Cars return to the pit lane, the clock keeps running, the session resumes from the pit exit | REGS 2.6.1 (pit lane); clock rule: check the NCR |
+| Any race | The CoC isn't obliged to resume or rerun it | REGS 2.4.1 |
 | Red flag shown with a lap time in progress | That lap doesn't count | check the NCR |
 
 Automatic triggers stay as now (3 cars stopped on track for 30 s, OURS), plus one: a car stopped in a dangerous

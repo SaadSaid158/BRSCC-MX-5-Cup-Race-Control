@@ -111,7 +111,7 @@ R.meetingAutoContinueS = 60
 
 -- Safety Car, NCR Ch.12 App.8 Art.2 (M3). AC has no SC car: race control runs a virtual one by
 -- pacing the leader and queueing the field (the AI caps the yellows already use).
-R.marshal = { recoverAfterS = 60, queueM = 60 }     -- OURS: a car stopped on track this long is recovered to the pits (not one queued within 60 m behind another)
+R.marshal = { recoverAfterS = 60, queueM = 60 }     -- OURS: a car stopped on track this long is recovered (not one queued within 60 m behind another); it can't rejoin (REGS 2.4.2)
 R.sc = {
   deployAfterS = 12,          -- OURS: a car stopped ON track (double yellow) this long -> the CoC deploys the SC (AC sweeps a stopped AI car into its box after ~20 s)
   clearForS = 10,             -- OURS: all hazards gone this long -> the SC can come in

@@ -1012,11 +1012,11 @@ update = function(dt)
               physics.setGentleStop(i, false); physics.setAINoInput(i, false)
               if G.scn then G.scn.stopped[i] = nil end
               physics.teleportCarTo(i, "PIT")
-              -- a car the marshals had to recover takes no further part in the race (OURS: standard club
-              -- practice; the BRSCC regs don't say): parked in its box, classified on the laps it did
+              -- REGS 2.4.2: a car the marshals remove by mechanical means can't rejoin the session; parked in
+              -- its box, classified on the laps it did
               G.out = G.out or {}
               G.out[i] = true
-              say(("%s: car recovered by the marshals - out of the race"):format(name(i)), i == 0, true)
+              say(("%s: car recovered by the marshals - out of the race (REGS 2.4.2)"):format(name(i)), i == 0, true)
             end
           else
             G.recT[i] = 0
