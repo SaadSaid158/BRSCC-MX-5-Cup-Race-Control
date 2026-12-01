@@ -58,6 +58,7 @@ local function name(i) return ac.getDriverName(i) or ("Car " .. (i + 1)) end
 -- The Safety Car is an extra entry the meeting adds (NCR App.8 Art.2): never a competitor.
 local SC_NAME = "Safety Car"
 local function isSC(i) return name(i) == SC_NAME end
+local fieldOrig     -- the field's own AI levels while the test driver's field pace is applied
 
 -- While race control holds cars still (red flag, its restart), AC must not "recover" them to their pit
 -- boxes: it does that to any AI car stopped for ~20 s (seen in-game: red-flagged cars ended up retired
@@ -586,6 +587,28 @@ function script.rcUpdate(dt)
     local want = math.min(SET.get("testDriverPace") or 1, 1)   -- over 1 the AI stalled on track in-game
     local car0 = ac.getCar(0)
     if car0 and math.abs(CX.get(car0, "aiLevel", -1) - want) > 0.005 then CX.guard("testDriverPace", physics.setAILevel, 0, want) end
+  end
+  -- testing aid: the rest of the field slowed (AI level) while the test driver is on, so the test driver runs at
+  -- the front where the start and the Safety Car happen; each car's own level comes back when it's turned off
+  if physics.setAILevel then
+    CX.guard("fieldPace", function()
+      local sim = ac.getSim()
+      local want = testDriver and SET.get("testFieldPace") or nil
+      fieldOrig = fieldOrig or {}
+      for i = 1, sim.carsCount - 1 do
+        local c = ac.getCar(i)
+        local lvl = c and CX.get(c, "aiLevel", -1) or -1
+        if c and lvl >= 0 and not isSC(i) then
+          if want then
+            if not fieldOrig[i] then fieldOrig[i] = lvl end
+            local target = math.min(want, fieldOrig[i])
+            if math.abs(lvl - target) > 0.005 then physics.setAILevel(i, target) end
+          elseif fieldOrig[i] then
+            physics.setAILevel(i, fieldOrig[i]); fieldOrig[i] = nil
+          end
+        end
+      end
+    end)
   end
   CX.guard("update", update, dt)
   CX.guard("autoContinue", function()
@@ -1714,7 +1737,8 @@ function script.rcSettings(dt)
       ui.textWrapped("For automated in-game testing. Race control still judges the car exactly as it judges you.")
       slider("Test meeting races: test driver's grid slot (0 = where it qualified)", "testDriverGrid", 0, 10, "%.0f", true)
       if physics.setAILevel then
-        slider("Test driver pace (AI level, 1 = AC's 100%; the field is set in the launcher)", "testDriverPace", 0.8, 1, "%.2f")
+        slider("Test driver pace (AI level, 1 = AC's 100%)", "testDriverPace", 0.8, 1, "%.2f")
+        slider("The rest of the field's pace while the test driver is on", "testFieldPace", 0.7, 1, "%.2f")
       end
       local miss = CX.missingList()
       if #miss > 0 then ui.text("CSP " .. CX.cspVersion() .. ": fields not in this version (handled): " .. table.concat(miss, ", ")) end
