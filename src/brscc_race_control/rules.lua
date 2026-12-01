@@ -124,7 +124,7 @@ R.conduct = {
   scClosingMs = 1,         -- not closing faster than this
   scGapForS = 10,          -- for this long
 }
-R.pitSpeeding = { toleranceKmh = 2, overForS = 0.5, exitGraceM = 120 }   -- OURS: over the limit by this, this long = speeding; not in the last 120 m before the pit-lane exit
+R.pitSpeeding = { toleranceKmh = 2, overForS = 0.5, exitGraceM = 120, entryGraceM = 80, aiMarginKmh = 3 }   -- OURS: over the limit by this, this long = speeding; not in the first 80 m after the pit-lane entry or the last 120 m before the exit; the AI runs 3 km/h under
 R.code60Kmh = 60                            -- NCR Ch.12 App.8 Art.3.5
 R.fcyKmh = 80                               -- NCR Ch.12 App.8 Art.4.5
 R.scMaxGapCarLengths = 5                    -- NCR Ch.12 App.8 Art.2.6
@@ -170,6 +170,8 @@ R.code60 = {
   toleranceKmh = 5,           -- OURS: speed allowed over 60 before it counts
   overForS = 2,               -- OURS: ... for this long
   aiSlowBeforeS = 5,          -- OURS: the AI is capped from the 5-4-3-2-1 boards (3.2), not only once it's on
+  slowingKmhS = 2,             -- OURS: a car losing at least this many km/h per second is slowing, not speeding
+                              -- (AC's AI coasts down to a new top speed: 15-20 s from full speed, seen in-game)
   slowDownS = 6,              -- OURS: time to brake down to 60 once it's on before speeding counts (in-game the
                               -- whole field was penalised 2 s after the board: nobody gets from 160 to 60 that fast)
   greenCountdownS = 30,       -- 3.7: "prepare to go green in less than 30 s"

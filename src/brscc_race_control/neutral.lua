@@ -93,10 +93,13 @@ local function speeding(st, id, kmh, dt, limit, tol, forS, slowS)
   local c = st.cars[id]
   if not c then c = { overT = 0, flagged = false }; st.cars[id] = c end
   if (st.phase ~= "active" and st.phase ~= "ending") or kmh <= limit + tol
-      or (st.phase == "active" and (st.t or 0) < slowS) then     -- still slowing down after the board
+      or (st.phase == "active" and (st.t or 0) < slowS)          -- still slowing down after the board
+      or (c.prevKmh and (c.prevKmh - kmh) / math.max(dt, 1e-3) >= R.code60.slowingKmhS) then  -- slowing: complying
+    c.prevKmh = kmh
     c.overT, c.flagged = 0, false
     return false
   end
+  c.prevKmh = kmh
   c.overT = c.overT + dt
   if c.overT >= forS and not c.flagged then c.flagged = true; return true end
   return false

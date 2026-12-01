@@ -688,6 +688,7 @@ update = function(dt)
           for _, sn in pairs(snap) do lead = math.max(lead, sn.lap - (G.lapOffset or 0)) end
           G.red = { leaderLaps = lead, held = {}, t = 0, running = {} }
           for i, sn in pairs(snap) do G.red.running[i] = not sn.retired and sn.speed > 5 end
+          G.nst, G.neutralKmh, G.nStopT = nil, nil, 0      -- a red flag ends any Code 60 / FCY (seen in-game: it ran on into the restart)
           say("RED FLAG - " .. G.redRequest .. ". Slow down, no overtaking, return to the grid (REGS 2.6.1)", true)
           G.redRequest = nil
         end
@@ -724,8 +725,9 @@ update = function(dt)
       if red.case == "A" and ac.tryToRestartSession then
         say("Case A: no contest - the race restarts from the original grid (REGS 2.6.2)", true)
         G.red = nil
-        restartCarry = { voided = G.voided }
-        if ac.tryToRestartSession() then return end
+        restartCarry = { voided = G.voided, release = true }
+        for i in pairs(red.held) do physics.setGentleStop(i, false) end   -- AC's restart keeps a gentle stop: the
+        if ac.tryToRestartSession() then return end                       -- whole field sat frozen on the grid (in-game)
         restartCarry = nil
         G.red = red
       end
@@ -1041,8 +1043,11 @@ update = function(dt)
         local ps = G.pitSp[i] or { overT = 0, cands = {} }
         G.pitSp[i] = ps
         if sn.inPit and not ac.getCar(i).isInPit then
+          if not ps.was then ps.entry = sn.spline end
           ps.was = true
-          if sn.speed > R.pitLimitKmh + R.pitSpeeding.toleranceKmh then ps.overT = ps.overT + dt
+          -- AC's pit area starts before the speed-limit line too: the first R.pitSpeeding.entryGraceM don't count
+          local fromEntry = ((sn.spline - (ps.entry or sn.spline)) % 1) * L
+          if fromEntry > R.pitSpeeding.entryGraceM and sn.speed > R.pitLimitKmh + R.pitSpeeding.toleranceKmh then ps.overT = ps.overT + dt
           else ps.overT = 0 end
           if ps.overT >= R.pitSpeeding.overForS then ps.cands[#ps.cands + 1] = { kmh = sn.speed, spline = sn.spline } end
         elseif not sn.inPit then
@@ -1073,6 +1078,14 @@ update = function(dt)
       for i in pairs((G.red and G.red.held) or {}) do keep[i] = true end
       if G.held and not G.startDone then for i in pairs(G.held) do keep[i] = true end end
       for i in pairs((G.scn and G.scn.stopped) or {}) do keep[i] = true end
+      -- any car stopped on the track (e.g. queued behind an incident): AC retires stuck AI after ~30 s and
+      -- puts it in its box (seen in-game, pit teleports blocked); the marshals decide what happens instead
+      local sim = ac.getSim()
+      for i = 0, sim.carsCount - 1 do
+        local c = ac.getCar(i)
+        if c and not keep[i] and (c.speedKmh or 0) < 5 and not CX.get(c, "isInPitlane", false)
+            and not (G.out and G.out[i]) then keep[i] = true end
+      end
       for i in pairs(keep) do physics.preventAIFromRetiring(i) end
     end)
   end
@@ -1387,6 +1400,9 @@ update = function(dt)
           aheadGapM = gap, aheadKmh = aheadKmh, giveBackKmh = gb,
           followGapM = underSC and R.scMaxGapCarLengths * R.carLengthM or nil,
           paceKmh = TS.cap(G.scn or TS.new(), i, (G.red and R.redFlag.slowKmh)
+            -- the pit lane: REGS 2.7.4 60 km/h; AC's own pit limiter is 80 km/h (car.speedLimiter), so the
+            -- AI is held to the limit like a driver on the limiter (seen in-game: AI pit stops at 80)
+            or (s.inPit and not ac.getCar(i).isInPit and (R.pitLimitKmh - R.pitSpeeding.aiMarginKmh))
             -- behind the Safety Car: the car right behind it at its pace, the rest catch up to the queue
             -- (NCR App.8 2.6: line up within 5 car lengths, no overtaking)
             or (underSC and (G.scQueueLead == i and R.sc.paceKmh or R.sc.catchUpKmh))
@@ -2037,6 +2053,14 @@ ac.onSessionStart(function(idx)
     return
   end
   init()
+  -- a Case A rerun: nothing race control held in the stopped race may stay held (gentle stops, no input, caps)
+  if carry and carry.release then
+    for i = 0, sim.carsCount - 1 do
+      CX.guard("restartRelease", function()
+        physics.setGentleStop(i, false); physics.setAINoInput(i, false); physics.setAITopSpeed(i, 1e9)
+      end)
+    end
+  end
   -- a Case A rerun is the same race: a Clerk intervention still voids it
   if carry and carry.voided and G then
     G.voided = carry.voided

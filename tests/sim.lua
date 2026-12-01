@@ -566,12 +566,16 @@ do
   check("blue: the lapping car isn't penalised", table.concat(logs, " | "):find("Driver 2: [^|]*ignoring waved blue") == nil)
 end
 
--- 10b. pit-lane speeding (REGS 2.7.4): car 6 through the pit lane at 80 km/h
+-- 10b. pit-lane speeding (REGS 2.7.4): the AI is held to the limit in the pit lane (AC's own limiter is 80);
+--      the player (not capped) through the pit lane at 80 km/h is penalised
 do
-  cars[6].isInPitlane = true; cars[6].baseKmh = 80
-  tick(200)                                    -- 10 s down the pit lane at 80 km/h (about 220 m)
-  cars[6].isInPitlane = false; cars[6].baseKmh = 120; tick(2)
-  check("pit speeding penalised (R.offences)", table.concat(logs, " | "):find("Driver 6: %+5s time penalty %- pit lane speeding, 80 km/h") ~= nil)
+  local base0 = cars[0].baseKmh
+  cars[6].isInPitlane = true; cars[6].baseKmh = 80; cars[0].isInPitlane = true; cars[0].baseKmh = 80
+  tick(400)                                    -- 20 s down the pit lane at 80 km/h (about 440 m)
+  check("pit lane: the AI held to the limit (AC's limiter is 80 km/h)", cars[6].topCap <= require("rules").pitLimitKmh, cars[6].topCap)
+  cars[6].isInPitlane = false; cars[6].baseKmh = 120; cars[0].isInPitlane = false; cars[0].baseKmh = base0; tick(2)
+  check("pit speeding penalised (R.offences)", table.concat(logs, " | "):find("Driver 0: %+5s time penalty %- pit lane speeding, 80 km/h") ~= nil)
+  check("pit lane: the capped AI isn't penalised", table.concat(logs, " | "):find("Driver 6: %+5s time penalty %- pit lane speeding") == nil)
   -- car 7 keeps to 55 km/h, then accelerates to 85 over the last 60 m before the exit: AC's pit area runs
   -- past the speed-limit line, so that isn't speeding
   cars[7].isInPitlane = true; cars[7].baseKmh = 55
@@ -720,6 +724,9 @@ do
   SESSION_START(); tick(2)
   check("red A: the restarted race is still void",
     table.concat(logs, " | ", n0 + 1):find("the restarted race will not count") ~= nil)
+  local frozen = 0
+  for i = 0, N - 1 do if cars[i].gentle then frozen = frozen + 1 end end
+  check("red A: nothing left held after AC's restart (in-game the field sat frozen)", frozen == 0, frozen)
   ac.tryToRestartSession = nil
 end
 

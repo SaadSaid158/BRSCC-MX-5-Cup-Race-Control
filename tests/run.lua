@@ -532,6 +532,9 @@ do
   N.c60Speeding(c, 1, 80, 1)
   eq("c60: 80 km/h for 2 s is speeding (3.5)", N.c60Speeding(c, 1, 80, 1.1), true)
   eq("c60: reported once", N.c60Speeding(c, 1, 80, 1), false)
+  local slowing = false
+  for k = 0, 9 do slowing = N.c60Speeding(c, 2, 150 - k * 5, 1) or slowing end
+  eq("c60: a car coasting down from 150 (5 km/h a second) is complying, not speeding", slowing, false)
   for _ = 1, 110 do ev = N.updateC60(c, 0.1, { hazards = false }) or ev end
   eq("c60: prepare to go green once clear (3.7)", ev, "prepare_green")
   for _ = 1, 310 do ev = N.updateC60(c, 0.1, { hazards = false }) or ev end
