@@ -57,6 +57,20 @@ reference: open it when the task needs it.
   field piled up behind it at The Link (a contact, +5 s), and three cars ended up in their pit boxes ("stuck in
   its pit box ... released") even with pit teleports blocked - not understood yet. Several AI cars got the
   "more than 5 car lengths" warning, some after lights off. Pit-lane speeding still untested.
+- **v0.4.0 test run, 2026-12-01 20:45 (v0.3.4 + fixes in 0a4f582). NOT READY for v0.4.0.**
+  Passed: standing start; Safety Car cycle (earlier run); marshal recovery; stewarding verdicts look sane;
+  Clerk red flag + void carried over a Case A restart; test driver pace + field pace.
+  Fixed after this run, sim-tested only (re-check in-game): Case A left the whole field frozen on the grid
+  (gentle stops kept through AC's restart); a red flag didn't end Code 60; AC's own pit limiter is 80 km/h so
+  every AI pit stop was "speeding" (AI now held to 57 in the pit lane, first 80 m after entry ignored); Code 60
+  penalised two coasting AI (a car slowing >= 2 km/h/s now counts as complying); stuck AI retired into their boxes.
+  **Blocker: Case B restart deadlocks in-game.** Cars teleported to the grid and the parked field never drive
+  off (AC behaviour, see section on AC). Needs a redesign: probably relaunch AC with a race.ini whose grid is
+  the order one lap before the red and the remaining laps (as the meeting relaunch does), carrying part 1 for
+  the aggregate (REGS 2.6.3).
+  Open: the "Stop a car on track" scenario parks on the racing line (the field piles up); several AI got the
+  5-car-length warning, some after lights off (check NCR App.8 2.10-2.11); grid slot in test meetings and the
+  pit-lane green-flag-lap experiment not run (app windows stopped taking clicks).
 - The SC queue (the AI sees the SC as the car ahead; only the car behind it at 100 km/h, the rest close up at
   140 km/h, 5 car lengths), SC pitting on its lights-off lap, racing from the line.
 - Code 60 / FCY (wired 2026-12-01), the Clerk of the Course window, Case A void carry-over.
