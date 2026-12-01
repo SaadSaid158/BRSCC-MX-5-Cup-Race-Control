@@ -315,6 +315,17 @@ local function relaunch(m, grid)
     entries[#entries + 1] = { name = SC_NAME, keys = { MODEL = SET.get("scCarModel"), DRIVER_NAME = SC_NAME,
       SKIN = "", AI_LEVEL = 100, AI_AGGRESSION = 0, NATION_CODE = "GBR", NATIONALITY = "United Kingdom" } }
   end
+  -- test meetings only (never counted): the test driver starts from a set grid slot instead of where it
+  -- qualified, so the start and the Safety Car picking up the leader happen in front of the camera
+  local slot = math.floor(SET.get("testDriverGrid") or 0)
+  if m.test and SET.get("testDriver") and spec and spec.type == 3 and slot > 0 then
+    local me
+    for _, e in ipairs(entries) do if e.isPlayer then me = e.name end end
+    local g = {}
+    for _, nm in ipairs(grid or {}) do if nm ~= me then g[#g + 1] = nm end end
+    if me then table.insert(g, math.min(slot, #g + 1), me) end
+    grid = g
+  end
   local text = RI.forSession(entries, grid, spec)
   ac.log("BRSCC RC meeting: relaunching into " .. MT.current(m).name)
   ac.restartAssettoCorsa(text)
@@ -569,6 +580,12 @@ function script.rcUpdate(dt)
   end
   if testDriver ~= testDriverApplied then
     if CX.guard("testDriver", physics.setCarAutopilot, testDriver, false) then testDriverApplied = testDriver end
+  end
+  -- the test driver's pace (AI level, 1 = AC's 100%); AC can reset it at a session start, so it's kept applied
+  if testDriver and physics.setAILevel then
+    local want = SET.get("testDriverPace") or 1.05
+    local car0 = ac.getCar(0)
+    if car0 and math.abs(CX.get(car0, "aiLevel", -1) - want) > 0.005 then CX.guard("testDriverPace", physics.setAILevel, 0, want) end
   end
   CX.guard("update", update, dt)
   CX.guard("autoContinue", function()
@@ -1691,6 +1708,10 @@ function script.rcSettings(dt)
         SET.set("testDriver", testDriver)
       end
       ui.textWrapped("For automated in-game testing. Race control still judges the car exactly as it judges you.")
+      slider("Test meeting races: test driver's grid slot (0 = where it qualified)", "testDriverGrid", 0, 10, "%.0f", true)
+      if physics.setAILevel then
+        slider("Test driver pace (AI level; the field is set in the launcher)", "testDriverPace", 0.8, 1.2, "%.2f")
+      end
       local miss = CX.missingList()
       if #miss > 0 then ui.text("CSP " .. CX.cspVersion() .. ": fields not in this version (handled): " .. table.concat(miss, ", ")) end
       ui.header("Test scenarios")
