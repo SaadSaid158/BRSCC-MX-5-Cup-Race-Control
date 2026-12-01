@@ -1349,7 +1349,10 @@ update = function(dt)
           off = sn.wheelsOut >= R.yellow.offTrackWheels, eligible = eligible, calm = calm }
         if calm and sn.lap >= 1 then CD.learn(G.cd2, i, sn.spline, sn.speed) end
       end
-      for _, e in ipairs(CD.update(G.cd2, cars, dt, { now = G.clock, L = L, sc = G.scOnTrack, scLead = G.scQueueLead })) do
+      for _, e in ipairs(CD.update(G.cd2, cars, dt, { now = G.clock, L = L, scLead = G.scQueueLead,
+        -- the 5 car lengths apply while the SC leads (App.8 2.6); with its lights off the leader sets the pace and
+        -- the queue opens up behind it (2.11), so nobody is judged on the gap then (seen in-game: warnings on the in-lap)
+        sc = G.scOnTrack and G.scState and G.scState.phase == "deployed" })) do
         local i, car, d = e.car, ac.getCar(e.car), G.drivers[e.car]
         local other = e.other and name(e.other) or nil
         if e.giveBack then

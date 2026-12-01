@@ -64,6 +64,11 @@ reference: open it when the task needs it.
   (gentle stops kept through AC's restart); a red flag didn't end Code 60; AC's own pit limiter is 80 km/h so
   every AI pit stop was "speeding" (AI now held to 57 in the pit lane, first 80 m after entry ignored); Code 60
   penalised two coasting AI (a car slowing >= 2 km/h/s now counts as complying); stuck AI retired into their boxes.
+- **2026-12-01 22:40 in-game:** the SC 5-car-length warnings came on the in-lap (lights off): the check now runs
+  only while the SC leads (App.8 2.6; 2.11 lets the queue open up). NOT FIXED: the "Stop a car on track" scenario
+  still stops mid-corner (Stowe) and four AI stop behind it; moving it to the edge once halted (setCarPosition)
+  had no visible effect - the queue forms while it is still braking. Next idea: steer it to the edge as it slows
+  (AI spline offset / setAIStopCounter-style pull-over) or stop it only on a straight.
 - **Clean 8-lap race on v0.4.0, 2026-12-01 22:10:** start, SC lap-1 park, track-limits drive-throughs served,
   AI pit lane at 60 (no penalties), report written. Fixed after: four AI got +5 s for passing a car stopped after
   the flag (a finished car under R.cooldownStoppedKmh is no longer a car to stay behind). Test-driver only: my
