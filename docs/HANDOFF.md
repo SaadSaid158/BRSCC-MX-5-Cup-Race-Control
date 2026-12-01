@@ -41,10 +41,11 @@ reference: open it when the task needs it.
   test scenarios, test meetings (qualifying -> race relaunch), the Clerk panel and the void.
 
 **Built but NOT verified in-game (the v0.4.0 test plan covers them):**
-- **The Safety Car driving off after its pit-lane hold.** The open bug. History: held with a gentle stop -> AC swept
-  it into its box and retired it after a few minutes; held with AI no-input -> survives, but never drives off
-  again (awakeCar / setAIStopCounter(0) retries failed). Current: held with `physics.setAIStopCounter(sc,
-  R.sc.holdS)` renewed every 30 s. Untested.
+- **The Safety Car surviving a LONG pit-lane hold.** Held with `physics.setAIStopCounter(sc, R.sc.holdS)` renewed
+  every 30 s it drives off fine after ~1 min (verified 2026-12-01), but after ~3 min AC retired it in its box.
+  Fix (untested): `physics.preventAIFromRetiring` renewed every frame for the SC and every car race control holds.
+  The timed release (the SC leaves its box when the leader is `R.sc.releaseLeadM` from it) is verified: it joined
+  250 m ahead of the leader.
 - The SC queue (the AI sees the SC as the car ahead; only the car behind it at 100 km/h, the rest close up at
   140 km/h, 5 car lengths), SC pitting on its lights-off lap, racing from the line.
 - Code 60 / FCY (wired 2026-12-01), the Clerk of the Course window, Case A void carry-over.
@@ -133,7 +134,9 @@ cool-down, blue yield) -> trace -> report and meeting record.
   -> The green-flag lap was dropped; the start runs on AC's own grid start.
 - AC **sweeps a stationary AI car into its pit box after ~20 s** and can retire it. `physics.blockTeleportingToPits`
   stops that (held race-long). The marshals recover a car stopped 60 s instead (REGS 2.4.2: out of the race).
-- A car held with **AI no-input** never restarts; one held with a **gentle stop** gets swept. AI pit stops are
+- A car held with **AI no-input** never restarts; one held with a **gentle stop** gets swept. One held with
+  `setAIStopCounter` drives off again, but AC retires a parked AI car after ~3 min unless
+  `physics.preventAIFromRetiring(i)` is called continuously (it only lasts a while per call). AI pit stops are
   interrupted if the car is held in its box.
 - CSP can raise **onSessionStart mid-race**; it's ignored once laps are on the board, except for our own Case A
   restart (`ac.tryToRestartSession`).

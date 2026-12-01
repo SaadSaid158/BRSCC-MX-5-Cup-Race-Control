@@ -155,6 +155,8 @@ These shaped the design; the sim can't model any of them.
 - **AC sweeps a stationary AI car into its pit box after ~20 s** and can retire it. `physics.blockTeleportingToPits()`
   (returns a disposable function; available on 0.2.11, logged "pit teleports blocked: true") stops it; we hold it for
   the whole race and recover stopped cars ourselves.
+- **Retiring:** AC retires an AI car parked in its box for ~3 min (seen on the held Safety Car).
+  `physics.preventAIFromRetiring(carIndex)` stops it for a while per call: call it every frame while held.
 - **Holding cars:** `setGentleStop` -> swept after a while; `setAINoInput(true)` -> survives but the car never drives
   off again (`awakeCar`, `setAIStopCounter(0)` didn't revive it); holding a car in its box interrupts AC's pit stop.
   Current Safety Car hold: `setAIStopCounter(sc, 60)` renewed every 30 s (untested).
