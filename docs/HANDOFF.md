@@ -46,6 +46,9 @@ reference: open it when the task needs it.
   15 s, 100 km/h), lights off, green, and back in the pit lane ready. Code 60 called from the Clerk window ran
   (countdown, on, prepare to go green, green), but every car got +10 s for speeding 2 s after it came on: fixed with
   a 6 s slow-down allowance (R.code60.slowDownS / R.fcy.slowDownS, OURS); re-check in-game.
+  Second run (18:15): Code 60 errored every frame with a car stopped on track (`c60 and A or B` ran the FCY
+  update on Code 60's state), so the AI was never capped: fixed. The test driver's AI level above 1 stalled the car
+  on track: the pace setting is now 0.8-1.
 - The SC queue (the AI sees the SC as the car ahead; only the car behind it at 100 km/h, the rest close up at
   140 km/h, 5 car lengths), SC pitting on its lights-off lap, racing from the line.
 - Code 60 / FCY (wired 2026-12-01), the Clerk of the Course window, Case A void carry-over.

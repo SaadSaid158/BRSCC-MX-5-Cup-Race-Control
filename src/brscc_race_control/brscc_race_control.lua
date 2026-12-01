@@ -583,7 +583,7 @@ function script.rcUpdate(dt)
   end
   -- the test driver's pace (AI level, 1 = AC's 100%); AC can reset it at a session start, so it's kept applied
   if testDriver and physics.setAILevel then
-    local want = SET.get("testDriverPace") or 1.05
+    local want = math.min(SET.get("testDriverPace") or 1, 1)   -- over 1 the AI stalled on track in-game
     local car0 = ac.getCar(0)
     if car0 and math.abs(CX.get(car0, "aiLevel", -1) - want) > 0.005 then CX.guard("testDriverPace", physics.setAILevel, 0, want) end
   end
@@ -867,7 +867,8 @@ update = function(dt)
   if G.kind == "race" and running and (neut == "code60" or neut == "fcy") and G.startDone and not G.red then
     CX.guard("neutral", function()
       local c60 = neut == "code60"
-      G.nst = G.nst or (c60 and NT.newC60() or NT.newFCY())
+      if G.nst and G.nst.kind ~= neut then G.nst = nil end    -- switched in Settings mid-race: start afresh
+      if not G.nst then G.nst = c60 and NT.newC60() or NT.newFCY(); G.nst.kind = neut end
       local stopped, any = false, false
       for _, h in ipairs(G.hazards or {}) do any = true; if h.severity == 2 then stopped = true end end
       G.nStopT = (stopped and G.nst.phase == "none") and (G.nStopT or 0) + dt or 0
@@ -880,8 +881,11 @@ update = function(dt)
         if c60 then NT.callC60(G.nst, leadLap); say("CODE 60 in 15 s - 60 km/h, no overtaking (NCR App.8 Art.3)", true)
         else NT.callFCY(G.nst); say("FULL COURSE YELLOW - 80 km/h, no overtaking, single file (NCR App.8 Art.4)", true) end
       end
-      local ev = c60 and NT.updateC60(G.nst, dt, { hazards = any, leaderLap = leadLap })
-        or NT.updateFCY(G.nst, dt, { hazards = any, stoppedOnTrack = stopped })
+      -- (not "c60 and A or B": updateC60 returns nil most frames, which ran the FCY update on Code 60's state
+      -- and errored every frame in-game, so the Code 60 cap never reached the AI)
+      local ev
+      if c60 then ev = NT.updateC60(G.nst, dt, { hazards = any, leaderLap = leadLap })
+      else ev = NT.updateFCY(G.nst, dt, { hazards = any, stoppedOnTrack = stopped }) end
       if ev == "active" then say("CODE 60 - 60 km/h, no overtaking (NCR App.8 3.5)", true)
       elseif ev == "prepare_green" then say("Prepare to go green - racing resumes in less than 30 s (NCR App.8 3.7)", true)
       elseif ev == "green" then say("Green flag - racing resumes (NCR App.8 3.8)", true)
@@ -1710,7 +1714,7 @@ function script.rcSettings(dt)
       ui.textWrapped("For automated in-game testing. Race control still judges the car exactly as it judges you.")
       slider("Test meeting races: test driver's grid slot (0 = where it qualified)", "testDriverGrid", 0, 10, "%.0f", true)
       if physics.setAILevel then
-        slider("Test driver pace (AI level; the field is set in the launcher)", "testDriverPace", 0.8, 1.2, "%.2f")
+        slider("Test driver pace (AI level, 1 = AC's 100%; the field is set in the launcher)", "testDriverPace", 0.8, 1, "%.2f")
       end
       local miss = CX.missingList()
       if #miss > 0 then ui.text("CSP " .. CX.cspVersion() .. ": fields not in this version (handled): " .. table.concat(miss, ", ")) end

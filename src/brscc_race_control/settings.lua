@@ -12,7 +12,7 @@ M.defaults = {
   standingStart = true,       -- REGS 2.5: the boards and jump-start check on AC's own grid start
   testDriver = false,         -- Settings > Testing: the AI drives the player car (remembered; warned every session)
   testDriverGrid = 2,         -- test meetings only: the test driver's race grid slot (0 = where it qualified)
-  testDriverPace = 1.05,      -- the test driver's AI level (1 = AC's 100%); a testing aid, not a rule
+  testDriverPace = 1,         -- the test driver's AI level, 0.8-1 (1 = AC's 100%; over 1 the AI stalled in-game); a testing aid
   scCarModel = "bmw_1m",      -- Safety Car model (stand-in; the BRSCC MX-5 Safety Car is a Jaguar XF Sportbrake)
   layoutApplied = false,      -- the default panel layout has been placed once (first launch)
   postsSource = "auto",       -- "auto" = recorded map if one exists, else from geometry; "even"

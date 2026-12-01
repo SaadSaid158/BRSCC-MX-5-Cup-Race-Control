@@ -677,17 +677,21 @@ do
   _G.press = "Code 60"; tick(2)
   local log = function() return table.concat(logs, " | ", n0 + 1) end
   check("c60: called, countdown", log():find("CODE 60 in 15 s") ~= nil)
+  cars[7].stopped = true                     -- a car stopped on track while it's on (in-game this errored)
   tick(math.ceil(16 / dt))
+  cars[7].stopped = false
   check("c60: active", log():find("CODE 60 %- 60 km/h") ~= nil)
   local capped = 0
   for i = 1, N - 1 do if cars[i].topCap <= 60 then capped = capped + 1 end end
   check("c60: AI capped at 60 km/h", capped >= N - 3, capped)
+  tick(math.ceil(8 / dt))                    -- past the slow-down allowance (R.code60.slowDownS)
   check("c60: the player (still at 120) is penalised for speeding", log():find("Driver 0: %+10s time penalty %- over 60 km/h under Code 60") ~= nil)
   tick(math.ceil(45 / dt))
   check("c60: prepare to go green, then green", log():find("Prepare to go green") ~= nil and log():find("Green flag %- racing resumes") ~= nil)
   local released = true
   for i = 1, N - 1 do if cars[i].topCap <= 60 then released = false end end
   check("c60: caps released after the green", released)
+  check("c60: no script errors (a stopped car under Code 60)", not log():find("RC error"))
   require("settings").set("neutralisation", "sc")
 end
 
