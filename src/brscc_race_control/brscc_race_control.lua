@@ -352,7 +352,14 @@ local function caseBRelaunch(red)
     names[i] = name(i)
     if G.out and G.out[i] then out[names[i]] = true end
     local d = G.drivers[i]
-    if d and not isSC(i) then carry[names[i]] = d end
+    if d and not isSC(i) then
+      -- NCR App.6 9.1f: breaches on the laps the roll-back removes don't count (this car's laps after its
+      -- classified crossing, at most one lap less than the leader's)
+      local n, L = 0, math.max(red.leaderLaps - 1, 0)
+      for lap in pairs((G.cross or {})[i] or {}) do if lap <= L and lap > n then n = lap end end
+      ST.rollBackTrackLimits(d, n + (G.lapOffset or 0))
+      carry[names[i]] = d
+    end
   end
   local sess = ac.getSession(sim.currentSessionIndex)
   local scheduled = sess and (sess.laps or 0) - (G.lapOffset or 0) or 0
@@ -1202,6 +1209,17 @@ update = function(dt)
           scnRelease(i); scnNote(name(i) .. " was moved to the pits by AC: hold released")
         elseif c and type(h) == "table" and h.phase == "braking" and c.speedKmh < 2 and c.isAIControlled then
           physics.setGentleStop(i, false); physics.setAINoInput(i, true); h.phase = "held"
+          -- moved to the edge of the track, like a car that has pulled over: on the racing line the field
+          -- piled up behind it (seen in-game). Still on the tarmac, so it stays a car stopped ON track.
+          -- Not before it has done a lap: a car moved on lap 0 loses its AI (seen in-game).
+          if c.lapCount >= 1 and ac.trackCoordinateToWorld and ac.worldCoordinateToTrack then
+            local tc = ac.worldCoordinateToTrack(c.position)
+            local side = (tc.x or 0) < 0 and -1 or 1
+            local x = side * TS.edgeLat
+            local pos = ac.trackCoordinateToWorld(vec3(x, 0.3, tc.z))
+            local ahead = ac.trackCoordinateToWorld(vec3(x, 0.3, (tc.z + 0.002) % 1))
+            physics.setCarPosition(i, pos, (ahead - pos):normalize())
+          end
         end
       end
     end)
@@ -1479,6 +1497,12 @@ update = function(dt)
             or (G.finished[i] and R.start.cooldownKmh)                        -- cool-down lap (REGS 2.8)
             or ((G.blue and G.blue[i] == "waved") and math.max(40, car.speedKmh * R.blue.yieldFactor))   -- App.7 1.5
             or nil) })
+        -- AC's autopilot ignores setAITopSpeed (seen in-game: the test driver ran the pit lane at AC's 80 and
+        -- raced on after the flag), so the test driver is braked down to its cap instead. Testing aid only.
+        local cap = i == 0 and testDriver and AI.capOf(0)
+        if cap and car.speedKmh > cap + 2 and physics.forceUserBrakesFor then
+          physics.forceUserBrakesFor(0.1, math.min(0.8, math.max(0.15, (car.speedKmh - cap) / 25)))
+        end
       end
     end
 
@@ -1946,8 +1970,8 @@ testScenarios = function()
     scnHold(i)
     scnNote(name(i) .. " stopped on track")
   end)
-  btn("Stop two cars (automatic red flag)", function()
-    for _, i in ipairs(TS.pick(G.scn, scnCars(), 2, 40)) do
+  btn(("Stop %d cars (automatic red flag)"):format(R.redFlag.autoStoppedCars), function()
+    for _, i in ipairs(TS.pick(G.scn, scnCars(), R.redFlag.autoStoppedCars, 40)) do
       scnHold(i)
       scnNote(name(i) .. " stopped on track")
     end

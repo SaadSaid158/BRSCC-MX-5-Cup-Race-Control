@@ -67,6 +67,30 @@ function M.penalise(d, kind, ctx, opts)
   return record(d, dec)
 end
 
+-- Red flag Case B roll-back (NCR Ch.12 App.6 Art.9.1f): track-limits breaches on the laps the roll-back
+-- removes don't count. fromLap = the car's completed laps at its classified crossing; a breach recorded with
+-- ctx.lap >= fromLap happened on a removed lap. Its count, time penalty, unserved drive-through and penalty
+-- points are taken back; the log keeps it, marked void. Returns how many breaches were removed.
+function M.rollBackTrackLimits(d, fromLap)
+  local removed = 0
+  for _, e in ipairs(d.log) do
+    if not e.void and e.lap and e.lap >= fromLap and type(e.reason) == "string" and e.reason:find("^track limits #") then
+      e.void = "NCR Ch.12 App.6 Art.9.1f"
+      removed = removed + 1
+      d.trackLimits = math.max(0, d.trackLimits - 1)
+      if e.kind == "time" then d.timePenaltyS = math.max(0, d.timePenaltyS - (e.seconds or 0))
+      elseif e.kind == "drive_through" then
+        for k = #d.pending, 1, -1 do
+          if d.pending[k].kind == "drive_through" and d.pending[k].notifiedLap == e.lap then table.remove(d.pending, k); break end
+        end
+      elseif e.kind == "dsq_session" then d.dsq = false end
+      d.penaltyPoints = math.max(0, d.penaltyPoints - (e.penaltyPoints or 0))
+    end
+  end
+  if removed > 0 then d.tlHoldUntilLap = nil end
+  return removed
+end
+
 -- Track-limits breach (NCR Ch.12 App.7 Art.1.6 / 1.11).
 -- Returns { action=, flag=, decision= } for the caller to act on.
 function M.trackLimits(d, ctx)

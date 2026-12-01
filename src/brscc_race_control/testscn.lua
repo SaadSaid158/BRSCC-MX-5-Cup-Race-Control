@@ -9,6 +9,7 @@ M.rearBehindM = 4.3   -- rear contact: drop the attacker this far behind the tar
 M.rearClosingMs = 8   -- ...closing this fast
 M.sideM = 2.0         -- side contact: put the attacker alongside, this far across
 M.sideClosingMs = 3   -- ...moving across onto the target this fast
+M.edgeLat = 0.85     -- a car stopped by a scenario is moved this far across (-1..1): the edge, still on the track
 M.recoverAfterS = 40  -- my stopped car: "recovered" this long after the Safety Car comes out
 
 function M.new() return { stopped = {}, slow = {}, pit = {}, log = {} } end

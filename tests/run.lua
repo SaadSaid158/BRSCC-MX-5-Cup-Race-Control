@@ -57,6 +57,15 @@ do
   eq("TL DSQ", d.dsq, true)
   eq("TL pen points 3+3+0+4", d.penaltyPoints, 10)
 end
+do  -- red flag Case B: breaches on the rolled-back laps don't count (NCR App.6 9.1f)
+  local d = stewards.newDriver("rb")
+  for i = 1, 5 do stewards.trackLimits(d, { session = "race", lap = i, lapsTotal = 20 }) end   -- #5 = drive-through on lap 5
+  local n = stewards.rollBackTrackLimits(d, 4)                                                 -- part 1 counted 4 laps
+  eq("9.1f: breaches on laps 4-5 removed", n, 2)
+  eq("9.1f: ladder back to #3", d.trackLimits, 3)
+  eq("9.1f: the +5 s from #4 taken back", d.timePenaltyS, 5)
+  eq("9.1f: the drive-through from #5 cancelled", #d.pending, 0)
+end
 do
   local d = stewards.newDriver("q")
   local r = stewards.trackLimits(d, { session = "qualifying", lap = 4 })
