@@ -161,6 +161,17 @@ R.sc = {
   releaseLeadM = 250,         -- OURS: the SC leaves the pit lane when the leader is this far from its place
   releaseMaxS = 90,           -- OURS: ...or after this long whatever happens           -- OURS: cars behind the queue may close up to it this fast, no overtaking
   outLapKmh = 110,
+  -- Waving cars by (NCR App.8 2.7: cars between the SC and the leader are waved past it). OURS: how the AI
+  -- does it in AC (physics.setAISplineOffset): the SC keeps one side at waveKmh, the waved car takes the other
+  waveBy = true,              -- wave by any car between the SC and the leader
+  releaseAtOnce = true,       -- true = SC out the moment it's called, cars ahead of the leader waved by (NCR App.8
+                              -- 2.7; verified in-game 2026-12-01); false = OURS: held until the leader is near
+  waveStartM = 80,            -- OURS: a non-leader within this behind the SC is waved by
+  waveKmh = 70,               -- OURS: the SC's pace while a car goes by
+  wavePassKmh = 130,          -- OURS: the waved car's pace past the SC
+  waveClearM = 40,            -- OURS: waved car this far ahead of the SC -> back to its line, round to the queue
+  waveOffset = 0.7,           -- OURS: lateral offset (-1..1) each side while passing
+  waveMaxS = 25,              -- OURS: give up on a wave-by after this long
   holdS = 60,                 -- OURS: the SC's wait in the pit lane is renewed in steps of this (AC forced-braking counter)            -- OURS: the SC's lap 1 behind the field, then into its box (AC can't park it sooner)
 }
 

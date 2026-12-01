@@ -60,7 +60,8 @@ end
 -- cars: i -> { spline, lap, kmh, fwdMs (speed along its heading, - = reversing), lat (-1..1 across the track,
 --   nil if unknown), yawDegS, off (all four wheels off), eligible (racing: not in the pits, finished, parked),
 --   calm (no flag, cap or hazard affects it) }
--- ctx: { now = s, L = track length m, sc = bool (Safety Car on track), scLead = car id first behind it }
+-- ctx: { now = s, L = track length m, sc = bool (Safety Car on track), scLead = car id first behind it,
+--   waved = { [id] = true } cars being waved past the SC }
 -- -> { {kind=, car=, other=, severity=, reason=, ref=, giveBack=bool}, ... }
 function M.update(st, cars, dt, ctx)
   local C, L, now, out = R.conduct, ctx.L, ctx.now, {}
@@ -200,7 +201,12 @@ function M.update(st, cars, dt, ctx)
         local k, gap = nearest(i, 1, 400)
         local maxGap = R.scMaxGapCarLengths * R.carLengthM + C.scGapToleranceM
         local closing = c.prevGap and gap and (c.prevGap - gap) / dt or 0
-        if gap and gap > maxGap and closing < C.scClosingMs then c.scGapT = c.scGapT + dt else c.scGapT = 0 end
+        -- judged only once it has lined up (2.6 "line up behind"): a car still catching the queue, or one
+        -- waved past the SC going round to the back (2.7), isn't dropping back (OURS; seen in-game: the
+        -- whole field was warned while the queue formed)
+        if ctx.waved and ctx.waved[i] then c.scQueued = false
+        elseif gap and gap <= maxGap then c.scQueued = true end
+        if c.scQueued and gap and gap > maxGap and closing < C.scClosingMs then c.scGapT = c.scGapT + dt else c.scGapT = 0 end
         c.prevGap = gap
         if c.scGapT >= C.scGapForS and not c.flagged.scGap then
           c.flagged.scGap = true
@@ -208,7 +214,7 @@ function M.update(st, cars, dt, ctx)
         end
       else
         c.scGapT, c.prevGap = 0, nil
-        if not ctx.sc then c.flagged.scGap = nil end
+        if not ctx.sc then c.flagged.scGap, c.scQueued = nil, nil end
       end
     else
       c.rev, c.weave, c.squeeze, c.prevLat = 0, nil, nil, nil

@@ -775,9 +775,16 @@ do -- driving standards without contact (conduct.lua; NCR Ch.12 App.7 1.5, 1.7, 
       [2] = mk(p2 % 1, 120, 0, { lap = 1 + math.floor(p2) }) } end)
   eq("conduct: place given back -> no penalty", kinds(ev), "give_back:1")
 
-  -- Safety Car: car 2 is 60 m behind car 1 and not closing for 10 s
+  -- Safety Car: car 2 never lined up (still 60 m back): not judged yet (OURS: 2.6 "line up behind")
   st = CD.new()
   ev = run(st, 120, function(f) return { [1] = mk(0.5 + f * adv, 120, 0), [2] = mk(0.5 + f * adv - 60 / L, 120, 0) } end,
+    { sc = true, scLead = 1 })
+  eq("conduct: a car still catching the queue isn't judged on the gap", kinds(ev), "")
+  -- car 2 lines up 15 m behind, then drops back to 60 m and stays there for 10 s
+  st = CD.new()
+  ev = run(st, 240, function(f)
+    local g = f <= 40 and 15 or math.min(60, 15 + (f - 40))
+    return { [1] = mk(0.5 + f * adv, 120, 0), [2] = mk(0.5 + f * adv - g / L, 120, 0) } end,
     { sc = true, scLead = 1 })
   eq("conduct: more than 5 car lengths behind under the Safety Car", kinds(ev), "sc_gap:2")
 end

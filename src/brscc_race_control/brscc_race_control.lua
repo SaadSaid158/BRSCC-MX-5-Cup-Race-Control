@@ -882,6 +882,39 @@ update = function(dt)
       for _, h in ipairs(G.hazards or {}) do any = true; if h.severity == 2 then stopped = true end end
       local crossed = G.scLeadLap ~= nil and leadLap > G.scLeadLap
       G.scLeadLap = leadLap
+
+      -- NCR App.8 2.7: cars between the Safety Car and the leader are waved by. The SC keeps to one side and
+      -- slows, the waved car takes the other side, passes, and goes round to join the back of the queue.
+      local canWave = R.sc.waveBy and physics.setAISplineOffset ~= nil
+      G.waving = G.waving or {}
+      if canWave and G.scSpline and G.scState and G.scState.phase == "deployed" then
+        local q = G.scQueueLead
+        if q and q ~= leadI and not G.waving[q] and snap[q] and S.ahead(snap[q].spline, G.scSpline, L) <= R.sc.waveStartM then
+          G.waving[q] = { t = 0 }
+          say(("%s waved past the Safety Car to the back of the queue (NCR App.8 2.7)"):format(name(q)))
+        end
+      end
+      local anyWave = false
+      for i, wv in pairs(G.waving) do
+        local sn = snap[i]
+        wv.t = wv.t + dt
+        local past = sn and G.scSpline and S.ahead(G.scSpline, sn.spline, L) or 0
+        if not sn or not G.scSpline or sn.inPit or (past > 0 and past < L / 2 and past >= R.sc.waveClearM)
+            or wv.t >= R.sc.waveMaxS or not NT.scActive(G.scState) then
+          CX.guard("waveEnd", physics.setAISplineOffset, i, 0, false)
+          G.waving[i] = nil
+        else
+          anyWave = true
+          CX.guard("wave", physics.setAISplineOffset, i, R.sc.waveOffset, true)
+        end
+      end
+      if canWave and scCar and G.scOut then
+        CX.guard("waveSC", physics.setAISplineOffset, sc, anyWave and -R.sc.waveOffset or 0, anyWave)
+        if G.scWasWaving ~= anyWave then
+          physics.setAITopSpeed(sc, anyWave and R.sc.waveKmh or R.sc.paceKmh)
+          G.scWasWaving = anyWave
+        end
+      end
       -- no Safety Car once the chequered flag is out (cars stopping on the cool-down lap aren't an incident)
       -- the Safety Car must be ready in the pit lane before it can be sent (on lap 1 it's still on its way)
       local ev = NT.updateSC(G.scState, dt, { started = next(G.finished) == nil and G.scParked == true and not G.scOut,
@@ -902,15 +935,17 @@ update = function(dt)
         w.t = w.t + dt
         -- metres the leader still has to cover to reach the Safety Car's place alongside the track
         local toSC = leadI and S.ahead(leadS, w.park, L) or 0
-        if toSC <= R.sc.releaseLeadM or w.t >= R.sc.releaseMaxS then
+        -- with wave-bys the SC goes at once and the cars ahead of the leader are waved past (App.8 2.7)
+        if (canWave and R.sc.releaseAtOnce) or toSC <= R.sc.releaseLeadM or w.t >= R.sc.releaseMaxS then
           -- AI back on, the forced braking hold ended
           physics.setAINoInput(sc, false); physics.setAIPitStopRequest(sc, false)
           physics.awakeCar(sc); physics.setAIStopCounter(sc, 0)
           physics.setAITopSpeed(sc, R.sc.paceKmh)
           G.scParked, G.scWait = true, nil        -- out on track now; only a new pit request parks it again
           G.scDiag = { t = 0, next = 0, placed = false }
-          ac.log(("BRSCC RC: Safety Car released to pick up the leader (%s, %.0f m away, waited %.0f s)")
-            :format(leadI and name(leadI) or "?", toSC, w.t))
+          ac.log(("BRSCC RC: Safety Car released %s (%s, %.0f m away, waited %.0f s)")
+            :format((canWave and R.sc.releaseAtOnce) and "at once, cars ahead of the leader to be waved by" or "to pick up the leader",
+              leadI and name(leadI) or "?", toSC, w.t))
         end
       elseif w then G.scWait = nil end
       if ev == "lights_off" then
@@ -920,6 +955,11 @@ update = function(dt)
         -- it went in on its in-lap (a pit request, never a teleport); racing from the line
         physics.setAIPitStopRequest(sc, true); physics.setAITopSpeed(sc, R.sc.paceKmh)
         G.scParked, G.scOut = false, false
+        if physics.setAISplineOffset then
+          for i in pairs(G.waving or {}) do CX.guard("waveEnd", physics.setAISplineOffset, i, 0, false) end
+          CX.guard("waveSC", physics.setAISplineOffset, sc, 0, false)
+        end
+        G.waving, G.scWasWaving = {}, nil
         say("Green flag - racing resumes once past the control line (NCR App.8 Art.2.12)", true)
       end
       -- after a deploy: log what the Safety Car is doing (placing it on track kills its AI: seen in-game)
@@ -1209,17 +1249,6 @@ update = function(dt)
           scnRelease(i); scnNote(name(i) .. " was moved to the pits by AC: hold released")
         elseif c and type(h) == "table" and h.phase == "braking" and c.speedKmh < 2 and c.isAIControlled then
           physics.setGentleStop(i, false); physics.setAINoInput(i, true); h.phase = "held"
-          -- moved to the edge of the track, like a car that has pulled over: on the racing line the field
-          -- piled up behind it (seen in-game). Still on the tarmac, so it stays a car stopped ON track.
-          -- Not before it has done a lap: a car moved on lap 0 loses its AI (seen in-game).
-          if c.lapCount >= 1 and ac.trackCoordinateToWorld and ac.worldCoordinateToTrack then
-            local tc = ac.worldCoordinateToTrack(c.position)
-            local side = (tc.x or 0) < 0 and -1 or 1
-            local x = side * TS.edgeLat
-            local pos = ac.trackCoordinateToWorld(vec3(x, 0.3, tc.z))
-            local ahead = ac.trackCoordinateToWorld(vec3(x, 0.3, (tc.z + 0.002) % 1))
-            physics.setCarPosition(i, pos, (ahead - pos):normalize())
-          end
         end
       end
     end)
@@ -1349,7 +1378,7 @@ update = function(dt)
           off = sn.wheelsOut >= R.yellow.offTrackWheels, eligible = eligible, calm = calm }
         if calm and sn.lap >= 1 then CD.learn(G.cd2, i, sn.spline, sn.speed) end
       end
-      for _, e in ipairs(CD.update(G.cd2, cars, dt, { now = G.clock, L = L, scLead = G.scQueueLead,
+      for _, e in ipairs(CD.update(G.cd2, cars, dt, { now = G.clock, L = L, scLead = G.scQueueLead, waved = G.waving,
         -- the 5 car lengths apply while the SC leads (App.8 2.6); with its lights off the leader sets the pace and
         -- the queue opens up behind it (2.11), so nobody is judged on the gap then (seen in-game: warnings on the in-lap)
         sc = G.scOnTrack and G.scState and G.scState.phase == "deployed" })) do
@@ -1463,8 +1492,9 @@ update = function(dt)
           if h.id ~= i and (not hz or dist < hz) then hz = dist end
         end
         -- under the Safety Car it is the car ahead for whoever is right behind it (not in the snapshot)
+        local waved = G.waving and G.waving[i]
         local underSC = G.scOnTrack and G.scSpline and not s.inPit and not G.finished[i]
-        if underSC then
+        if underSC and not waved then
           local d = S.ahead(s.spline, G.scSpline, L)
           if d > 0 and (not gap or d < gap) then gap, aheadKmh = d, ac.getCar(G.scIndex).speedKmh end
         end
@@ -1494,7 +1524,11 @@ update = function(dt)
             or (s.inPit and not ac.getCar(i).isInPit and (R.pitLimitKmh - R.pitSpeeding.aiMarginKmh))
             -- behind the Safety Car: the car right behind it at its pace, the rest catch up to the queue
             -- (NCR App.8 2.6: line up within 5 car lengths, no overtaking)
-            or (underSC and (G.scQueueLead == i and R.sc.paceKmh or R.sc.catchUpKmh))
+            or (waved and R.sc.wavePassKmh)                                   -- waved past the SC (App.8 2.7)
+            -- every car may close up at catch-up pace; within the 5 car lengths AI.apply matches the car ahead
+            -- (the SC for the first in the queue). Capped at the SC's own pace, the first car never closed
+            -- the gap (seen in-game)
+            or (underSC and R.sc.catchUpKmh)
             or (G.scWait and not s.inPit and not G.finished[i] and R.sc.boardKmh)     -- SC boards out, SC not yet out
             or (G.neutralKmh and not s.inPit and not G.finished[i] and G.neutralKmh)   -- Code 60 / FCY
             or (G.finished[i] and R.start.cooldownKmh)                        -- cool-down lap (REGS 2.8)
@@ -1924,8 +1958,17 @@ local function tv(p) return { x = p.x, y = p.y, z = p.z } end
 local function scnHold(i)
   physics.setGentleStop(i, true)
   G.scn.stopped[i] = { phase = "braking" }
+  -- pull over to the nearer edge while slowing, like a driver with a problem (on the racing line the field
+  -- stopped behind it, seen in-game); still on the tarmac, so it stays a car stopped ON track
+  if physics.setAISplineOffset and ac.worldCoordinateToTrack then
+    CX.guard("scnPullOver", function()
+      local tc = ac.worldCoordinateToTrack(ac.getCar(i).position)
+      physics.setAISplineOffset(i, ((tc.x or 0) < 0 and -1 or 1) * TS.edgeLat, true)
+    end)
+  end
 end
 scnRelease = function(i)
+  if physics.setAISplineOffset then CX.guard("scnPullOver", physics.setAISplineOffset, i, 0, false) end
   physics.setGentleStop(i, false); physics.setAINoInput(i, false)
   if G.scn then G.scn.stopped[i] = nil end
 end
