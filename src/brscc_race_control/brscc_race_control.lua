@@ -1036,6 +1036,7 @@ update = function(dt)
         G.recT = G.recT or {}
         for i, sn in pairs(snap) do
           local held = (G.red and G.red.held[i]) or (G.held and G.held[i] and not G.startDone)
+            or (G.scn and G.scn.recover and G.scn.recover.i == i)   -- "stop my car": it restarts, not recovered
           -- a car waiting in a queue behind another stopped car isn't the incident: only the first is recovered
           local queued = false
           for j, sj in pairs(snap) do
