@@ -28,6 +28,7 @@ local CX = require("compat")
 local P = require("points")
 local CT = require("contact")
 local TS = require("testscn")
+local CD = require("conduct")
 local testScenarios   -- Settings > Testing; defined with the scenario helpers
 local scnNote         -- likewise
 local scnRelease      -- likewise
@@ -342,12 +343,13 @@ local function recordMeeting()
     local out = MT.recordRace(m, raceRows(), G.voided ~= nil)
     -- REGS 4.2.2(iii): an offender who isn't classified can't serve a time penalty; it becomes a grid
     -- penalty in the next race
-    for _, r in ipairs(out or {}) do
-      local d = r.i and G.drivers[r.i]
-      if d and not r.classified and not r.dsq and (d.conductTimeS or 0) > 0 and ledger[r.name] then
-        ledger[r.name].gridDrop = (ledger[r.name].gridDrop or 0) + R.contact.notClassifiedGridPlaces
+    local conduct = {}
+    for i, d in pairs(G.drivers) do conduct[name(i)] = d.conductTimeS end
+    for _, g in ipairs(MT.notClassifiedGridDrops(out, conduct)) do
+      if ledger[g.name] then
+        ledger[g.name].gridDrop = (ledger[g.name].gridDrop or 0) + g.places
         say(("%s: not classified - time penalty becomes a %d-place grid penalty next race (REGS 4.2.2)")
-          :format(r.name, R.contact.notClassifiedGridPlaces), r.i == 0, true)
+          :format(g.name, g.places), g.name == name(0), true)
       end
     end
   end
@@ -1146,6 +1148,55 @@ update = function(dt)
   end
   if running then
     for _, ev in ipairs(YP.update(G.yp, ycars, L, sim.currentSessionTime / 1000)) do onPassEvent(ev, snap) end
+  end
+
+  -- 3b. driving standards without contact (conduct.lua): weaving, forcing off, unsafe rejoin, places gained
+  -- off the track, brake tests, reversing, the Safety Car gap. Decided on the contact severity scale.
+  if running and (G.startDone or G.kind ~= "race" or not SET.get("standingStart")) and not G.red then
+    CX.guard("conduct", function()
+      G.cd2 = G.cd2 or CD.new()
+      G.prevLook = G.prevLook or {}
+      local cars = {}
+      for i, sn in pairs(snap) do
+        local c = ac.getCar(i)
+        local lat = nil
+        pcall(function() lat = ac.worldCoordinateToTrack(c.position).x end)
+        local pl, yaw = G.prevLook[i], 0
+        if pl and dt > 0 then
+          local d = math.max(-1, math.min(1, pl.x * c.look.x + pl.z * c.look.z))
+          yaw = math.deg(math.acos(d)) / dt
+        end
+        G.prevLook[i] = { x = c.look.x, z = c.look.z }
+        local fwd = c.velocity.x * c.look.x + c.velocity.y * c.look.y + c.velocity.z * c.look.z
+        local eligible = not sn.inPit and not sn.retired and not G.finished[i] and not G.black[i]
+          and not (G.out and G.out[i]) and not (G.scn and G.scn.stopped[i])
+        local calm = eligible and (sn.level or 0) == 0 and not D.isHazard(G.det, i) and not G.scOnTrack
+          and not G.neutralKmh and AI.capOf(i) == nil
+        cars[i] = { spline = sn.spline, lap = sn.lap, kmh = sn.speed, fwdMs = fwd, lat = lat, yawDegS = yaw,
+          off = sn.wheelsOut >= R.yellow.offTrackWheels, eligible = eligible, calm = calm }
+        if calm and sn.lap >= 1 then CD.learn(G.cd2, i, sn.spline, sn.speed) end
+      end
+      for _, e in ipairs(CD.update(G.cd2, cars, dt, { now = G.clock, L = L, sc = G.scOnTrack, scLead = G.scQueueLead })) do
+        local i, car, d = e.car, ac.getCar(e.car), G.drivers[e.car]
+        local other = e.other and name(e.other) or nil
+        if e.giveBack then
+          say(("%s: %s (%s) - give the place back to %s"):format(name(i), e.reason, e.ref, other), i == 0, true)
+        elseif car and d then
+          -- the same scale as contact: +1 for a repeat offence this session, sanction per session (REGS 4.2.2)
+          local sev = math.min(4, e.severity + ((d.contactPenalties or 0) > 0 and 1 or 0))
+          local sn = sev <= 1 and { kind = "warning" } or CT.sanction(G.kind, sev)
+          local dec = ST.penalise(d, sn.kind, ctxFor(car), { seconds = sn.seconds, places = sn.places, reason = e.reason, ref = e.ref })
+          if sev >= 2 then
+            d.contactPenalties = (d.contactPenalties or 0) + 1
+            if sn.kind == "time" then d.conductTimeS = (d.conductTimeS or 0) + (dec.seconds or 0) end
+            if sn.kind == "dsq_session" then d.contactDsq = true end
+          end
+          G.contacts[#G.contacts + 1] = ("[%s] severity %d: %s - %s%s (%s)"):format(fmtTime(sim.currentSessionTime), sev,
+            name(i), e.reason, other and (" (" .. other .. ")") or "", e.ref)
+          apply(i, car, dec, e.reason .. (other and (" (" .. other .. ")") or "") .. " - " .. e.ref)
+        end
+      end
+    end)
   end
 
   -- 4. per car: track limits, laps, pit lane, finish, AI

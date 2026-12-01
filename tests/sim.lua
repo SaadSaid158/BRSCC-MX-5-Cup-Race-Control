@@ -632,6 +632,18 @@ do
   check("scenario: stopped car released", cars[stopped].gentle == nil)
 end
 
+-- 10e. driving standards without contact, through race control: car 5 reverses on the track (App.7 1.12)
+do
+  local n0 = #logs
+  cars[5].stopped = true
+  cars[5].velocity = { x = -2, y = 0, z = 0 }        -- rolling backwards, nose forwards
+  tick(math.ceil(3 / dt))
+  cars[5].velocity = { x = 120 / 3.6, y = 0, z = 0 }; cars[5].stopped = false
+  check("conduct: reversing on the track -> warning from the stewards",
+    table.concat(logs, " | ", n0 + 1):find("Driver 5: warning %- reversing on the track") ~= nil)
+  tick(math.ceil(3 / dt))
+end
+
 -- 11. red flag (REGS 2.6, NCR App.6 Art.9): the Clerk of the Course stops the race; the field slows,
 --     stops on the grid; Case B restart from the order one lap before, via the 5 s board
 do
@@ -639,7 +651,12 @@ do
   check("red: a Clerk call voids the race", table.concat(logs, " | "):find("RACE CONTROL TEST") ~= nil)
   local log = function() return table.concat(logs, " | ") end
   check("red: red flag shown", log():find("RED FLAG %- stopped by the Clerk") ~= nil)
-  tick(3200)                                               -- slow lap to the grid, then the restart
+  local _, lo0 = log():gsub("Lights out", "")              -- slow lap to the grid, then the restart:
+  for _ = 1, 6000 do                                       -- wait for it (up to 300 s), not a fixed time
+    tick(1)
+    local _, lo = log():gsub("Lights out", "")
+    if lo > lo0 then break end
+  end
   check("red: case decided and restart called", log():find("Case [AB]: restart") ~= nil, log():match("Case [^|]*"))
   local _, n = log():gsub("Lights out", "")
   check("red: the race restarted (lights out again)", n >= 2, n)

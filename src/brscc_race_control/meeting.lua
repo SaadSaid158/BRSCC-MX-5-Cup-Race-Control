@@ -135,6 +135,19 @@ function M.recordRace(m, rows, void)
   return out
 end
 
+-- REGS 4.2.2(iii): a driving-standards offender who isn't classified can't serve a time penalty: it becomes a
+-- grid penalty in the next race. out: classified rows (classifyRace); conductS: name -> seconds of time
+-- penalties for driving standards. -> { {name=, places=}, ... }
+function M.notClassifiedGridDrops(out, conductS)
+  local drops = {}
+  for _, r in ipairs(out or {}) do
+    if not r.classified and not r.dsq and (conductS[r.name] or 0) > 0 then
+      drops[#drops + 1] = { name = r.name, places = R.contact.notClassifiedGridPlaces }
+    end
+  end
+  return drops
+end
+
 -- Carry this session's stewards' ledger: penalty points accumulate; grid drops wait for the next race.
 function M.carryLedger(m, ledger)
   for name, l in pairs(ledger or {}) do

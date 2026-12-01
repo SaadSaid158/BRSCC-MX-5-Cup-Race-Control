@@ -181,6 +181,10 @@ SC (OURS).
 with REGS 4.2.2; race control: noted -> under investigation -> decision with reasons). REGS 4.2.2(iii)
 (not classified -> grid penalty next race) and REGS 2.3.5 / 2.4.3 (cross the line once) are in. Qualifying
 sanctions are grid penalties (REGS 4.2.2), not deleted laps as section 5 first proposed.
+Step 3 is built too (`conduct.lua`): weaving, forcing off, unsafe rejoin, places gained off the track (give
+back within a lap), brake tests, reversing and the Safety Car gap, on the same severity scale. Weaving and
+forcing off need `ac.worldCoordinateToTrack` (lateral position), so they're unit-tested only; the sim has no
+lateral position. Not run in-game.
 
 
 1. **Incident file and investigation process** (section 4 and 6): the data and the HUD states. Pure logic + sim.

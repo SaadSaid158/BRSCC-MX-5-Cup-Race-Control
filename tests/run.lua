@@ -667,6 +667,100 @@ do -- BRSCC Driving Standards Policy 2026
   eq("dsp: season issues the Red and excludes A from the next event", table.concat(SN.excluded(s), ","), "A")
 end
 
+do -- REGS 4.2.2(iii): not classified -> grid penalty next race instead of the time penalty
+  local MT = require("meeting")
+  local out = MT.classifyRace({
+    { name = "W", laps = 10, finishMs = 600000 },
+    { name = "X", laps = 4 },                                       -- retired: not classified
+    { name = "Y", laps = 3 },                                       -- retired, no conduct penalty
+    { name = "Z", laps = 10, finishMs = 605000, penaltyS = 5 },     -- classified, serves the time
+  })
+  local drops = MT.notClassifiedGridDrops(out, { X = 5, Z = 5 })
+  eq("4.2.2(iii): only the unclassified offender gets a grid drop", #drops == 1 and drops[1].name, "X")
+  eq("4.2.2(iii): 3 places (OURS)", drops[1].places, 3)
+end
+
+do -- driving standards without contact (conduct.lua; NCR Ch.12 App.7 1.5, 1.7, 1.9, 1.12; App.8 2.6)
+  local CD = require("conduct")
+  local L, dt = 2000, 0.1
+  local function mk(spline, kmh, lat, extra)
+    local c = { spline = spline, lap = 1, kmh = kmh, fwdMs = kmh / 3.6, lat = lat, yawDegS = 0, off = false,
+      eligible = true, calm = true }
+    for k, v in pairs(extra or {}) do c[k] = v end
+    return c
+  end
+  local function run(st, frames, fn, ctx)
+    local all, t = {}, 0
+    for f = 1, frames do
+      t = t + dt
+      local cars = fn(f, t)
+      for _, e in ipairs(CD.update(st, cars, dt, { now = t, L = L, sc = ctx and ctx.sc, scLead = ctx and ctx.scLead })) do all[#all + 1] = e end
+    end
+    return all
+  end
+  local function kinds(evs) local k = {} for _, e in ipairs(evs) do k[#k + 1] = e.kind .. ":" .. e.car end return table.concat(k, ",") end
+  local adv = 120 / 3.6 * dt / L
+
+  -- weaving: car 1 defends with car 2 a car length behind, moving left, right, left on a straight
+  local st = CD.new()
+  local lats = { 0, -0.3, -0.3, 0.1, 0.1, -0.3, -0.3 }
+  local ev = run(st, 70, function(f) local k = math.min(#lats, math.floor(f / 10) + 1)
+    return { [1] = mk(0.5 + f * adv, 120, lats[k]), [2] = mk(0.5 + f * adv - 6 / L, 120, 0) } end)
+  eq("conduct: weaving (a third move defending) is caught", kinds(ev), "weaving:1")
+  st = CD.new()
+  lats = { 0, -0.3, -0.3, 0, 0 }
+  ev = run(st, 50, function(f) local k = math.min(#lats, math.floor(f / 10) + 1)
+    return { [1] = mk(0.5 + f * adv, 120, lats[k]), [2] = mk(0.5 + f * adv - 6 / L, 120, 0) } end)
+  eq("conduct: one move and back to the line is allowed", kinds(ev), "")
+
+  -- forcing off: car 1 moves across onto car 2 alongside, car 2 goes off
+  st = CD.new()
+  ev = run(st, 30, function(f)
+    local lat1 = math.min(0.4, f * 0.04)
+    return { [1] = mk(0.3 + f * adv, 120, lat1), [2] = mk(0.3 + f * adv, 120, 0.5, { off = f > 12 }) } end)
+  eq("conduct: forcing a car alongside off the track", kinds(ev), "forcing_off:1")
+
+  -- reversing on the track
+  st = CD.new()
+  ev = run(st, 30, function() return { [1] = mk(0.2, 6, 0, { fwdMs = -2 }) } end)
+  eq("conduct: reversing on the track", kinds(ev), "reversing:1")
+
+  -- brake test: normal speed at 0.6 is 120; car 1 drops from 120 to 50 with car 2 8 m behind
+  st = CD.new()
+  for k = 0, 199 do CD.learn(st, 1, k / 200, 120) end
+  ev = run(st, 12, function(f) local v = math.max(50, 120 - f * 12)
+    return { [1] = mk(0.6, v, 0), [2] = mk(0.6 - 8 / L, 120, 0) } end)
+  eq("conduct: brake test with a car close behind", kinds(ev), "brake_test:1")
+  st = CD.new()
+  for k = 0, 199 do CD.learn(st, 1, k / 200, 45) end                  -- a hairpin: 45 km/h is normal here
+  ev = run(st, 12, function(f) local v = math.max(50, 120 - f * 12)
+    return { [1] = mk(0.6, v, 0), [2] = mk(0.6 - 8 / L, 120, 0) } end)
+  eq("conduct: braking for a corner it always brakes for isn't a brake test", kinds(ev), "")
+
+  -- off the track: car 1 goes off behind car 2, rejoins ahead, doesn't give it back
+  st = CD.new()
+  ev = run(st, 1000, function(f)
+    local p1 = 0.10 + f * adv + math.min(math.max(f - 5, 0), 35) / 35 * 60 / L   -- cuts 60 m while off
+    local p2 = 0.12 + f * adv
+    return { [1] = mk(p1 % 1, 120, 0, { lap = 1 + math.floor(p1), off = f >= 5 and f <= 40 }),
+      [2] = mk(p2 % 1, 120, 0, { lap = 1 + math.floor(p2) }) } end)
+  eq("conduct: place gained off the track -> give back, then penalised a lap later", kinds(ev), "give_back:1,advantage:1")
+  st = CD.new()
+  ev = run(st, 1000, function(f)
+    local back = f > 120 and math.min(f - 120, 60) / 60 * 40 / L or 0           -- lets it by: drops back 40 m
+    local p1 = 0.10 + f * adv + math.min(math.max(f - 5, 0), 35) / 35 * 60 / L - back
+    local p2 = 0.12 + f * adv
+    return { [1] = mk(p1 % 1, 120, 0, { lap = 1 + math.floor(p1), off = f >= 5 and f <= 40 }),
+      [2] = mk(p2 % 1, 120, 0, { lap = 1 + math.floor(p2) }) } end)
+  eq("conduct: place given back -> no penalty", kinds(ev), "give_back:1")
+
+  -- Safety Car: car 2 is 60 m behind car 1 and not closing for 10 s
+  st = CD.new()
+  ev = run(st, 120, function(f) return { [1] = mk(0.5 + f * adv, 120, 0), [2] = mk(0.5 + f * adv - 60 / L, 120, 0) } end,
+    { sc = true, scLead = 1 })
+  eq("conduct: more than 5 car lengths behind under the Safety Car", kinds(ev), "sc_gap:2")
+end
+
 do -- Clerk calls (Race Control panel) and voided races
   local NT, MT, SN = require("neutral"), require("meeting"), require("season")
   local st = NT.newSC(3000)

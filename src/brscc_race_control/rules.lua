@@ -98,6 +98,32 @@ R.offences = {
   neutralSpeeding = { kind = "time", seconds = 10 },
   extraCrossing = { kind = "time", seconds = 5 },  -- OURS: crossing the line again after the flag (REGS 2.3.5 / 2.4.3), no set penalty -- OURS: over the Code 60 / FCY limit (NCR App.8 3.5 / 4.5)
 }
+-- Driving standards without contact (conduct.lua). All OURS: the NCR describes the offences, not the measure.
+R.conduct = {
+  defendM = 15,            -- a car this close behind = being attacked (weaving check)
+  straightYawDegS = 4,     -- turning slower than this = on a straight
+  moveLat = 0.25,          -- a lateral move of this share of the half-width (-1..1 across the track)
+  maxMoves = 2,            -- one defensive move plus the move back to the line are allowed; a third = weaving
+  alongsideLat = 0.6,      -- this close across the track (half-widths) and overlapping = alongside
+  squeezeLatS = 0.25,      -- moving across onto a car alongside this fast (half-widths per second)
+  squeezeWindowS = 2,      -- ...and it goes off within this long = forced off
+  brakeWindowS = 1.0,      -- braking measured over this window
+  brakeTestBehindM = 20,   -- a car this close behind
+  brakeTestDropKmh = 35,   -- speed lost in the window
+  brakeTestFraction = 0.6, -- ...ending below this share of the car's own normal speed there
+  brakeTestMinKmh = 30,    -- ...but still moving: a car that stops dead has a problem, it isn't brake-testing
+  reverseMs = 1.5,         -- moving backwards faster than this
+  reverseForS = 2,         -- ...for this long
+  offMinS = 0.5,           -- off the track this long counts as an excursion (rejoin / advantage)
+  rejoinWindowS = 3,       -- after rejoining, a car behind braking hard within this = unsafe rejoin
+  rejoinBehindM = 60,
+  rejoinBrakeKmh = 25,
+  rejoinFraction = 0.75,   -- ...and slowed below this share of its normal speed there
+  advantageM = 100,        -- cars up to this far ahead when it went off are checked for places gained
+  scGapToleranceM = 5,     -- 5 car lengths plus this
+  scClosingMs = 1,         -- not closing faster than this
+  scGapForS = 10,          -- for this long
+}
 R.pitSpeeding = { toleranceKmh = 2, overForS = 0.5, exitGraceM = 120 }   -- OURS: over the limit by this, this long = speeding; not in the last 120 m before the pit-lane exit
 R.code60Kmh = 60                            -- NCR Ch.12 App.8 Art.3.5
 R.fcyKmh = 80                               -- NCR Ch.12 App.8 Art.4.5
