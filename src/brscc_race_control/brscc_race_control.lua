@@ -780,15 +780,29 @@ update = function(dt)
       if G.escalateSC and NT.scActive(G.scState) then G.escalateSC = nil end
       G.clerkSC = nil
       if ev == "deploy" then
-        -- out of its pit box: AC's AI won't leave a box by itself (the pit guard does the same for stuck cars)
-        -- AI back on, woken (a car held still for minutes is asleep: seen in-game), any forced braking off
-        physics.setAINoInput(sc, false); physics.setAIPitStopRequest(sc, false)
-        physics.awakeCar(sc); physics.setAIStopCounter(sc, 0)
-        physics.setAITopSpeed(sc, R.sc.paceKmh)
-        G.scParked = true                          -- out on track now; only a new pit request parks it again
-        G.scDiag = { t = 0, next = 0, placed = false }
+        -- The boards go out at once (no overtaking, slow down); the Safety Car itself waits in the pit lane
+        -- until the race leader is about to come past, so it joins just ahead of the leader and picks it up,
+        -- as a real Clerk times it (seen in-game: released at once, it joined mid-pack)
+        G.scWait = { t = 0, park = scCar and scCar.splinePosition or 0 }
         say("SAFETY CAR deployed - no overtaking, close up behind it (NCR App.8 Art.2.6)", true)
-      elseif ev == "lights_off" then
+      end
+      local w = G.scWait
+      if w and NT.scActive(G.scState) then
+        w.t = w.t + dt
+        -- metres the leader still has to cover to reach the Safety Car's place alongside the track
+        local toSC = leadI and S.ahead(leadS, w.park, L) or 0
+        if toSC <= R.sc.releaseLeadM or w.t >= R.sc.releaseMaxS then
+          -- AI back on, the forced braking hold ended
+          physics.setAINoInput(sc, false); physics.setAIPitStopRequest(sc, false)
+          physics.awakeCar(sc); physics.setAIStopCounter(sc, 0)
+          physics.setAITopSpeed(sc, R.sc.paceKmh)
+          G.scParked, G.scWait = true, nil        -- out on track now; only a new pit request parks it again
+          G.scDiag = { t = 0, next = 0, placed = false }
+          ac.log(("BRSCC RC: Safety Car released to pick up the leader (%s, %.0f m away, waited %.0f s)")
+            :format(leadI and name(leadI) or "?", toSC, w.t))
+        end
+      elseif w then G.scWait = nil end
+      if ev == "lights_off" then
         physics.setAIPitStopRequest(sc, true)      -- in at the end of this lap (NCR App.8 2.11)
         say("Safety Car lights off - in this lap; the leader sets the pace (NCR App.8 Art.2.10-2.11)", true)
       elseif ev == "green" then
@@ -1002,6 +1016,19 @@ update = function(dt)
   -- 1g. marshals (races): AC's own recovery teleports a car stopped for ~20 s into its box and can retire it
   -- (seen in-game: red-flagged cars and the parked Safety Car). It is blocked for the whole race, and the
   -- marshals recover a car stopped on the track for R.marshal.recoverAfterS instead, the same for every car.
+  -- Cars race control holds still on purpose must not be retired by AC (seen in-game: the parked Safety Car,
+  -- red-flagged cars on the grid). physics.preventAIFromRetiring only lasts a while, so it's renewed every frame.
+  if G.kind == "race" and running and physics.preventAIFromRetiring then
+    CX.guard("noRetire", function()
+      local keep = {}
+      if G.scIndex then keep[G.scIndex] = true end
+      for i in pairs((G.red and G.red.held) or {}) do keep[i] = true end
+      if G.held and not G.startDone then for i in pairs(G.held) do keep[i] = true end end
+      for i in pairs((G.scn and G.scn.stopped) or {}) do keep[i] = true end
+      for i in pairs(keep) do physics.preventAIFromRetiring(i) end
+    end)
+  end
+
   if G.kind == "race" and running then
     holdPitTeleports(true)
     if G.startDone or not SET.get("standingStart") then
@@ -1142,7 +1169,7 @@ update = function(dt)
     if not G.finished[i] and not G.black[i] then
       -- under the Safety Car there's no overtaking anywhere on the circuit (NCR App.8 2.6), not just in the
       -- yellow sectors: for the pass check every car is under a yellow
-      local passLvl = (G.scOnTrack or G.neutralKmh) and math.max(lvl, 1) or lvl
+      local passLvl = (G.scOnTrack or G.scWait or G.neutralKmh) and math.max(lvl, 1) or lvl
       ycars[i] = { spline = s.spline, lap = s.lap, inPit = s.inPit, hazard = D.isHazard(G.det, i), level = passLvl }
     end
   end
@@ -1314,6 +1341,7 @@ update = function(dt)
             -- behind the Safety Car: the car right behind it at its pace, the rest catch up to the queue
             -- (NCR App.8 2.6: line up within 5 car lengths, no overtaking)
             or (underSC and (G.scQueueLead == i and R.sc.paceKmh or R.sc.catchUpKmh))
+            or (G.scWait and not s.inPit and not G.finished[i] and R.sc.boardKmh)     -- SC boards out, SC not yet out
             or (G.neutralKmh and not s.inPit and not G.finished[i] and G.neutralKmh)   -- Code 60 / FCY
             or (G.finished[i] and R.start.cooldownKmh)                        -- cool-down lap (REGS 2.8)
             or ((G.blue and G.blue[i] == "waved") and math.max(40, car.speedKmh * R.blue.yieldFactor))   -- App.7 1.5

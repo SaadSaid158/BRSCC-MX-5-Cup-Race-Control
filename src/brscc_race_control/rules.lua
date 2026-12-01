@@ -155,7 +155,10 @@ R.sc = {
   clearForS = 10,             -- OURS: all hazards gone this long -> the SC can come in
   minLaps = 1,                -- OURS (2.9: out until most cars are lined up): at least one full lap
   paceKmh = 100,              -- OURS: Safety Car pace
-  catchUpKmh = 140,           -- OURS: cars behind the queue may close up to it this fast, no overtaking
+  catchUpKmh = 140,
+  boardKmh = 120,             -- OURS: the field's pace once the SC boards are out, before the SC has joined
+  releaseLeadM = 250,         -- OURS: the SC leaves the pit lane when the leader is this far from its place
+  releaseMaxS = 90,           -- OURS: ...or after this long whatever happens           -- OURS: cars behind the queue may close up to it this fast, no overtaking
   outLapKmh = 110,
   holdS = 60,                 -- OURS: the SC's wait in the pit lane is renewed in steps of this (AC forced-braking counter)            -- OURS: the SC's lap 1 behind the field, then into its box (AC can't park it sooner)
 }

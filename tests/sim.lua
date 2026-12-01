@@ -94,6 +94,7 @@ _G.physics = {
   setCarPosition = function(i, pos, look) rec("setpos", i) end,
   setGentleStop = function(i, on) rec("gentle", i, on); cars[i].gentle = on or nil; if not on then cars[i].parked = false end end,
   setCarVelocity = function(i, v) rec("setvel", i) end,
+  preventAIFromRetiring = function(i) rec("noretire", i) end,
   blockTeleportingToPits = function() rec("pitblock", true); return function() rec("pitblock", false) end end,
   setAITopSpeed = function(i, v) rec("top", i, v); cars[i].topCap = v end,
   setAIThrottleLimit = function(i, v) rec("throttle", i, v) end,
@@ -663,6 +664,9 @@ do
   local blocked, released = false, false
   for _, c in ipairs(calls) do if c[1] == "pitblock" then if c[2] then blocked = true else released = true end end end
   check("red: AC kept from sweeping held cars into the pits, then released at the restart", blocked and released)
+  local kept = false
+  for _, c in ipairs(calls) do if c[1] == "noretire" then kept = true end end
+  check("red: held cars kept from retiring (physics.preventAIFromRetiring)", kept)
 end
 
 -- 11a. Code 60 (NCR App.8 Art.3), when the event uses it: the Clerk calls it; 15 s countdown, then the
