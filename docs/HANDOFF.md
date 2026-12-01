@@ -64,6 +64,10 @@ reference: open it when the task needs it.
   (gentle stops kept through AC's restart); a red flag didn't end Code 60; AC's own pit limiter is 80 km/h so
   every AI pit stop was "speeding" (AI now held to 57 in the pit lane, first 80 m after entry ignored); Code 60
   penalised two coasting AI (a car slowing >= 2 km/h/s now counts as complying); stuck AI retired into their boxes.
+- **Clean 8-lap race on v0.4.0, 2026-12-01 22:10:** start, SC lap-1 park, track-limits drive-throughs served,
+  AI pit lane at 60 (no penalties), report written. Fixed after: four AI got +5 s for passing a car stopped after
+  the flag (a finished car under R.cooldownStoppedKmh is no longer a car to stay behind). Test-driver only: my
+  car ran the pit lane at AC's 80 (setAITopSpeed doesn't cap AC's autopilot) and stopped at Abbey after the flag.
 - **Re-test 2026-12-01 21:30: Case A and Case B VERIFIED in-game.** Case A: AC restarted, the field drove off.
   Case B: race.ini rewritten (9 cars, marshal-recovered cars left out, 14 laps), AC quit (not CM-launched: start
   acs.exe by hand), part 2 picked up the ledger and the void, field raced from the grid. Code 60: AI capped, no

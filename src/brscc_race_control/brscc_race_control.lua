@@ -1087,7 +1087,11 @@ update = function(dt)
         if G.finished[i] then CDN.finished(G.cd, i) end
       end
       local prog = {}
-      for i, si in pairs(snap) do if G.finished[i] and not si.inPit then prog[i] = si.lap + si.spline end end
+      -- a finished car that has stopped (or is crawling) isn't a competitor to stay behind: passing it is no
+      -- offence (seen in-game: four cars penalised for going past a car stopped at Abbey after the flag)
+      for i, si in pairs(snap) do
+        if G.finished[i] and not si.inPit and si.speed >= R.cooldownStoppedKmh then prog[i] = si.lap + si.spline end
+      end
       for _, ps in ipairs(CDN.check(G.cd, prog)) do
         decide(ps.passer, "cooldownPass", ("passing %s after the chequered flag"):format(name(ps.passed)), "REGS 2.8 II")
       end

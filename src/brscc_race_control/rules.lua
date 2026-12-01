@@ -125,6 +125,7 @@ R.conduct = {
   scGapForS = 10,          -- for this long
 }
 R.pitSpeeding = { toleranceKmh = 2, overForS = 0.5, exitGraceM = 120, entryGraceM = 80, aiMarginKmh = 3 }   -- OURS: over the limit by this, this long = speeding; not in the first 80 m after the pit-lane entry or the last 120 m before the exit; the AI runs 3 km/h under
+R.cooldownStoppedKmh = 20                   -- OURS: REGS 2.8 "stay behind any competitor ahead": a finished car below this is stopped, not a car to stay behind
 R.code60Kmh = 60                            -- NCR Ch.12 App.8 Art.3.5
 R.fcyKmh = 80                               -- NCR Ch.12 App.8 Art.4.5
 R.scMaxGapCarLengths = 5                    -- NCR Ch.12 App.8 Art.2.6
