@@ -175,6 +175,14 @@ function M.advance(m)
   return grid
 end
 
+-- Remove a name that was never a competitor (the Safety Car in meetings made before it was excluded).
+function M.dropEntrant(m, name)
+  local keep = {}
+  for _, e in ipairs(m.entries or {}) do if e.name ~= name then keep[#keep + 1] = e end end
+  m.entries = keep
+  if m.drivers then m.drivers[name] = nil end
+end
+
 -- Meeting standings: points across the races so far, highest first.
 function M.standings(m)
   local t = {}

@@ -494,10 +494,11 @@ do
   eq("sc: lights off at 50% on a short circuit (2.10)", sc.lightsOffAt, 0.5)
   eq("sc: 25% on a long one", N.newSC(5891).lightsOffAt, 0.75)
   local ev
-  for _ = 1, 190 do ev = N.updateSC(sc, 0.1, { started = true, stoppedOnTrack = true, hazards = true, leaderLap = 3 }) end
-  eq("sc: not yet at 19 s", ev, nil)
+  local dep = require("rules").sc.deployAfterS
+  for _ = 1, dep * 10 - 10 do ev = N.updateSC(sc, 0.1, { started = true, stoppedOnTrack = true, hazards = true, leaderLap = 3 }) end
+  eq("sc: not yet 1 s before R.sc.deployAfterS", ev, nil)
   for _ = 1, 15 do ev = N.updateSC(sc, 0.1, { started = true, stoppedOnTrack = true, hazards = true, leaderLap = 3 }) or ev end
-  eq("sc: deployed after a car stopped on track 20 s", ev, "deploy")
+  eq("sc: deployed after a car stopped on track R.sc.deployAfterS", ev, "deploy")
   eq("sc: active", N.scActive(sc), true)
   -- hazards cleared, but still lap 3: stays out at least a lap (2.9)
   for _ = 1, 200 do ev = N.updateSC(sc, 0.1, { started = true, hazards = false, leaderLap = 3, leaderSpline = 0.6 }) end

@@ -224,6 +224,7 @@ local function tick(n, f)
     drawWindows()
     if _G.afterHud then _G.afterHud() end
     script.rcWindow(dt)
+    script.rcClerk(dt)
     script.rcSettings(dt)
     sim.time = t * 1000
   end
@@ -546,8 +547,8 @@ do
       c.splinePosition = (cars[0].splinePosition - 15 / L) % 1
     end
   end)
-  check("blue: ignoring waved blues is reported", table.concat(logs, " | "):find("Driver 0: ignored waved blue") ~= nil)
-  check("blue: the lapping car isn't reported", table.concat(logs, " | "):find("Driver 2: ignored waved blue") == nil)
+  check("blue: ignoring waved blues is penalised (R.offences)", table.concat(logs, " | "):find("Driver 0: %+5s time penalty %- ignoring waved blue") ~= nil)
+  check("blue: the lapping car isn't penalised", table.concat(logs, " | "):find("Driver 2: [^|]*ignoring waved blue") == nil)
 end
 
 -- 10b. pit-lane speeding (REGS 2.7.4): car 6 through the pit lane at 80 km/h
@@ -555,7 +556,7 @@ do
   cars[6].isInPitlane = true; cars[6].baseKmh = 80
   tick(200)                                    -- 10 s down the pit lane at 80 km/h (about 220 m)
   cars[6].isInPitlane = false; cars[6].baseKmh = 120; tick(2)
-  check("pit speeding reported", table.concat(logs, " | "):find("Driver 6: pit lane speeding, 80 km/h") ~= nil)
+  check("pit speeding penalised (R.offences)", table.concat(logs, " | "):find("Driver 6: %+5s time penalty %- pit lane speeding, 80 km/h") ~= nil)
   -- car 7 keeps to 55 km/h, then accelerates to 85 over the last 60 m before the exit: AC's pit area runs
   -- past the speed-limit line, so that isn't speeding
   cars[7].isInPitlane = true; cars[7].baseKmh = 55
@@ -564,7 +565,7 @@ do
   tick(50)                                     -- 2.5 s at 85 km/h: about 60 m
   cars[7].isInPitlane = false; cars[7].baseKmh = 120; tick(2)
   check("no pit speeding for accelerating out past the limit line",
-    table.concat(logs, " | "):find("Driver 7: pit lane speeding") == nil)
+    table.concat(logs, " | "):find("Driver 7: [^|]*pit lane speeding") == nil)
 end
 
 -- 10c. contact (NCR Ch.12 App.7 1.8): car 4 runs into the back of car 3 and spins it
@@ -626,6 +627,52 @@ do
   local blocked, released = false, false
   for _, c in ipairs(calls) do if c[1] == "pitblock" then if c[2] then blocked = true else released = true end end end
   check("red: AC kept from sweeping held cars into the pits, then released at the restart", blocked and released)
+end
+
+-- 11a. Code 60 (NCR App.8 Art.3), when the event uses it: the Clerk calls it; 15 s countdown, then the
+--      whole field is capped at 60 km/h; a car going faster is penalised; prepare to go green, then green
+do
+  require("settings").set("neutralisation", "code60")
+  local n0 = #logs
+  _G.press = "Code 60"; tick(2)
+  local log = function() return table.concat(logs, " | ", n0 + 1) end
+  check("c60: called, countdown", log():find("CODE 60 in 15 s") ~= nil)
+  tick(math.ceil(16 / dt))
+  check("c60: active", log():find("CODE 60 %- 60 km/h") ~= nil)
+  local capped = 0
+  for i = 1, N - 1 do if cars[i].topCap <= 60 then capped = capped + 1 end end
+  check("c60: AI capped at 60 km/h", capped >= N - 3, capped)
+  check("c60: the player (still at 120) is penalised for speeding", log():find("Driver 0: %+10s time penalty %- over 60 km/h under Code 60") ~= nil)
+  tick(math.ceil(45 / dt))
+  check("c60: prepare to go green, then green", log():find("Prepare to go green") ~= nil and log():find("Green flag %- racing resumes") ~= nil)
+  local released = true
+  for i = 1, N - 1 do if cars[i].topCap <= 60 then released = false end end
+  check("c60: caps released after the green", released)
+  require("settings").set("neutralisation", "sc")
+end
+
+-- 11b. red flag on lap 1 by the Clerk: Case A (REGS 2.6.2, no contest) restarts the session through AC,
+--      and the rerun is still void (a Clerk call voided the race)
+do
+  ac.tryToRestartSession = function() rec("restartSession"); return true end
+  for i = 0, N - 1 do
+    local c = cars[i]
+    c.lapCount, c.isRaceFinished, c.stopped, c.parked, c.gentle = 0, false, false, false, nil
+    c.isInPitlane, c.isInPit, c.isRetired, c.topCap = false, false, false, math.huge
+    c.splinePosition = (0.99 - i * 0.004) % 1
+  end
+  PRESTART = false; sim.isSessionStarted = true; T0 = t; SESSION_START(); tick(20)
+  local n0 = #logs
+  _G.press = "Red flag"; tick(3200)
+  local log = table.concat(logs, " | ", n0 + 1)
+  check("red A: Case A on lap 1", log:find("Case A: no contest") ~= nil, log:match("Case [^|]*"))
+  local asked = false
+  for _, c in ipairs(calls) do if c[1] == "restartSession" then asked = true end end
+  check("red A: AC asked to restart the session", asked)
+  SESSION_START(); tick(2)
+  check("red A: the restarted race is still void",
+    table.concat(logs, " | ", n0 + 1):find("the restarted race will not count") ~= nil)
+  ac.tryToRestartSession = nil
 end
 
 print(("%d passed, %d failed"):format(pass, fail))

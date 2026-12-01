@@ -42,10 +42,12 @@ function M.apply(i, car, ctx)
   end
   c.lastLevel = ctx.level
 
-  -- green-flag lap (REGS 2.5.2, NCR App.6 6.12): the pole car sets the pace, no overtaking
+  -- a set pace (Safety Car queue, red flag, cool-down): never faster, and no overtaking: match the car
+  -- ahead once within the follow gap (ctx.followGapM, e.g. the Safety Car's 5 car lengths)
   if ctx.paceKmh then
     cap = math.min(cap, ctx.paceKmh)
-    if ctx.aheadGapM and ctx.aheadGapM < A.followGapM and ctx.aheadKmh then cap = math.min(cap, math.max(ctx.aheadKmh, 20)) end
+    local fg = ctx.followGapM or A.followGapM
+    if ctx.aheadGapM and ctx.aheadGapM < fg and ctx.aheadKmh then cap = math.min(cap, math.max(ctx.aheadKmh, 20)) end
   end
 
   if ctx.giveBackKmh then

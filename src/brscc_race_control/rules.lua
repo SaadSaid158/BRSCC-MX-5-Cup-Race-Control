@@ -25,8 +25,6 @@ R.penaltyPoints = {
   dsq_session = 4,                          -- DSQ from practice / heat / race
   dsq_event = 6,
 }
-R.penaltyPointsBanThreshold = 12            -- NCR Ch.2 App.12 Art.1.6: 12 pts in 12 months -> National Court
-                                            -- OURS: maps to "excluded from next round" in-game
 
 -- Penalty limits ---------------------------------------------------------------
 R.maxTimePenaltyS = 60                      -- NCR Ch.2 Annexe A Art.1.3a: up to 1 minute
@@ -80,10 +78,19 @@ R.code60OvertakeTimeS = 60                  -- NCR Ch.12 App.8 Art.3.9: "1 minut
 
 -- Speeds / procedures ------------------------------------------------------------
 R.pitLimitKmh = 60                          -- REGS 2.7.4 (NCR Ch.12 App.11 Art.3.6.a)
+-- Offences the regs define but give no set penalty for: the stewards' decision is OURS (within NCR Ch.2
+-- Annexe A 1.3: up to 60 s; a time penalty carries 3 penalty points, App.12 1.5). Outside races: a reprimand.
+R.offences = {
+  pitSpeeding = { kind = "time", seconds = 5 },    -- OURS: REGS 2.7.4 limit, no set penalty
+  ignoredBlue = { kind = "time", seconds = 5 },    -- OURS: NCR App.8 1.7c / App.7 1.5, no set penalty
+  cooldownPass = { kind = "time", seconds = 5 },   -- OURS: REGS 2.8 II, no set penalty
+  neutralSpeeding = { kind = "time", seconds = 10 }, -- OURS: over the Code 60 / FCY limit (NCR App.8 3.5 / 4.5)
+}
 R.pitSpeeding = { toleranceKmh = 2, overForS = 0.5, exitGraceM = 120 }   -- OURS: over the limit by this, this long = speeding; not in the last 120 m before the pit-lane exit
 R.code60Kmh = 60                            -- NCR Ch.12 App.8 Art.3.5
 R.fcyKmh = 80                               -- NCR Ch.12 App.8 Art.4.5
 R.scMaxGapCarLengths = 5                    -- NCR Ch.12 App.8 Art.2.6
+R.carLengthM = 4.0                          -- an NA MX-5 is 3.97 m
 R.scLightsOffLapFraction = function(trackLengthM)  -- NCR Ch.12 App.8 Art.2.10
   return (trackLengthM >= 3218.7) and 0.25 or 0.5 -- 2 miles
 end
@@ -104,13 +111,15 @@ R.meetingAutoContinueS = 60
 
 -- Safety Car, NCR Ch.12 App.8 Art.2 (M3). AC has no SC car: race control runs a virtual one by
 -- pacing the leader and queueing the field (the AI caps the yellows already use).
-R.marshal = { recoverAfterS = 60 }     -- OURS: a car stopped on track this long is recovered to the pits
+R.marshal = { recoverAfterS = 60, queueM = 60 }     -- OURS: a car stopped on track this long is recovered to the pits (not one queued within 60 m behind another)
 R.sc = {
-  deployAfterS = 20,          -- OURS: a car stopped ON track (double yellow) for this long -> the CoC deploys the SC
+  deployAfterS = 12,          -- OURS: a car stopped ON track (double yellow) this long -> the CoC deploys the SC (AC sweeps a stopped AI car into its box after ~20 s)
   clearForS = 10,             -- OURS: all hazards gone this long -> the SC can come in
   minLaps = 1,                -- OURS (2.9: out until most cars are lined up): at least one full lap
   paceKmh = 100,              -- OURS: Safety Car pace
-  outLapKmh = 110,            -- OURS: the SC's lap 1 behind the field, then into its box (AC can't park it sooner)
+  catchUpKmh = 140,           -- OURS: cars behind the queue may close up to it this fast, no overtaking
+  outLapKmh = 110,
+  holdS = 60,                 -- OURS: the SC's wait in the pit lane is renewed in steps of this (AC forced-braking counter)            -- OURS: the SC's lap 1 behind the field, then into its box (AC can't park it sooner)
 }
 
 -- Code 60, NCR Ch.12 App.8 Art.3 (a per-event option in the Final Instructions). Speed: R.code60Kmh;
@@ -136,8 +145,8 @@ R.neutralDefault = "sc"
 R.blue = {
   stationaryGapS = 2.0,     -- OURS: a lapping car within this (seconds behind) -> stationary blue ("close behind")
   wavedGapS = 0.8,          -- OURS: within this -> waved blue ("trying to pass")
-  ignoredPosts = 3,
-  yieldFactor = 0.9,                        -- OURS: a lapped AI under a waved blue lifts to this share of its speed         -- OURS: a waved blue shown at this many posts without letting the car by -> reported
+  ignoredPosts = 3,         -- OURS: a waved blue shown at this many posts without letting the car by -> penalised
+  yieldFactor = 0.9,        -- OURS: a lapped AI under a waved blue lifts to this share of its speed
 }
 -- 2026 calendar, REGS 1.5 (7 events, 20 rounds). track: AC folder/layout when the circuit is installed.
 -- races: REGS 2.3.3, qualifying + 3 races per event, Oulton Park 2. final: the last event (REGS 1.6.2).
@@ -151,7 +160,7 @@ R.calendar = {
   { name = "Silverstone International", date = "10-11 Oct", races = 3, final = true, track = "ks_silverstone_international" },
 }
 
-R.start = {                                 -- REGS 2.5.2
+R.start = {                                 -- REGS 2.5 standing start (on AC's own grid start; no green-flag lap)
   oneMinuteS = 60, thirtySecS = 30, fiveSecBoardS = 5,
   redLightsAfterBoardS = 5,
   lightsOutMinS = 2, lightsOutMaxS = 7,     -- NCR Ch.12 App.6 Art.6.13: lights out 2-7 s after on
