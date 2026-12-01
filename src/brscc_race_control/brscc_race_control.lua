@@ -785,6 +785,7 @@ update = function(dt)
         say("Case A: no contest - the race restarts from the original grid (REGS 2.6.2)", true)
         G.red = nil
         restartCarry = { voided = G.voided, release = true }
+        G.redT, G.redRequest = -math.huge, nil       -- the stopped cars are still there until AC restarts: no second red
         for i in pairs(red.held) do physics.setGentleStop(i, false) end   -- AC's restart keeps a gentle stop: the
         if ac.tryToRestartSession() then return end                       -- whole field sat frozen on the grid (in-game)
         restartCarry = nil
@@ -1418,7 +1419,9 @@ update = function(dt)
       end
     end
 
-    if car.isAIControlled then
+    -- the test driver (AC's autopilot in my car) obeys race control's caps like the AI: it stands in for me
+    -- obeying the flags (seen in-game: it raced on at full pace under Code 60 and collected +10 s three times)
+    if car.isAIControlled or (i == 0 and testDriver) then
       if G.black[i] or (G.out and G.out[i]) then
         AI.parkIfInBox(i, car)
       else

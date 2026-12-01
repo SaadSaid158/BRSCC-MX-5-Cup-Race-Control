@@ -64,7 +64,14 @@ reference: open it when the task needs it.
   (gentle stops kept through AC's restart); a red flag didn't end Code 60; AC's own pit limiter is 80 km/h so
   every AI pit stop was "speeding" (AI now held to 57 in the pit lane, first 80 m after entry ignored); Code 60
   penalised two coasting AI (a car slowing >= 2 km/h/s now counts as complying); stuck AI retired into their boxes.
-  **Case B redesigned (not yet run in-game):** AC is relaunched with race.ini set to the order one lap before
+- **Re-test 2026-12-01 21:30: Case A and Case B VERIFIED in-game.** Case A: AC restarted, the field drove off.
+  Case B: race.ini rewritten (9 cars, marshal-recovered cars left out, 14 laps), AC quit (not CM-launched: start
+  acs.exe by hand), part 2 picked up the ledger and the void, field raced from the grid. Code 60: AI capped, no
+  AI penalties. Pit lane: an AI stop with no speeding penalty. Fixed after: the test driver now obeys caps like
+  the AI (it collected +10 s x3 under Code 60); no second auto red flag while AC's Case A restart is pending.
+  Not run: grid slot in test meetings (testing aid). Cars the marshals took out stay dead after a Case A
+  restart (AC: teleported before completing a lap).
+  **Case B redesigned:** AC is relaunched with race.ini set to the order one lap before
   the red (REGS 2.6.3, read from the published PDF) over the rest of the distance (OURS: the regs give no
   distance); marshal-recovered cars aren't restarted; cars not running at the red go to the back (OURS); the
   ledger and the void carry by driver name (caseb.json). Known gap: NCR App.6 9.1f (track-limit breaches on the
