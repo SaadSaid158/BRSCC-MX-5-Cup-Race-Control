@@ -37,7 +37,8 @@ Each milestone is a complete feature release.
 - **Classification:** the official order with time penalties applied, classified vs not classified, PROVISIONAL → FINAL, and points per race.
 - An in-game **results window** for each session and for the meeting.
 
-## M2 · v0.4: Race procedures (rules researched and built as tested logic; in-game wiring outstanding)
+## M2 · v0.4: Race procedures (wired in-game; v0.4.0 test outstanding)
+- *Status (2026-12-01):* standing start on AC's own grid start (verified in-game; the green-flag lap is dropped because AC can't re-grid: a pit-lane start may bring it back), jump starts, blue flags, cool-down, pit speeding (decided at the pit exit), red flag Case A/B/C (Case A verified).
 - **Standing start (REGS 2.5):**
   - the 1-minute and 30-second boards;
   - the green flag lap, with the AI holding grid order;
@@ -49,7 +50,8 @@ Each milestone is a complete feature release.
 - **Chequered flag:** the cool-down lap with no overtaking, then into the pit lane and parc fermé (REGS 2.8).
 - **Pit lane:** speeding detection at 60 km/h.
 
-## M3 · v0.5: Neutralisations (Safety Car, Code 60 and FCY rules built as tested logic; in-game wiring outstanding)
+## M3 · v0.5: Neutralisations (wired in-game; SC drive-off after its hold still unverified)
+- *Status (2026-12-01):* a real Safety Car (automatic deploy verified; queue, in-lap and green built), Code 60 and FCY wired for events that use them, the Clerk of the Course window. See `docs/HANDOFF.md` §2 for what's verified.
 - **Safety Car (NCR App.8 Art.2):**
   - deployment and SC boards;
   - the AI queue at 5 car lengths or less;
@@ -70,6 +72,7 @@ Each milestone is a complete feature release.
 - Penalty points and the 12-point ban (NCR Ch.2 App.12).
 - **The BRSCC Driving Standards Policy:** Yellow and Red Warnings, review outcomes, and exclusion from the next round, the same for every driver.
 - *Progress (2026-11-30):* contact judgements in-game (contact.lua, sim 10c), the 12-point referral and the 2026 Driving Standards Policy (standards.lua) in the meeting and season. Not yet run in-game.
+- *Progress (2026-12-01):* **stewarding v2** (`docs/STEWARDING_V2.md`): contact by responsibility and severity with REGS 4.2.2 sanctions and a noted -> investigating -> decided process; offences without contact (`conduct.lua`); REGS 4.2.2(iii), 2.3.5/2.4.3, 2.4.2. Built and sim-tested; tuning needs the v0.4.0 in-game run (`docs/TEST_PLAN_v0.4.0.md`).
 
 ## M5 · v0.7: Championship
 - The season file and the 2026 calendar.

@@ -144,3 +144,26 @@ Path: `Documents/Assetto Corsa/cfg/race.ini`. Sections from a 10-car Quick Race:
 - **The grid follows `CAR_n` order.** The AI fill the slots in `CAR_1..n` order around the player, and `[SESSION_0] STARTING_POSITION` places the player (CAR_0). Test: reversed AI and the player 10th came back exactly that way.
 - `[SESSION_0] NAME` becomes the session title in-game ("RELAUNCH TEST 3L").
 - **CM picks new random AI names at every launch from CM**, so a meeting must store its entry list and write every `DRIVER_NAME` back on each relaunch (`raceini.lua`).
+
+## AC behaviour seen in-game (CSP 0.2.11, 2026-11-30 / 12-01)
+These shaped the design; the sim can't model any of them.
+- **Teleporting a car that hasn't completed a lap kills its AI** (`teleportCarTo`, `setCarPosition`): it never drives
+  again. Re-gridding after a green-flag lap, parking the Safety Car in its box at the start and placing it on track
+  all hit this. The Safety Car now gets everywhere by driving.
+- **The AI stops behind cars parked on the grid** instead of driving up to its own slot: a mid-race re-grid
+  deadlocks. The start uses AC's own grid start instead.
+- **AC sweeps a stationary AI car into its pit box after ~20 s** and can retire it. `physics.blockTeleportingToPits()`
+  (returns a disposable function; available on 0.2.11, logged "pit teleports blocked: true") stops it; we hold it for
+  the whole race and recover stopped cars ourselves.
+- **Holding cars:** `setGentleStop` -> swept after a while; `setAINoInput(true)` -> survives but the car never drives
+  off again (`awakeCar`, `setAIStopCounter(0)` didn't revive it); holding a car in its box interrupts AC's pit stop.
+  Current Safety Car hold: `setAIStopCounter(sc, 60)` renewed every 30 s (untested).
+- **`ac.tryToRestartSession()`** restarts the race from the original grid (used for red flag Case A); it raises
+  `onSessionStart`.
+- **`onSessionStart` can fire mid-race** with laps on the board: ignored unless we asked for the restart.
+- **`sim.timeToSessionStart`** (ms) drives our board sequence during AC's own pre-start countdown.
+- **`racePosition` counts the Safety Car** entry.
+- **`ac.worldCoordinateToTrack(pos).x`** gives the lateral position (-1..1) used for weaving / forcing-off checks.
+- **Relaunch:** `ac.restartAssettoCorsa(raceIni)` relaunches only when Content Manager launched AC; otherwise it just
+  writes race.ini.
+- **The CSP log doesn't stream with `tail -f`** on this PC: poll it.

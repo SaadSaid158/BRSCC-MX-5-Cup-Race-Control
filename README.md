@@ -9,13 +9,16 @@ Every rule comes from the **2026 BRSCC MX-5 Championship regulations** and the *
 
 I'm using it to train for a real MX-5 Cup season, so the aim is realism over convenience.
 
-> **Status: v0.2.1, early development.** Expect rough edges. See the [roadmap](docs/ROADMAP.md).
+> **Status: v0.3.3, early development.** Expect rough edges. See the [roadmap](docs/ROADMAP.md).
 
 ## Features
 - **Marshal posts and flags:** posts are placed automatically from the track layout. A stopped car brings out yellow and double yellow; the track goes green after the incident; overtaking under yellow is penalised unless the place is given back.
 - **AI that follows the rules:** the AI slows for yellows, doesn't overtake under them, serves its penalties, and doesn't pit unless race control sends it in.
 - **Track limits:** checked per wheel against the surface underneath (kerbs are legal, grass isn't). The NCR penalty ladder applies: warning → +5 s → +10 s → drive-through → black flag.
-- **Stewards:** drive-through and stop-go penalties, time penalties, penalty points and championship points. The **same consequences apply to every driver**, you included.
+- **Stewards:** incidents are noted, investigated and decided like real race control. Contact is judged on who was responsible (overlap, who moved across) and what it cost the other car, with penalties per the BRSCC regs (time penalties in races, grid penalties in qualifying). Weaving, forcing a car off, unsafe rejoins, places gained off the track, brake tests and reversing are judged too. Drive-throughs, penalty points, the 12-point referral and the BRSCC Driving Standards Policy (Yellow and Red Warnings) are in. The **same consequences apply to every driver**, you included.
+- **Race procedures:** the standing start boards and lights, jump starts, blue flags, the cool-down lap, pit-lane speeding, and the red flag (Case A, B and C).
+- **A real Safety Car:** an actual car that comes out of the pit lane when a car stops on the track, leads the queue (no overtaking, close up within 5 car lengths), turns its lights off and pits, then green at the line. Code 60 and Full Course Yellow are there for events that use them.
+- **Marshals:** a car stopped on the track is recovered after a minute and takes no further part (REGS 2.4.2).
 - **Race meetings:** qualifying then three races (two at Oulton Park), with the grids set from qualifying and the previous race, grid penalties applied, and the same field of drivers all meeting. The app relaunches AC between sessions.
 - **Results:** classification per the Motorsport UK rules (80% of the winner's laps, across the line within 4 minutes of the winner), championship points, and meeting standings, live in a results panel.
 - **HUD:** seven movable panels in the standard Assetto Corsa app style (flags, lap and sectors, race-control messages, timing, track limits and penalties, pit board, results), with real flag images. Each car's real race number is read from its livery. *Practice* mode shows everything; *Race* mode is realistic: flags only at the post, boards at the line, a pit board once a lap.
@@ -37,12 +40,14 @@ I'm using it to train for a real MX-5 Cup season, so the aim is realism over con
 3. After each session the same window offers **Continue to Race 1**, then Race 2 and Race 3. The app writes each grid and relaunches AC. Don't go back to Content Manager mid-meeting.
 4. The **BRSCC Results** panel shows the session's result and the meeting standings.
 
-**Test driver.** **Settings → Testing → AI drives my car** hands your car to the AI, for testing without driving. It isn't saved, so it's off again after every relaunch. Race control judges the car exactly as it judges you.
+**Test driver.** **Settings → Testing → Test driver** hands your car to the AI, for testing without driving. It's remembered until you untick it, and race control reminds you at the start of every session while it's on. Race control judges the car exactly as it judges you.
+
+**Testing and the Clerk of the Course.** **Settings → Testing** has test scenarios (stop a car, stop your own car, slow car, contacts) and the **Race Control** window can start a short **test meeting** that never counts. The **BRSCC Clerk of the Course** window can deploy the Safety Car, call a red flag or Code 60 by hand. Both are for testing: any use **voids the session**, so its results, points and penalties don't count.
 
 **Reports.** `Documents/Assetto Corsa/brscc-race-control/reports/` holds each session's results and log, plus evidence files. Meetings are saved in `brscc-race-control/meetings/`.
 
 ## How this was made
-This project was **vibe coded**. I directed it and tested it in-game, and the code, research and tests were written by Claude Opus 5.5 (Anthropic's AI) in Claude Code. My part was the idea, the decisions and the testing; almost none of the code is hand-written.
+This project was **vibe coded**. I directed it and tested it in-game, and the code, research and tests were written by Claude (Anthropic's AI) in Claude Code. My part was the idea, the decisions and the testing; almost none of the code is hand-written.
 
 The rule details all come from the official regulations: every value in [`rules.lua`](src/brscc_race_control/rules.lua) cites its source.
 
