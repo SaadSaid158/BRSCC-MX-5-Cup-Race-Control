@@ -89,10 +89,11 @@ function M.c60Board(st, leaderLap)
 end
 
 -- Speed limit check shared by Code 60 and FCY: over limit + tolerance for overForS. True once per breach.
-local function speeding(st, id, kmh, dt, limit, tol, forS)
+local function speeding(st, id, kmh, dt, limit, tol, forS, slowS)
   local c = st.cars[id]
   if not c then c = { overT = 0, flagged = false }; st.cars[id] = c end
-  if (st.phase ~= "active" and st.phase ~= "ending") or kmh <= limit + tol then
+  if (st.phase ~= "active" and st.phase ~= "ending") or kmh <= limit + tol
+      or (st.phase == "active" and (st.t or 0) < slowS) then     -- still slowing down after the board
     c.overT, c.flagged = 0, false
     return false
   end
@@ -103,7 +104,7 @@ end
 
 -- 3.5: over R.code60Kmh while Code 60 is on.
 function M.c60Speeding(st, id, kmh, dt)
-  return speeding(st, id, kmh, dt, R.code60Kmh, R.code60.toleranceKmh, R.code60.overForS)
+  return speeding(st, id, kmh, dt, R.code60Kmh, R.code60.toleranceKmh, R.code60.overForS, R.code60.slowDownS)
 end
 
 -- ── Full Course Yellow ────────────────────────────────────────────────────────────────────────
@@ -135,7 +136,7 @@ end
 
 -- 4.5: over R.fcyKmh while the FCY is on.
 function M.fcySpeeding(st, id, kmh, dt)
-  return speeding(st, id, kmh, dt, R.fcyKmh, R.fcy.toleranceKmh, R.fcy.overForS)
+  return speeding(st, id, kmh, dt, R.fcyKmh, R.fcy.toleranceKmh, R.fcy.overForS, R.fcy.slowDownS)
 end
 
 -- Force-deploy the Safety Car (an FCY escalated to it, 4.12): skips the stopped-car timer.

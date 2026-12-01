@@ -169,6 +169,8 @@ R.code60 = {
   countdownS = 15,            -- 3.2: at least 15 s, then 5-4-3-2-1 Code 60
   toleranceKmh = 5,           -- OURS: speed allowed over 60 before it counts
   overForS = 2,               -- OURS: ... for this long
+  slowDownS = 6,              -- OURS: time to brake down to 60 once it's on before speeding counts (in-game the
+                              -- whole field was penalised 2 s after the board: nobody gets from 160 to 60 that fast)
   greenCountdownS = 30,       -- 3.7: "prepare to go green in less than 30 s"
 }
 
@@ -178,6 +180,7 @@ R.fcy = {
   escalateAfterS = 60,        -- OURS (4.12 lets the CoC escalate): the stopped car still there this long -> SC
   toleranceKmh = 5,           -- OURS: as Code 60
   overForS = 2,               -- OURS
+  slowDownS = 6,              -- OURS: as Code 60
 }
 -- Which neutralisation an event uses (Settings): "sc" (REGS 2.12, default), "code60" or "fcy".
 R.neutralDefault = "sc"

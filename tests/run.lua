@@ -526,6 +526,8 @@ do
   eq("c60: active after the 15 s countdown (3.2)", ev, "active")
   eq("c60: board waved on the first lap (3.3)", N.c60Board(c, 5), "waved")
   eq("c60: then held stationary", N.c60Board(c, 6), "stationary")
+  eq("c60: 150 km/h right after the board is still slowing down", N.c60Speeding(c, 1, 150, 3), false)
+  c.t = 10
   eq("c60: 64 km/h is within tolerance", N.c60Speeding(c, 1, 64, 5), false)
   N.c60Speeding(c, 1, 80, 1)
   eq("c60: 80 km/h for 2 s is speeding (3.5)", N.c60Speeding(c, 1, 80, 1.1), true)
@@ -543,6 +545,8 @@ do
   local f = N.newFCY()
   eq("fcy: declared", N.callFCY(f), true)
   eq("fcy: can't be declared twice", N.callFCY(f), false)
+  eq("fcy: 150 km/h right after it's declared is still slowing down", N.fcySpeeding(f, 2, 150, 3), false)
+  f.t = 10
   eq("fcy: 84 km/h is within tolerance of 80", N.fcySpeeding(f, 2, 84, 5), false)
   N.fcySpeeding(f, 2, 100, 1)
   eq("fcy: 100 km/h for 2 s is speeding (4.5)", N.fcySpeeding(f, 2, 100, 1.1), true)
