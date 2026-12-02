@@ -291,6 +291,12 @@ R.redFlag = {
   autoAfterS = 30,                          -- ... for this long. A single stopped car is the Safety Car (NCR App.8 Art.2), not a red
   slowKmh = 60,                             -- OURS: REGS 2.6.1 "slow to a safe and reasonable pace"
   gridWaitS = 150,                          -- OURS: at most this long for the field to reach the grid
+  -- practice / qualifying (REGS 2.6.1: back to the pit lane; 2.3.1: no obligation to resume). All OURS:
+  sessionAutoAfterS = 20,                   -- a car stopped ON track this long: red (there's no Safety Car in qualifying)
+  sessionMinRedS = 60,                      -- the red lasts at least this long (the marshals' recovery)
+  sessionClearS = 20,                       -- ... and the circuit clear this long, then resume
+  sessionMinLeftS = 120,                    -- less than this left: the session isn't resumed
+  sessionHoldS = 60,                        -- AI held in their boxes in steps of this (AC forced-braking counter)
   caseBCarryS = 1800,                       -- OURS: a Case B relaunch's carried ledger is only picked up this soon after
 }
 

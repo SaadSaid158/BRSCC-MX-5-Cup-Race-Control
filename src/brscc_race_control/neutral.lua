@@ -149,4 +149,36 @@ function M.deploySC(st, leaderLap)
   return true
 end
 
+-- ── Waving cars past the Safety Car (NCR App.8 2.7) ──────────────────────────────────────────
+-- Cars between the SC and the leader are waved past it and go round to the back of the queue. One step:
+-- waving: id -> { t = s waved so far } (updated in place)
+-- ctx: { L = track m, dt, sc = SC spline or nil (on track only), deployed = SC leading the field (not its
+--   in-lap), active = an SC period is on, queueLead = first car behind the SC, leader = race leader,
+--   cars = id -> { spline, inPit } }
+-- -> started (id or nil), ended ({ ids }), any (true while a car is going by)
+local function ahead(a, b, L) return ((b - a) % 1) * L end
+function M.waveStep(waving, ctx)
+  local W, L, started, ended = R.sc, ctx.L, nil, {}
+  local q = ctx.queueLead
+  if ctx.sc and ctx.deployed and q and q ~= ctx.leader and not waving[q] and ctx.cars[q]
+      and ahead(ctx.cars[q].spline, ctx.sc, L) <= W.waveStartM then
+    waving[q] = { t = 0 }
+    started = q
+  end
+  local any = false
+  for i, wv in pairs(waving) do
+    local c = ctx.cars[i]
+    wv.t = wv.t + (ctx.dt or 0)
+    local past = (c and ctx.sc) and ahead(ctx.sc, c.spline, L) or 0      -- metres in front of the SC
+    if not c or not ctx.sc or c.inPit or not ctx.active or wv.t >= W.waveMaxS
+        or (past > 0 and past < L / 2 and past >= W.waveClearM) then
+      waving[i] = nil
+      ended[#ended + 1] = i
+    else
+      any = true
+    end
+  end
+  return started, ended, any
+end
+
 return M

@@ -556,6 +556,68 @@ do
   eq("c60: no speeding once green", N.c60Speeding(c, 1, 150, 5), false)
 end
 
+-- practice / qualifying red flag (REGS 2.6.1, 2.3.1)
+do
+  local SR = require("sessionred")
+  local F = require("rules").redFlag
+  local st = SR.new()
+  eq("sred: a short stop is no red", SR.update(st, 0.1, { stoppedS = F.sessionAutoAfterS - 1, hazards = true, timeLeftS = 900 }), nil)
+  eq("sred: a car stopped on track long enough -> red", SR.update(st, 0.1, { stoppedS = F.sessionAutoAfterS, hazards = true, timeLeftS = 900 }), "red")
+  SR.markLaps(st, { 1, 2 })
+  eq("sred: no lap counts while red", SR.lapCounts(st, 1), false)
+  local ev
+  for _ = 1, math.ceil(F.sessionMinRedS / 0.1) do ev = SR.update(st, 0.1, { hazards = true, timeLeftS = 900 }) or ev end
+  eq("sred: hazards still there -> still red", ev, nil)
+  for _ = 1, math.ceil(F.sessionClearS / 0.1) + 1 do ev = SR.update(st, 0.1, { hazards = false, timeLeftS = 900 }) or ev end
+  eq("sred: circuit clear -> resume", ev, "resume")
+  eq("sred: the lap the red fell in doesn't count", SR.lapCounts(st, 2), false)
+  eq("sred: the next one does", SR.lapCounts(st, 2), true)
+  st = SR.new()
+  SR.update(st, 0.1, { clerkRed = true, timeLeftS = 900 })
+  for _ = 1, math.ceil((F.sessionMinRedS + F.sessionClearS) / 0.1) + 2 do ev = SR.update(st, 0.1, { hazards = false, timeLeftS = 60 }) or ev end
+  eq("sred: too little time left -> not resumed (REGS 2.3.1)", ev, "ended")
+end
+
+-- Safety Car wave-by (NCR App.8 2.7): cars between the SC and the leader go past it, then round to the queue
+do
+  local N = require("neutral")
+  local L = 2000
+  local w = {}
+  -- SC at 0.50; car 3 (not the leader) 50 m behind it; car 1 is the leader
+  local cars = { [1] = { spline = 0.10 }, [3] = { spline = 0.50 - 50 / L } }
+  local ctx = { L = L, dt = 0.1, sc = 0.50, deployed = true, active = true, queueLead = 3, leader = 1, cars = cars }
+  local st, en, any = N.waveStep(w, ctx)
+  eq("wave: a non-leader right behind the SC is waved by", st, 3)
+  eq("wave: in progress", any, true)
+  cars[3].spline = 0.50 + 10 / L                                  -- alongside / just past: still going by
+  st, en, any = N.waveStep(w, ctx)
+  eq("wave: still going by 10 m past", any, true)
+  cars[3].spline = 0.50 + 45 / L                                  -- clear of the SC
+  st, en, any = N.waveStep(w, ctx)
+  eq("wave: clear past the SC -> back to its line", en[1], 3)
+  eq("wave: nobody waving now", any, false)
+  -- the leader right behind the SC is never waved: the SC has picked it up
+  w = {}
+  cars = { [1] = { spline = 0.50 - 20 / L } }
+  st = N.waveStep(w, { L = L, dt = 0.1, sc = 0.50, deployed = true, active = true, queueLead = 1, leader = 1, cars = cars })
+  eq("wave: the leader is picked up, not waved", st, nil)
+  -- not on the SC's in-lap (lights off, 2.11), and not when the car is still far back
+  cars = { [1] = { spline = 0.1 }, [3] = { spline = 0.50 - 20 / L }, [4] = { spline = 0.50 - 300 / L } }
+  st = N.waveStep({}, { L = L, dt = 0.1, sc = 0.50, deployed = false, active = true, queueLead = 3, leader = 1, cars = cars })
+  eq("wave: none on the in-lap", st, nil)
+  st = N.waveStep({}, { L = L, dt = 0.1, sc = 0.50, deployed = true, active = true, queueLead = 4, leader = 1, cars = cars })
+  eq("wave: none while the car is still catching up", st, nil)
+  -- a wave-by that never completes is given up
+  w = { [3] = { t = 0 } }
+  cars = { [1] = { spline = 0.1 }, [3] = { spline = 0.50 - 5 / L } }
+  local en2
+  for _ = 1, math.ceil(require("rules").sc.waveMaxS / 0.1) + 1 do
+    _, en2 = N.waveStep(w, { L = L, dt = 0.1, sc = 0.50, deployed = true, active = true, queueLead = nil, leader = 1, cars = cars })
+    if #en2 > 0 then break end
+  end
+  eq("wave: given up after R.sc.waveMaxS", en2[1], 3)
+end
+
 -- M3: Full Course Yellow (NCR App.8 Art.4) -----------------------------------------------------------------
 do
   local N = require("neutral")

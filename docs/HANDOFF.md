@@ -64,6 +64,12 @@ reference: open it when the task needs it.
   (gentle stops kept through AC's restart); a red flag didn't end Code 60; AC's own pit limiter is 80 km/h so
   every AI pit stop was "speeding" (AI now held to 57 in the pit lane, first 80 m after entry ignored); Code 60
   penalised two coasting AI (a car slowing >= 2 km/h/s now counts as complying); stuck AI retired into their boxes.
+- **2026-12-02 (blind, no in-game):** wave-by decisions moved to `NT.waveStep` (pure, unit-tested). Practice /
+  qualifying red flag built (`sessionred.lua`): auto after a car is stopped on track 20 s or by the Clerk; AI
+  pit and are held in their boxes with `setAIStopCounter` (as the SC); resume after 60 s red + 20 s clear unless
+  under 2 min left (REGS 2.3.1); the lap a red fell in doesn't count. Marshal recovery now runs in every session
+  (REGS 2.3.4: later qualifying laps not timed). Open question for the in-game run: whether AI held in their
+  boxes drive out again at the green. Test plan: `docs/TEST_PLAN_v0.5.0.md`.
 - **2026-12-01 23:10 Safety Car wave-by VERIFIED in-game:** the SC now leaves the moment it's called and any car
   between it and the leader is waved past (NCR App.8 2.7): `physics.setAISplineOffset` puts the SC on one side at
   70 km/h and the waved car on the other at 130, which then goes round to the back of the queue. Four cars were

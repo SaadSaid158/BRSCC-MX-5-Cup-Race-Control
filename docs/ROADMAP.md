@@ -37,8 +37,8 @@ Each milestone is a complete feature release.
 - **Classification:** the official order with time penalties applied, classified vs not classified, PROVISIONAL → FINAL, and points per race.
 - An in-game **results window** for each session and for the meeting.
 
-## M2 · v0.4: Race procedures (wired in-game; v0.4.0 test outstanding)
-- *Status (2026-12-01):* standing start on AC's own grid start (verified in-game; the green-flag lap is dropped because AC can't re-grid: a pit-lane start may bring it back), jump starts, blue flags, cool-down, pit speeding (decided at the pit exit), red flag Case A/B/C (Case A verified).
+## M2 · v0.4: Race procedures (done: v0.4.0 / v0.4.1)
+- *Status (2026-12-02):* standing start on AC's own grid start, jump starts, blue flags, cool-down, pit speeding (AI held to the limit in the pit lane), red flag Case A (AC restart) and Case B (AC relaunch, ledger carried, NCR 9.1f roll-back): all verified in-game. The green-flag lap is still dropped (AC can't re-grid; a pit-lane start may bring it back).
 - **Standing start (REGS 2.5):**
   - the 1-minute and 30-second boards;
   - the green flag lap, with the AI holding grid order;
@@ -50,8 +50,8 @@ Each milestone is a complete feature release.
 - **Chequered flag:** the cool-down lap with no overtaking, then into the pit lane and parc fermé (REGS 2.8).
 - **Pit lane:** speeding detection at 60 km/h.
 
-## M3 · v0.5: Neutralisations (wired in-game; SC drive-off after its hold still unverified)
-- *Status (2026-12-01):* a real Safety Car (automatic deploy verified; queue, in-lap and green built), Code 60 and FCY wired for events that use them, the Clerk of the Course window. See `docs/HANDOFF.md` §2 for what's verified.
+## M3 · v0.5: Neutralisations and the other sessions
+- *Status (2026-12-02):* the Safety Car verified in-game in v0.4.1: out at once, cars between it and the leader waved by (NCR App.8 2.7), queue, lights off, green, re-held. Code 60 verified; FCY wired. Built for v0.5.0, not yet in-game: practice / qualifying red flags (back to the pit lane, AI held in their boxes, laps under the red don't count, REGS 2.6.1 / 2.3.1) and marshal recovery in every session (REGS 2.3.4). See `docs/TEST_PLAN_v0.5.0.md`.
 - **Safety Car (NCR App.8 Art.2):**
   - deployment and SC boards;
   - the AI queue at 5 car lengths or less;

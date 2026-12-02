@@ -95,6 +95,7 @@ _G.physics = {
   setGentleStop = function(i, on) rec("gentle", i, on); cars[i].gentle = on or nil; if not on then cars[i].parked = false end end,
   setCarVelocity = function(i, v) rec("setvel", i) end,
   preventAIFromRetiring = function(i) rec("noretire", i) end,
+  setAIStopCounter = function(i, s) rec("stopcounter", i, s) end,
   blockTeleportingToPits = function() rec("pitblock", true); return function() rec("pitblock", false) end end,
   setAITopSpeed = function(i, v) rec("top", i, v); cars[i].topCap = v end,
   setAIThrottleLimit = function(i, v) rec("throttle", i, v) end,
@@ -468,6 +469,22 @@ do
   relaunchInto(ac.SessionType.Qualify)
   cars[0].previousLapTimeMs = 61000                        -- the player qualifies slowest
   tick(3800)                                               -- 3+ laps each
+  -- red flag in qualifying (REGS 2.6.1): car 9 stops on the track -> red, every AI sent to the pit lane;
+  -- the marshals recover car 9 (out of the session, REGS 2.3.4); circuit clear -> the session resumes
+  do
+    local q0 = #logs
+    local qlog = function() return table.concat(logs, " | ", q0 + 1) end
+    cars[9].stopped = true
+    tick(math.ceil(25 / dt))
+    check("quali red: a car stopped on track brings out the red flag", qlog():find("RED FLAG %- session stopped") ~= nil)
+    check("quali red: the AI sent to the pit lane", cars[3].wantsPit == true)
+    tick(math.ceil(110 / dt))
+    check("quali red: the stopped car recovered, out of the session (REGS 2.3.4)",
+      qlog():find("Driver 9: car recovered by the marshals %- out of the session %(REGS 2.3.4%)") ~= nil)
+    check("quali red: the session resumes once clear", qlog():find("GREEN %- the session resumes") ~= nil)
+    check("quali red: pit requests withdrawn at the green", cars[3].wantsPit == false)
+    cars[9].stopped = false
+  end
   -- the clock runs out; AC never says "finished" to Lua: race control waits for every car to cross again
   sim.sessionTimeLeft = 0; tick(20)
   check("meeting: qualifying not over the moment time runs out", active().results.qualifying == nil)

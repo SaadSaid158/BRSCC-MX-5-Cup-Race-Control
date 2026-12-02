@@ -20,6 +20,7 @@ local BF = require("blueflags")
 local CDN = require("cooldown")
 local RF = require("redflag")
 local NT = require("neutral")
+local SR = require("sessionred")
 local HC = require("hud_common")
 local SET = require("settings")
 local AP = require("autoposts")
@@ -887,26 +888,15 @@ update = function(dt)
       -- slows, the waved car takes the other side, passes, and goes round to join the back of the queue.
       local canWave = R.sc.waveBy and physics.setAISplineOffset ~= nil
       G.waving = G.waving or {}
-      if canWave and G.scSpline and G.scState and G.scState.phase == "deployed" then
-        local q = G.scQueueLead
-        if q and q ~= leadI and not G.waving[q] and snap[q] and S.ahead(snap[q].spline, G.scSpline, L) <= R.sc.waveStartM then
-          G.waving[q] = { t = 0 }
-          say(("%s waved past the Safety Car to the back of the queue (NCR App.8 2.7)"):format(name(q)))
-        end
-      end
       local anyWave = false
-      for i, wv in pairs(G.waving) do
-        local sn = snap[i]
-        wv.t = wv.t + dt
-        local past = sn and G.scSpline and S.ahead(G.scSpline, sn.spline, L) or 0
-        if not sn or not G.scSpline or sn.inPit or (past > 0 and past < L / 2 and past >= R.sc.waveClearM)
-            or wv.t >= R.sc.waveMaxS or not NT.scActive(G.scState) then
-          CX.guard("waveEnd", physics.setAISplineOffset, i, 0, false)
-          G.waving[i] = nil
-        else
-          anyWave = true
-          CX.guard("wave", physics.setAISplineOffset, i, R.sc.waveOffset, true)
-        end
+      if canWave then
+        local started, ended
+        started, ended, anyWave = NT.waveStep(G.waving, { L = L, dt = dt, sc = G.scSpline,
+          deployed = G.scState and G.scState.phase == "deployed", active = NT.scActive(G.scState),
+          queueLead = G.scQueueLead, leader = leadI, cars = snap })
+        if started then say(("%s waved past the Safety Car to the back of the queue (NCR App.8 2.7)"):format(name(started))) end
+        for _, i in ipairs(ended) do CX.guard("waveEnd", physics.setAISplineOffset, i, 0, false) end
+        for i in pairs(G.waving) do CX.guard("wave", physics.setAISplineOffset, i, R.sc.waveOffset, true) end
       end
       if canWave and scCar and G.scOut then
         CX.guard("waveSC", physics.setAISplineOffset, sc, anyWave and -R.sc.waveOffset or 0, anyWave)
@@ -1179,14 +1169,60 @@ update = function(dt)
     end)
   end
 
+  -- 1h. red flag in practice / qualifying (REGS 2.6.1, 2.3.1; sessionred.lua): every car back to the pit
+  -- lane; the AI are held in their boxes (AC's forced-braking counter, as the Safety Car is held: seen to work)
+  if G.kind ~= "race" and running then
+    CX.guard("sessionRed", function()
+      G.sred = G.sred or SR.new()
+      local st = G.sred
+      local stopped, any = false, false
+      for _, h in ipairs(G.hazards or {}) do any = true; if h.severity == 2 then stopped = true end end
+      G.sredStopT = stopped and (G.sredStopT or 0) + dt or 0
+      local ev = SR.update(st, dt, { stoppedS = G.sredStopT, hazards = any, clerkRed = G.redRequest ~= nil,
+        timeLeftS = (sim.sessionTimeLeft or 0) / 1000 })
+      G.redRequest = nil
+      if ev == "red" then
+        local onTrack = {}
+        for i, sn in pairs(snap) do if not sn.inPit then onTrack[#onTrack + 1] = i end end
+        SR.markLaps(st, onTrack)
+        st.held = {}
+        say("RED FLAG - session stopped. Slow down, no overtaking, return to the pit lane (REGS 2.6.1)", true)
+      elseif ev == "resume" or ev == "ended" then
+        for i in pairs(st.held or {}) do physics.setAIStopCounter(i, 0); physics.awakeCar(i) end
+        for i in pairs(st.req or {}) do physics.setAIPitStopRequest(i, false) end
+        st.held, st.req = {}, {}
+        say(ev == "resume" and "GREEN - the session resumes; the pit exit is open"
+          or "The session will not be resumed (REGS 2.3.1)", true)
+      end
+      if st.phase == "red" then
+        st.holdT = (st.holdT or 0) + dt
+        local renew = st.holdT >= R.redFlag.sessionHoldS / 2
+        if renew then st.holdT = 0 end
+        for i, sn in pairs(snap) do
+          local car = ac.getCar(i)
+          if car and car.isAIControlled and not (G.out and G.out[i]) then
+            if car.isInPit then
+              if not st.held[i] or renew then physics.setAIStopCounter(i, R.redFlag.sessionHoldS) end
+              st.held[i] = true
+            elseif not sn.inPit and not (st.req and st.req[i]) then
+              physics.setAIPitStopRequest(i, true)
+              st.req = st.req or {}; st.req[i] = true
+            end
+          end
+        end
+      end
+    end)
+  end
+
   -- 1g. marshals (races): AC's own recovery teleports a car stopped for ~20 s into its box and can retire it
   -- (seen in-game: red-flagged cars and the parked Safety Car). It is blocked for the whole race, and the
   -- marshals recover a car stopped on the track for R.marshal.recoverAfterS instead, the same for every car.
   -- Cars race control holds still on purpose must not be retired by AC (seen in-game: the parked Safety Car,
   -- red-flagged cars on the grid). physics.preventAIFromRetiring only lasts a while, so it's renewed every frame.
-  if G.kind == "race" and running and physics.preventAIFromRetiring then
+  if running and physics.preventAIFromRetiring then
     CX.guard("noRetire", function()
       local keep = {}
+      for i in pairs((G.sred and G.sred.held) or {}) do keep[i] = true end
       if G.scIndex then keep[G.scIndex] = true end
       for i in pairs((G.red and G.red.held) or {}) do keep[i] = true end
       if G.held and not G.startDone then for i in pairs(G.held) do keep[i] = true end end
@@ -1203,9 +1239,9 @@ update = function(dt)
     end)
   end
 
-  if G.kind == "race" and running then
+  if running then
     holdPitTeleports(true)
-    if G.startDone or not SET.get("standingStart") then
+    if G.kind ~= "race" or G.startDone or not SET.get("standingStart") then
       CX.guard("marshals", function()
         G.recT = G.recT or {}
         for i, sn in pairs(snap) do
@@ -1226,11 +1262,12 @@ update = function(dt)
               physics.setGentleStop(i, false); physics.setAINoInput(i, false)
               if G.scn then G.scn.stopped[i] = nil end
               physics.teleportCarTo(i, "PIT")
-              -- REGS 2.4.2: a car the marshals remove by mechanical means can't rejoin the session; parked in
-              -- its box, classified on the laps it did
+              -- REGS 2.4.2 / 2.3.4: a car the marshals remove by mechanical means can't rejoin the session;
+              -- parked in its box, classified on the laps it did (qualifying: any later lap isn't timed)
               G.out = G.out or {}
               G.out[i] = true
-              say(("%s: car recovered by the marshals - out of the race (REGS 2.4.2)"):format(name(i)), i == 0, true)
+              say(("%s: car recovered by the marshals - out of the %s (REGS %s)"):format(name(i),
+                G.kind == "race" and "race" or "session", G.kind == "race" and "2.4.2" or "2.3.4"), i == 0, true)
             end
           else
             G.recT[i] = 0
@@ -1438,6 +1475,16 @@ update = function(dt)
           apply(i, car, { kind = "lap_deleted", lap = lapIdx }, "lap set through double yellow")
         end
         G.doubleLap[i] = nil
+        -- practice / qualifying: a lap the red flag fell in, or done after the marshals recovered the car
+        -- (REGS 2.3.4: "will not be timed"), doesn't count
+        if G.kind ~= "race" and not deleted then
+          local why = (G.sred and not SR.lapCounts(G.sred, i)) and "lap under the red flag"
+            or ((G.out and G.out[i]) and "lap after the car was recovered by the marshals (REGS 2.3.4)") or nil
+          if why then
+            d.deletedLaps[lapIdx], deleted = true, true
+            if G.kind == "qualifying" then apply(i, car, { kind = "lap_deleted", lap = lapIdx }, why) end
+          end
+        end
         G.cross = G.cross or {}
         G.cross[i] = G.cross[i] or {}
         G.cross[i][car.lapCount - (G.lapOffset or 0)] = sim.currentSessionTime
@@ -1518,7 +1565,7 @@ update = function(dt)
         AI.apply(i, car, { level = (G.finished[i] or s.inPit or D.isHazard(G.det, i)) and 0 or s.level, hazardAheadM = hz,
           aheadGapM = gap, aheadKmh = aheadKmh, giveBackKmh = gb,
           followGapM = underSC and R.scMaxGapCarLengths * R.carLengthM or nil,
-          paceKmh = TS.cap(G.scn or TS.new(), i, (G.red and R.redFlag.slowKmh)
+          paceKmh = TS.cap(G.scn or TS.new(), i, ((G.red or (G.sred and G.sred.phase == "red")) and R.redFlag.slowKmh)
             -- the pit lane: REGS 2.7.4 60 km/h; AC's own pit limiter is 80 km/h (car.speedLimiter), so the
             -- AI is held to the limit like a driver on the limiter (seen in-game: AI pit stops at 80)
             or (s.inPit and not ac.getCar(i).isInPit and (R.pitLimitKmh - R.pitSpeeding.aiMarginKmh))
@@ -1677,6 +1724,8 @@ local function buildView()
   end
   if G.red then v.flag = { lamps = { "red" }, title = "RED FLAG", line1 = "Slow down · no overtaking · return to the grid",
     line2 = "REGS 2.6.1 · the grid is parc ferme" } end
+  if SR.isRed(G.sred) then v.flag = { lamps = { "red" }, title = "RED FLAG", line1 = "Slow down · no overtaking · return to the pit lane",
+    line2 = G.sred.phase == "ended" and "Session not resumed (REGS 2.3.1)" or "REGS 2.6.1 · laps under the red don't count" } end
   local blue = G.blue and G.blue[0]
   if not v.flag and blue then
     v.flag = { lamps = { "blue" }, title = blue == "waved" and "BLUE FLAG · WAVED" or "BLUE FLAG",
@@ -2065,7 +2114,14 @@ clerkPanel = function()
   else
     ui.textWrapped("Any call here voids this session: no points, penalty points or warnings count from it.")
   end
-  if G.kind ~= "race" then ui.text("Race calls are available in races."); return end
+  if G.kind ~= "race" then
+    -- practice / qualifying: only the red flag (REGS 2.6.1: back to the pit lane)
+    local redOut = SR.isRed(G.sred)
+    if ui.button(redOut and "Red flag (out)" or "Red flag") and not redOut then
+      clerkAct("red flag by the Clerk"); G.redRequest = "stopped by the Clerk of the Course"
+    end
+    return
+  end
   -- the buttons always sit in the same place (seen in-game: a shifting button got the wrong click); one that
   -- doesn't apply right now says so and does nothing
   local scOn = SET.get("neutralisation") == "sc" and G.scIndex ~= nil
@@ -2080,7 +2136,8 @@ clerkPanel = function()
     clerkAct("Safety Car called in by the Clerk"); G.clerkSC = "in"
   end
   ui.sameLine()
-  if ui.button(G.red and "Red flag (out)" or "Red flag") and not G.red then
+  local redOut = G.red or SR.isRed(G.sred)
+  if ui.button(redOut and "Red flag (out)" or "Red flag") and not redOut then
     clerkAct("red flag by the Clerk"); G.redRequest = "stopped by the Clerk of the Course"
   end
   -- Code 60 / FCY, when the event uses one (Settings > Rules)
