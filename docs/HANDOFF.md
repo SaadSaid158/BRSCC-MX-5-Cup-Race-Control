@@ -64,6 +64,16 @@ reference: open it when the task needs it.
   (gentle stops kept through AC's restart); a red flag didn't end Code 60; AC's own pit limiter is 80 km/h so
   every AI pit stop was "speeding" (AI now held to 57 in the pit lane, first 80 m after entry ignored); Code 60
   penalised two coasting AI (a car slowing >= 2 km/h/s now counts as complying); stuck AI retired into their boxes.
+- **2026-12-02 Safety Car review (Opus, read-only) -> fixes (blind, not in-game):** AI caution latched at 4 for
+  the whole SC period (reset only when the cap is lifted, never under the SC) - fixed; leader pick counted cars in
+  the pits / retired / the incident car and the queue lead could be the stopped car - fixed; a red flag left the
+  wave-by side offsets on - fixed. New: queue controller `AI.queueCap` (SC speed fed forward + gap correction,
+  target 10 m, off throttle under 4 m; R.sc.queue OURS) replacing the 140/match switch that concertinaed; SC grip
+  1.0 (`setExtraAIGrip`; AC gives AI 120%) so it stops pulling away in corners; SC collisions off on lap 1
+  (`disableCarCollisions`) until parked; flashing amber `ac.highlightCar` while the SC leads, off at lights-off.
+  Review ideas not done: `physics.setAICarPosition` to skip the lap-1 drive-round (5-min experiment); deploy only
+  for a car stopped ON the racing surface; NCR App.8 2.1-2.4 still unread (where the SC waits / joins); 2.8 pit
+  exit under SC; a "puppet" SC (KN5 moved by script) - clashes with "no virtual SC", user's call.
 - **2026-12-02 (blind, no in-game):** wave-by decisions moved to `NT.waveStep` (pure, unit-tested). Practice /
   qualifying red flag built (`sessionred.lua`): auto after a car is stopped on track 20 s or by the Clerk; AI
   pit and are held in their boxes with `setAIStopCounter` (as the SC); resume after 60 s red + 20 s clear unless

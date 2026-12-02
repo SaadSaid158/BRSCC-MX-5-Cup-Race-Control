@@ -578,6 +578,26 @@ do
   eq("sred: too little time left -> not resumed (REGS 2.3.1)", ev, "ended")
 end
 
+-- Safety Car queue controller (ai.lua M.queueCap): feed-forward on the SC's speed, aim well inside 5 lengths
+do
+  _G.physics = _G.physics or {}
+  local AI = require("ai")
+  local Q = require("rules").sc.queue
+  local cap = AI.queueCap(200, 100, 100)
+  eq("queue: far back -> catch-up pace", cap, require("rules").sc.catchUpKmh)
+  cap = AI.queueCap(Q.targetM, 100, 100)
+  eq("queue: at the target gap -> the SC's speed", cap, 100)
+  local capFar = AI.queueCap(40, 100, 100)
+  eq("queue: 40 m back closes faster than the SC, but not flat out", capFar > 100 and capFar <= 100 + Q.aboveKmh, true)
+  local capNear, thr = AI.queueCap(6, 100, 100)
+  eq("queue: too close -> slower than the SC", capNear < 100, true)
+  eq("queue: a few metres back -> throttle still on", thr, 1)
+  local _, thr2 = AI.queueCap(Q.tooCloseM - 1, 100, 100)
+  eq("queue: right on its tail -> off the throttle", thr2, 0)
+  cap = AI.queueCap(Q.targetM, 70, 100)
+  eq("queue: never faster than the car ahead's own speed reference", cap, 70)
+end
+
 -- Safety Car wave-by (NCR App.8 2.7): cars between the SC and the leader go past it, then round to the queue
 do
   local N = require("neutral")

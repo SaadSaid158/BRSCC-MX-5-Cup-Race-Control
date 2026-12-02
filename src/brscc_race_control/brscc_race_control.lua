@@ -832,6 +832,10 @@ update = function(dt)
         -- is held with its AI switched off (no input), which AC leaves alone, ready at the pit exit.
         G.scState, G.scParked = NT.newSC(L), false
         physics.setAITopSpeed(sc, R.sc.outLapKmh); physics.setAIPitStopRequest(sc, true)
+        -- MX-5 cornering pace, not AC's 120% AI grip: it pulled away from the queue in every corner
+        if physics.setExtraAIGrip then CX.guard("scGrip", physics.setExtraAIGrip, sc, R.sc.extraGrip) end
+        -- lap 1 it drives round behind the racing field: nobody can hit it (only its own lap is invalidated)
+        if physics.disableCarCollisions then CX.guard("scGhost", physics.disableCarCollisions, sc, true) end
       end
       if not G.scParked and scCar then
         if scCar.isInPit then G.scBoxed = true end
@@ -842,6 +846,7 @@ update = function(dt)
           G.scHoldT = 0
           G.scParked, G.scBoxed = true, false
           ac.log("BRSCC RC: Safety Car held in the pit lane, ready (lap " .. scCar.lapCount .. ")")
+          if physics.disableCarCollisions then CX.guard("scGhost", physics.disableCarCollisions, sc, false) end
         end
       end
       -- keep the hold topped up while it waits
@@ -860,7 +865,8 @@ update = function(dt)
         local best
         if G.scSpline then
           for i, sn in pairs(snap) do
-            if not sn.inPit and not G.finished[i] then
+            -- a stopped car, or the car the SC came out for, is not in the queue
+            if not sn.inPit and not G.finished[i] and not sn.retired and sn.speed >= 5 and not D.isHazard(G.det, i) then
               local d = S.ahead(sn.spline, G.scSpline, L)
               if not best or d < best then best, G.scQueueLead = d, i end
             end
@@ -874,10 +880,33 @@ update = function(dt)
       if G.red and NT.scActive(G.scState) then        -- a red flag replaces the Safety Car
         G.scState.phase, G.scOut = "none", false
         physics.setAIPitStopRequest(sc, true); G.scParked = false
+        -- back to the racing line: waved cars and the SC kept their side-offsets to the pits otherwise
+        if physics.setAISplineOffset then
+          for i in pairs(G.waving or {}) do CX.guard("waveEnd", physics.setAISplineOffset, i, 0, false) end
+          CX.guard("waveSC", physics.setAISplineOffset, sc, 0, false)
+          physics.setAITopSpeed(sc, R.sc.paceKmh)
+        end
+        G.waving, G.scWasWaving = {}, nil
+      end
+      -- the light bar: flashing while the SC leads, off from lights-off (NCR App.8 2.10). ac.highlightCar is
+      -- AC's "fake light" on the car body; a real light bar needs the SC car model (Jaguar XF) later.
+      if ac.highlightCar and scCar then
+        local on = G.scOut and G.scState and G.scState.phase == "deployed"
+          and math.floor(G.clock * R.sc.lightsHz * 2) % 2 == 0
+        if on ~= G.scLightOn then
+          CX.guard("scLights", ac.highlightCar, sc, on and rgb(1, 0.55, 0) or nil)
+          G.scLightOn = on
+        end
       end
       if (SET.get("standingStart") and not G.startDone) or G.red then return end
+      -- the leader the SC picks up: a car still racing (not in the pits, retired, stopped or the incident car):
+      -- otherwise every car came up as "between the SC and the leader" and was waved by (review, 2026-12-02)
       local lead, leadI, leadS = -1, nil, 0
-      for i, sn in pairs(snap) do if sn.lap + sn.spline > lead then lead, leadI, leadS = sn.lap + sn.spline, i, sn.spline end end
+      for i, sn in pairs(snap) do
+        if not sn.inPit and not sn.retired and not D.isHazard(G.det, i) and sn.lap + sn.spline > lead then
+          lead, leadI, leadS = sn.lap + sn.spline, i, sn.spline
+        end
+      end
       local leadLap = leadI and snap[leadI].lap or 0
       local stopped, any = false, false
       for _, h in ipairs(G.hazards or {}) do any = true; if h.severity == 2 then stopped = true end end
@@ -1564,6 +1593,7 @@ update = function(dt)
         end
         AI.apply(i, car, { level = (G.finished[i] or s.inPit or D.isHazard(G.det, i)) and 0 or s.level, hazardAheadM = hz,
           aheadGapM = gap, aheadKmh = aheadKmh, giveBackKmh = gb,
+          queueScKmh = (underSC and not waved) and ac.getCar(G.scIndex).speedKmh or nil,
           followGapM = underSC and R.scMaxGapCarLengths * R.carLengthM or nil,
           paceKmh = TS.cap(G.scn or TS.new(), i, ((G.red or (G.sred and G.sred.phase == "red")) and R.redFlag.slowKmh)
             -- the pit lane: REGS 2.7.4 60 km/h; AC's own pit limiter is 80 km/h (car.speedLimiter), so the

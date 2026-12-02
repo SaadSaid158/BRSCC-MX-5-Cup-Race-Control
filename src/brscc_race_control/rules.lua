@@ -157,6 +157,11 @@ R.sc = {
   minLaps = 1,                -- OURS (2.9: out until most cars are lined up): at least one full lap
   paceKmh = 100,              -- OURS: Safety Car pace
   catchUpKmh = 140,
+  -- the queue behind the SC (ai.lua M.queueCap). All OURS, to tune in-game:
+  queue = { targetM = 10, catchUpFromM = 60, gainKmhPerM = 1.5, belowKmh = 30, aboveKmh = 25, tooCloseM = 4 },
+  extraGrip = 1.0,            -- OURS: the SC's AI grip (AC gives AI 120%): at MX-5 cornering pace so it doesn't
+                              -- pull away from the queue in every corner (setExtraAIGrip; 1 = normal)
+  lightsHz = 1.25,            -- OURS: light bar flash rate while the SC's lights are on (ac.highlightCar)
   boardKmh = 120,             -- OURS: the field's pace once the SC boards are out, before the SC has joined
   releaseLeadM = 250,         -- OURS: the SC leaves the pit lane when the leader is this far from its place
   releaseMaxS = 90,           -- OURS: ...or after this long whatever happens           -- OURS: cars behind the queue may close up to it this fast, no overtaking

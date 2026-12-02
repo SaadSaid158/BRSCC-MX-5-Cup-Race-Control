@@ -25,6 +25,17 @@ What's new since v0.4.1 and only proven by the unit tests and the sim. About 20 
 | While the queue forms | No `more than 5 car lengths` warnings for cars still catching up |
 | Scenario car | Steers to the edge of the track as it slows (the field shouldn't stop behind it) |
 
+## 2b. Safety Car fixes from the review (2026-12-02)
+| Step | Expect |
+|---|---|
+| Queue behind the SC for a lap | Cars ~2-3 lengths apart, no big gaps opening after corners; few or no `5 car lengths` warnings |
+| The SC in corners | Doesn't pull away from the queue lead (grip 1.0) |
+| Lap 1 | The racing field can't hit the SC (collisions off until it parks) |
+| SC deployed | The SC body flashes amber; stops at lights-off |
+| Leader pits under the SC | No chain of wave-bys of P2, P3... |
+| Red flag while a car is being waved | Waved cars and the SC back on the racing line to the grid |
+| Experiment (review D) | `physics.setAICarPosition` on the SC at lap 0: does it keep its AI? If yes, no lap-1 drive-round |
+
 ## 3. Test driver
 | Step | Expect |
 |---|---|

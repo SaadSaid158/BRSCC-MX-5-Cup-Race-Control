@@ -15,7 +15,24 @@ local function release(i, c)
   physics.setAITopSpeed(i, math.huge)
   physics.setAIThrottleLimit(i, 1)
   physics.setAICaution(i, 1)
-  c.limited = false
+  c.limited, c.caution, c.throttle = false, 1, 1
+end
+
+-- Safety Car queue (NCR App.8 2.6: line up within 5 car lengths). A speed cap only makes AC's AI lift, so a
+-- switch between "catch up" and "match the car ahead" overshot and dropped back every corner (the concertina
+-- seen in-game). Instead: the SC's own speed fed forward to every car, plus a correction on the gap to the car
+-- ahead, aiming well inside the limit (R.sc.queue, OURS). gapM / aheadKmh: the car ahead; scKmh: the SC.
+-- -> cap (km/h), throttleLimit (0..1)
+function M.queueCap(gapM, aheadKmh, scKmh)
+  local Q = R.sc.queue
+  if not gapM or gapM > Q.catchUpFromM then return R.sc.catchUpKmh, 1 end
+  local ref = math.min(scKmh or aheadKmh or R.sc.paceKmh, aheadKmh or math.huge)
+  local cap = ref + Q.gainKmhPerM * (gapM - Q.targetM)
+  cap = math.max(ref - Q.belowKmh, math.min(ref + Q.aboveKmh, cap))
+  cap = math.max(cap, 20)
+  -- far too close: off the throttle altogether so it doesn't run into the car ahead
+  local thr = gapM < Q.tooCloseM and 0 or 1
+  return cap, thr
 end
 
 -- ctx = { level = 0|1|2, hazardAheadM = number|nil, aheadGapM = number|nil, aheadKmh = number|nil,
@@ -42,9 +59,14 @@ function M.apply(i, car, ctx)
   end
   c.lastLevel = ctx.level
 
-  -- a set pace (Safety Car queue, red flag, cool-down): never faster, and no overtaking: match the car
-  -- ahead once within the follow gap (ctx.followGapM, e.g. the Safety Car's 5 car lengths)
-  if ctx.paceKmh then
+  local thr = 1
+  -- the Safety Car queue: its own controller (M.queueCap)
+  if ctx.queueScKmh then
+    local qcap, qthr = M.queueCap(ctx.aheadGapM, ctx.aheadKmh, ctx.queueScKmh)
+    cap, thr = math.min(cap, qcap), qthr
+  -- a set pace (red flag, cool-down, Code 60 / FCY): never faster, and no overtaking: match the car
+  -- ahead once within the follow gap
+  elseif ctx.paceKmh then
     cap = math.min(cap, ctx.paceKmh)
     local fg = ctx.followGapM or A.followGapM
     if ctx.aheadGapM and ctx.aheadGapM < fg and ctx.aheadKmh then cap = math.min(cap, math.max(ctx.aheadKmh, 20)) end
@@ -57,7 +79,12 @@ function M.apply(i, car, ctx)
   c.cap = cap
   if cap < math.huge then
     physics.setAITopSpeed(i, cap)
-    if ctx.level > 0 then physics.setAICaution(i, A.caution) end
+    -- extra following distance only inside a yellow zone, and not in the SC queue; set back to 1 otherwise
+    -- (it used to stay at 4 for a whole Safety Car period once a car had passed the incident's yellows,
+    -- because the cap is never lifted under the SC)
+    local caution = (ctx.level > 0 and not ctx.queueScKmh) and A.caution or 1
+    if c.caution ~= caution then physics.setAICaution(i, caution); c.caution = caution end
+    if c.throttle ~= thr then physics.setAIThrottleLimit(i, thr); c.throttle = thr end
     c.limited = true
   elseif c.limited then
     release(i, c)
