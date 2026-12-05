@@ -6,10 +6,33 @@ Covers handoff §10 items 1, 2, 3 and part of 5.
 **Caveats:**
 - The page headers say "Edition 5" but the URL says edition-4. Check which edition is current.
 - Text extraction dropped some lettered sub-items: App.10 Art.2.1 a–h and App.8 Art.2.16 b–f.
-- p421 (App.8 Art.2.1–2.4) has **not** been read yet.
+- p421 (App.8 Art.2.1–2.4): now read from the **NCR 2027 Edition 1 PDF** (Motorsport UK knowledge hub, file
+  `Motorsport-UK_NCR-2027_021226_v2-1.pdf`, pp.410-411), see section 1a.
 - Everything below is paraphrased. Check the ebook for exact wording before quoting it.
 
 ---
+
+## 1a. Safety Car, NCR 2027 Ed.1 Ch.12 App.8 Art.2 (PDF pp.410-411, read 2026-12-05, paraphrased)
+- **2.1:** deployed on the sole decision of the CoC; driven by an experienced circuit driver, with an **observer**
+  in radio contact with Race Control who can recognise every car.
+- **2.2:** lights on, it **normally joins and leaves from the pit lane**; without light panels, SC boards are shown
+  first at the Start/Finish line. Other locations only by written instruction.
+- **2.3:** on the CoC's order it joins with its lights flashing **"regardless of where the Race leader is"**. This
+  confirms `R.sc.releaseAtOnce = true` (our v0.4.1 change); the old timed release was not the procedure.
+- **2.7:** on the CoC's order the observer waves past any cars **between the SC and the leader**; they continue at
+  **reduced speed and without overtaking** until they reach the back of the queue. (Ours: waved car at 130 past
+  the SC, then catch-up pace to the queue: the catch-up should be a reduced speed. To do.)
+- **2.8:** cars may enter the pit lane; they may **only rejoin when signalled**, and **not while the SC train is
+  about to pass or passing the pit exit**; a rejoining car goes at an appropriate speed to the end of the queue.
+  (Not implemented. To do.)
+- **2.14:** the CoC may send the SC through the pit lane; lights on, every car follows it in without overtaking.
+- **2.15:** red flag during an SC period: the SC and the queue stop where the observer indicates.
+- **2.16:** finish under the SC: the SC and the queue take the chequered flag and go round to parc ferme.
+- **2.17:** (CoC's discretion) a **start behind the SC**: lights on at the 2-minute signal, SC at the front of the
+  grid, field follows in grid order within 5 lengths; the race starts when the SC leaves the grid on the green;
+  no overtaking (a car that drops back may regain its slot); all laps count.
+- **2.19:** the SC may neutralise **qualifying of 30 min or longer**: timing paused, laps still count towards the
+  minimum (App.6 3.2). **2.20:** never in practice.
 
 ## 1. Safety Car: Ch.12 App.8 Art.2 (p422–423)
 
