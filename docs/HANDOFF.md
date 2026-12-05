@@ -64,6 +64,12 @@ reference: open it when the task needs it.
   (gentle stops kept through AC's restart); a red flag didn't end Code 60; AC's own pit limiter is 80 km/h so
   every AI pit stop was "speeding" (AI now held to 57 in the pit lane, first 80 m after entry ignored); Code 60
   penalised two coasting AI (a car slowing >= 2 km/h/s now counts as complying); stuck AI retired into their boxes.
+- **2026-12-05 in-game:** `physics.setAICarPosition` on the SC at lap 0 (placed in its saved pit-lane spot):
+  it got there but never moved again, even with awakeCar / setAIStopCounter(0) retries - same as teleportCarTo and
+  setCarPosition. **The lap-1 drive-round stays**; experiment removed. SC lights (`ac.highlightCar`) seen in-game:
+  amber glow on the BMW (chase camera). New Testing buttons: camera on the Safety Car / back on my car. Deploy
+  only for a car stopped ON track was already the rule (detect.lua: off track = single yellow + marshals).
+  NCR App.8 2.1-2.4 / 2.8 still unread: the ebook is now the 2027 edition and renders pages as images only.
 - **2026-12-04 in-game (v0.4.1 + review fixes):** Safety Car: out at once, field queued tight behind it (map:
   cars 1-6 bunched), lights off, green, re-held; a few `5 car lengths` warnings while the queue formed; no
   errors. Not checked visually: the amber lights, lap-1 ghosting. Qualifying red (Clerk): red, laps under it

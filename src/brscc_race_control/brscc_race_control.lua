@@ -1962,6 +1962,8 @@ function script.rcSettings(dt)
         "warning, +5 s, +10 s, drive-through, black flag · lights out 2-7 s after red."):format(R.pitLimitKmh, R.serveWithinLaps))
     end)
     ui.tabItem("Testing", nil, function()
+      if G.scIndex and ac.focusCar and ui.button("Camera on the Safety Car") then CX.guard("focusSC", ac.focusCar, G.scIndex) end
+      if ac.focusCar and ui.button("Camera back on my car") then CX.guard("focusMe", ac.focusCar, 0) end
       if ui.checkbox("Test driver: the AI drives my car (laps invalid; remembered until you untick it)", testDriver) then
         testDriver = not testDriver
         SET.set("testDriver", testDriver)
