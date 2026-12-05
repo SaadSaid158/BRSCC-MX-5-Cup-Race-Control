@@ -64,6 +64,11 @@ reference: open it when the task needs it.
   (gentle stops kept through AC's restart); a red flag didn't end Code 60; AC's own pit limiter is 80 km/h so
   every AI pit stop was "speeding" (AI now held to 57 in the pit lane, first 80 m after entry ignored); Code 60
   penalised two coasting AI (a car slowing >= 2 km/h/s now counts as complying); stuck AI retired into their boxes.
+- **2026-12-05 NCR 2027 App.8 read (docs/NCR_RESEARCH.md 1a)** - 2.3 confirms release-at-once. Built (sim/unit only,
+  NOT in-game): 2.7 a waved car goes round to the queue at R.sc.roundKmh (110, OURS) not catch-up pace; 2.8 an AI
+  leaving the pit lane under the SC is held near the pit exit (setAIStopCounter, renewed) while the SC or a queue
+  car is within 200 m before / 30 m past it, then goes round at roundKmh. The pit exit is learnt from the first
+  car seen leaving the pit lane (G.pitExitSpline). In-game check: send a car into the pits under the SC.
 - **2026-12-05 in-game:** `physics.setAICarPosition` on the SC at lap 0 (placed in its saved pit-lane spot):
   it got there but never moved again, even with awakeCar / setAIStopCounter(0) retries - same as teleportCarTo and
   setCarPosition. **The lap-1 drive-round stays**; experiment removed. SC lights (`ac.highlightCar`) seen in-game:

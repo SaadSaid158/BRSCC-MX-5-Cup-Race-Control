@@ -149,6 +149,20 @@ function M.deploySC(st, leaderLap)
   return true
 end
 
+-- ── Rejoining from the pit lane under the Safety Car (NCR App.8 2.8) ──────────────────────────
+-- A car may leave the pit lane only when the SC and its queue aren't about to pass or passing the pit exit.
+-- queue: { spline, ... } of the SC and every car in the queue; exitSpline: where the pit lane meets the track.
+-- -> true when the pit exit is clear (nothing within R.sc.pitExitBeforeM before it or R.sc.pitExitAfterM past it)
+function M.pitExitClear(queue, exitSpline, L)
+  if not exitSpline then return true end
+  for _, sp in ipairs(queue) do
+    local toExit = ((exitSpline - sp) % 1) * L          -- metres the car still has to go to the pit exit
+    local past = ((sp - exitSpline) % 1) * L            -- metres it is past the pit exit
+    if toExit <= R.sc.pitExitBeforeM or past <= R.sc.pitExitAfterM then return false end
+  end
+  return true
+end
+
 -- ── Waving cars past the Safety Car (NCR App.8 2.7) ──────────────────────────────────────────
 -- Cars between the SC and the leader are waved past it and go round to the back of the queue. One step:
 -- waving: id -> { t = s waved so far } (updated in place)

@@ -176,7 +176,11 @@ R.sc = {
   wavePassKmh = 130,          -- OURS: the waved car's pace past the SC
   waveClearM = 40,            -- OURS: waved car this far ahead of the SC -> back to its line, round to the queue
   waveOffset = 0.7,           -- OURS: lateral offset (-1..1) each side while passing
-  waveMaxS = 25,              -- OURS: give up on a wave-by after this long
+  waveMaxS = 25,
+  roundKmh = 110,             -- OURS: NCR App.8 2.7 / 2.8 "reduced" / "appropriate" speed for a waved car or a
+                              -- pit-lane rejoiner going round to the back of the queue (not catch-up pace)
+  pitExitBeforeM = 200,       -- OURS (2.8): the pit exit is closed while the queue is this far before it ...
+  pitExitAfterM = 30,         -- ... or until it is this far past              -- OURS: give up on a wave-by after this long
   holdS = 60,                 -- OURS: the SC's wait in the pit lane is renewed in steps of this (AC forced-braking counter)            -- OURS: the SC's lap 1 behind the field, then into its box (AC can't park it sooner)
 }
 

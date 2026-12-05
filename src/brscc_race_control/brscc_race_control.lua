@@ -886,7 +886,7 @@ update = function(dt)
           CX.guard("waveSC", physics.setAISplineOffset, sc, 0, false)
           physics.setAITopSpeed(sc, R.sc.paceKmh)
         end
-        G.waving, G.scWasWaving = {}, nil
+        G.waving, G.scWasWaving, G.goingRound = {}, nil, {}
       end
       -- the light bar: flashing while the SC leads, off from lights-off (NCR App.8 2.10). ac.highlightCar is
       -- AC's "fake light" on the car body; a real light bar needs the SC car model (Jaguar XF) later.
@@ -924,7 +924,10 @@ update = function(dt)
           deployed = G.scState and G.scState.phase == "deployed", active = NT.scActive(G.scState),
           queueLead = G.scQueueLead, leader = leadI, cars = snap })
         if started then say(("%s waved past the Safety Car to the back of the queue (NCR App.8 2.7)"):format(name(started))) end
-        for _, i in ipairs(ended) do CX.guard("waveEnd", physics.setAISplineOffset, i, 0, false) end
+        for _, i in ipairs(ended) do
+          CX.guard("waveEnd", physics.setAISplineOffset, i, 0, false)
+          G.goingRound = G.goingRound or {}; G.goingRound[i] = true     -- 2.7: reduced speed to the queue
+        end
         for i in pairs(G.waving) do CX.guard("wave", physics.setAISplineOffset, i, R.sc.waveOffset, true) end
       end
       if canWave and scCar and G.scOut then
@@ -978,7 +981,7 @@ update = function(dt)
           for i in pairs(G.waving or {}) do CX.guard("waveEnd", physics.setAISplineOffset, i, 0, false) end
           CX.guard("waveSC", physics.setAISplineOffset, sc, 0, false)
         end
-        G.waving, G.scWasWaving = {}, nil
+        G.waving, G.scWasWaving, G.goingRound = {}, nil, {}
         say("Green flag - racing resumes once past the control line (NCR App.8 Art.2.12)", true)
       end
       -- after a deploy: log what the Safety Car is doing (placing it on track kills its AI: seen in-game)
@@ -1184,6 +1187,7 @@ update = function(dt)
           if ps.overT >= R.pitSpeeding.overForS then ps.cands[#ps.cands + 1] = { kmh = sn.speed, spline = sn.spline } end
         elseif not sn.inPit then
           if ps.was then                         -- just left the pit lane: here is its exit
+            G.pitExitSpline = sn.spline            -- remembered for NCR App.8 2.8 (rejoining under the SC)
             local top = nil
             for _, c in ipairs(ps.cands) do
               if ((sn.spline - c.spline) % 1) * L > R.pitSpeeding.exitGraceM then top = math.max(top or 0, c.kmh) end
@@ -1578,6 +1582,29 @@ update = function(dt)
           local d = S.ahead(s.spline, G.scSpline, L)
           if d > 0 and (not gap or d < gap) then gap, aheadKmh = d, ac.getCar(G.scIndex).speedKmh end
         end
+        -- a waved car / pit rejoiner has reached the queue: normal queue pace from here (2.7, 2.8)
+        if G.goingRound and G.goingRound[i] and (not underSC or (gap and gap <= R.sc.queue.catchUpFromM)) then
+          G.goingRound[i] = nil
+        end
+        -- NCR App.8 2.8: leaving the pit lane under the SC only when the queue isn't about to pass or passing
+        -- the pit exit; held near the end of the pit lane until then (AC's forced-braking counter, renewed)
+        local scDeployed = G.scOnTrack and G.scState and G.scState.phase == "deployed"
+        if s.inPit and not car.isInPit and scDeployed and G.pitExitSpline and i ~= G.scIndex
+            and S.ahead(s.spline, G.pitExitSpline, L) <= R.sc.pitExitBeforeM then
+          local q = { G.scSpline }
+          for j, sj in pairs(snap) do if j ~= i and not sj.inPit and not G.finished[j] then q[#q + 1] = sj.spline end end
+          G.pitHeld = G.pitHeld or {}
+          if not NT.pitExitClear(q, G.pitExitSpline, L) then
+            if not G.pitHeld[i] then say(("%s held at the pit exit: the Safety Car queue is passing (NCR App.8 2.8)"):format(name(i))) end
+            physics.setAIStopCounter(i, 2); G.pitHeld[i] = true
+          elseif G.pitHeld[i] then
+            physics.setAIStopCounter(i, 0); physics.awakeCar(i)
+            G.pitHeld[i] = nil
+            G.goingRound = G.goingRound or {}; G.goingRound[i] = true
+          end
+        elseif G.pitHeld and G.pitHeld[i] then
+          physics.setAIStopCounter(i, 0); physics.awakeCar(i); G.pitHeld[i] = nil
+        end
         local gb = nil
         local o = G.yp.open[i]
         if o and G.kind == "race" and snap[o.victim] then gb = snap[o.victim].speed end
@@ -1598,6 +1625,7 @@ update = function(dt)
         AI.apply(i, car, { level = (G.finished[i] or s.inPit or D.isHazard(G.det, i)) and 0 or s.level, hazardAheadM = hz,
           aheadGapM = gap, aheadKmh = aheadKmh, giveBackKmh = gb,
           queueScKmh = (underSC and not waved) and ac.getCar(G.scIndex).speedKmh or nil,
+          queueCatchUpKmh = (G.goingRound and G.goingRound[i]) and R.sc.roundKmh or nil,
           followGapM = underSC and R.scMaxGapCarLengths * R.carLengthM or nil,
           paceKmh = TS.cap(G.scn or TS.new(), i, ((G.red or (G.sred and G.sred.phase == "red")) and R.redFlag.slowKmh)
             -- the pit lane: REGS 2.7.4 60 km/h; AC's own pit limiter is 80 km/h (car.speedLimiter), so the

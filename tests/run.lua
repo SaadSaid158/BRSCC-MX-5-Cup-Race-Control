@@ -600,6 +600,19 @@ do
   eq("queue: never faster than the car ahead's own speed reference", cap, 70)
 end
 
+-- pit exit under the Safety Car (NCR App.8 2.8)
+do
+  local N = require("neutral")
+  local L = 2000
+  eq("pit exit: queue 500 m away -> clear", N.pitExitClear({ 0.5 - 500 / L }, 0.5, L), true)
+  eq("pit exit: queue 100 m before it -> closed", N.pitExitClear({ 0.5 - 100 / L }, 0.5, L), false)
+  eq("pit exit: queue just past it -> closed", N.pitExitClear({ 0.5 + 10 / L }, 0.5, L), false)
+  eq("pit exit: queue well past it -> clear", N.pitExitClear({ 0.5 + 100 / L }, 0.5, L), true)
+  eq("pit exit: unknown exit -> never held", N.pitExitClear({ 0.5 }, nil, L), true)
+  local AI = require("ai")
+  eq("going round: reduced speed, not catch-up (2.7)", AI.queueCap(500, 100, 100, 110), 110)
+end
+
 -- Safety Car wave-by (NCR App.8 2.7): cars between the SC and the leader go past it, then round to the queue
 do
   local N = require("neutral")

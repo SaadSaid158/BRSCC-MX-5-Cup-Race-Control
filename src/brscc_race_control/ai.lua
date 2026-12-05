@@ -23,9 +23,9 @@ end
 -- seen in-game). Instead: the SC's own speed fed forward to every car, plus a correction on the gap to the car
 -- ahead, aiming well inside the limit (R.sc.queue, OURS). gapM / aheadKmh: the car ahead; scKmh: the SC.
 -- -> cap (km/h), throttleLimit (0..1)
-function M.queueCap(gapM, aheadKmh, scKmh)
+function M.queueCap(gapM, aheadKmh, scKmh, catchUpKmh)
   local Q = R.sc.queue
-  if not gapM or gapM > Q.catchUpFromM then return R.sc.catchUpKmh, 1 end
+  if not gapM or gapM > Q.catchUpFromM then return catchUpKmh or R.sc.catchUpKmh, 1 end
   local ref = math.min(scKmh or aheadKmh or R.sc.paceKmh, aheadKmh or math.huge)
   local cap = ref + Q.gainKmhPerM * (gapM - Q.targetM)
   cap = math.max(ref - Q.belowKmh, math.min(ref + Q.aboveKmh, cap))
@@ -62,7 +62,7 @@ function M.apply(i, car, ctx)
   local thr = 1
   -- the Safety Car queue: its own controller (M.queueCap)
   if ctx.queueScKmh then
-    local qcap, qthr = M.queueCap(ctx.aheadGapM, ctx.aheadKmh, ctx.queueScKmh)
+    local qcap, qthr = M.queueCap(ctx.aheadGapM, ctx.aheadKmh, ctx.queueScKmh, ctx.queueCatchUpKmh)
     cap, thr = math.min(cap, qcap), qthr
   -- a set pace (red flag, cool-down, Code 60 / FCY): never faster, and no overtaking: match the car
   -- ahead once within the follow gap
