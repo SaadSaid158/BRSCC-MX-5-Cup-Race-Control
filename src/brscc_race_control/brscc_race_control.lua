@@ -1207,8 +1207,12 @@ update = function(dt)
       local stopped, any = false, false
       for _, h in ipairs(G.hazards or {}) do any = true; if h.severity == 2 then stopped = true end end
       G.sredStopT = stopped and (G.sredStopT or 0) + dt or 0
+      local allIn = true
+      for i, sn in pairs(snap) do
+        if not sn.inPit and not sn.retired and not (G.out and G.out[i]) and not D.isHazard(G.det, i) then allIn = false end
+      end
       local ev = SR.update(st, dt, { stoppedS = G.sredStopT, hazards = any, clerkRed = G.redRequest ~= nil,
-        timeLeftS = (sim.sessionTimeLeft or 0) / 1000 })
+        timeLeftS = (sim.sessionTimeLeft or 0) / 1000, allIn = allIn })
       G.redRequest = nil
       if ev == "red" then
         local onTrack = {}

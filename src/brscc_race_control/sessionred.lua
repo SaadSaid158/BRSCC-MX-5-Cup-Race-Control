@@ -9,7 +9,9 @@ local M = {}
 function M.new() return { phase = "none", t = 0, clearT = 0, inLap = {} } end
 
 -- ev: { stoppedS = longest any car has been stopped ON the track, hazards = any hazard on track,
---   clerkRed = bool, timeLeftS = session time left }
+--   clerkRed = bool, timeLeftS = session time left, allIn = every running car is back in the pit lane }
+-- The session restarts only once the field is back in the pit lane (REGS 2.6.1), or after sessionMaxRedS
+-- (OURS; in-game the first try resumed after 80 s with most cars still crawling round at 60 km/h)
 -- -> "red" | "resume" | "ended" | nil
 function M.update(st, dt, ev)
   local F = R.redFlag
@@ -21,7 +23,7 @@ function M.update(st, dt, ev)
   elseif st.phase == "red" then
     st.t = st.t + dt
     st.clearT = ev.hazards and 0 or st.clearT + dt
-    if st.t >= F.sessionMinRedS and st.clearT >= F.sessionClearS then
+    if st.t >= F.sessionMinRedS and st.clearT >= F.sessionClearS and (ev.allIn or st.t >= F.sessionMaxRedS) then
       if (ev.timeLeftS or 0) < F.sessionMinLeftS then st.phase = "ended"; return "ended" end
       st.phase = "none"
       return "resume"

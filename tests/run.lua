@@ -569,12 +569,14 @@ do
   for _ = 1, math.ceil(F.sessionMinRedS / 0.1) do ev = SR.update(st, 0.1, { hazards = true, timeLeftS = 900 }) or ev end
   eq("sred: hazards still there -> still red", ev, nil)
   for _ = 1, math.ceil(F.sessionClearS / 0.1) + 1 do ev = SR.update(st, 0.1, { hazards = false, timeLeftS = 900 }) or ev end
-  eq("sred: circuit clear -> resume", ev, "resume")
+  eq("sred: circuit clear but cars still out on track -> still red (REGS 2.6.1)", ev, nil)
+  ev = SR.update(st, 0.1, { hazards = false, timeLeftS = 900, allIn = true })
+  eq("sred: circuit clear and everyone in the pit lane -> resume", ev, "resume")
   eq("sred: the lap the red fell in doesn't count", SR.lapCounts(st, 2), false)
   eq("sred: the next one does", SR.lapCounts(st, 2), true)
   st = SR.new()
   SR.update(st, 0.1, { clerkRed = true, timeLeftS = 900 })
-  for _ = 1, math.ceil((F.sessionMinRedS + F.sessionClearS) / 0.1) + 2 do ev = SR.update(st, 0.1, { hazards = false, timeLeftS = 60 }) or ev end
+  for _ = 1, math.ceil((F.sessionMinRedS + F.sessionClearS) / 0.1) + 2 do ev = SR.update(st, 0.1, { hazards = false, timeLeftS = 60, allIn = true }) or ev end
   eq("sred: too little time left -> not resumed (REGS 2.3.1)", ev, "ended")
 end
 

@@ -64,6 +64,16 @@ reference: open it when the task needs it.
   (gentle stops kept through AC's restart); a red flag didn't end Code 60; AC's own pit limiter is 80 km/h so
   every AI pit stop was "speeding" (AI now held to 57 in the pit lane, first 80 m after entry ignored); Code 60
   penalised two coasting AI (a car slowing >= 2 km/h/s now counts as complying); stuck AI retired into their boxes.
+- **2026-12-04 in-game (v0.4.1 + review fixes):** Safety Car: out at once, field queued tight behind it (map:
+  cars 1-6 bunched), lights off, green, re-held; a few `5 car lengths` warnings while the queue formed; no
+  errors. Not checked visually: the amber lights, lap-1 ghosting. Qualifying red (Clerk): red, laps under it
+  deleted, AI sent in, green after ~80 s - but most AI never reached the pits in that time (60 km/h lap), so
+  "held in the box, drives out at the green" is STILL UNTESTED. Fixed after: the session now resumes only once
+  every running car is back in the pit lane (or after R.redFlag.sessionMaxRedS = 300 s, OURS). Test-driver was
+  off (user had driven a track day): with it off, the player's car sits on the grid and is marshal-recovered.
+  **Re-run after the fix: qualifying red VERIFIED** - red held ~3 min until every car was back in the pit lane
+  (some needed a second lap to reach pit entry; laps under the red deleted), green, and the AI held in their
+  boxes drove out again (most of the field back on track 30 s later).
 - **2026-12-02 Safety Car review (Opus, read-only) -> fixes (blind, not in-game):** AI caution latched at 4 for
   the whole SC period (reset only when the cap is lifted, never under the SC) - fixed; leader pick counted cars in
   the pits / retired / the incident car and the queue lead could be the stopped car - fixed; a red flag left the

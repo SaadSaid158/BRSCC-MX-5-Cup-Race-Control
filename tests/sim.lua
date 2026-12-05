@@ -478,11 +478,20 @@ do
     tick(math.ceil(25 / dt))
     check("quali red: a car stopped on track brings out the red flag", qlog():find("RED FLAG %- session stopped") ~= nil)
     check("quali red: the AI sent to the pit lane", cars[3].wantsPit == true)
-    tick(math.ceil(110 / dt))
+    tick(math.ceil(40 / dt))
+    check("quali red: still red while cars are out on track", qlog():find("GREEN %- the session resumes") == nil)
+    for i = 0, N - 1 do                                     -- the field (and the player) reach their boxes
+      if i ~= 9 then cars[i].isInPitlane, cars[i].isInPit, cars[i].parked = true, true, true end
+    end
+    tick(math.ceil(70 / dt))
     check("quali red: the stopped car recovered, out of the session (REGS 2.3.4)",
       qlog():find("Driver 9: car recovered by the marshals %- out of the session %(REGS 2.3.4%)") ~= nil)
     check("quali red: the session resumes once clear", qlog():find("GREEN %- the session resumes") ~= nil)
     check("quali red: pit requests withdrawn at the green", cars[3].wantsPit == false)
+    local held = false
+    for _, c in ipairs(calls) do if c[1] == "stopcounter" and c[2] == 3 and c[3] > 0 then held = true end end
+    check("quali red: an AI in its box was held there", held)
+    for i = 0, N - 1 do if i ~= 9 then cars[i].isInPitlane, cars[i].isInPit, cars[i].parked = false, false, false end end   -- back out (9 stays: out of the session)
     cars[9].stopped = false
   end
   -- the clock runs out; AC never says "finished" to Lua: race control waits for every car to cross again
