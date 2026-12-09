@@ -75,6 +75,12 @@ Each milestone is a complete feature release.
 - *Progress (2026-12-01):* **stewarding v2** (`docs/STEWARDING_V2.md`): contact by responsibility and severity with REGS 4.2.2 sanctions and a noted -> investigating -> decided process; offences without contact (`conduct.lua`); REGS 4.2.2(iii), 2.3.5/2.4.3, 2.4.2. Built and sim-tested; tuning needs the v0.4.0 in-game run (`docs/TEST_PLAN_v0.4.0.md`).
 
 ## M5 · v0.7: Championship
+- *Status (2026-12-09, not yet in-game):* the season is wired in. Race Control window: start the 2026 season
+  (this field of drivers, tagged for the Masters / Rookie trophies), then each calendar event in turn as a
+  championship meeting (its race count, excluded drivers left out); a finished event's races become rounds;
+  standings with drops, penalty-point deductions and NCR Ch.4 App.3 Art.4 tie-breaks; trophy leaders. Calendar
+  circuits not in AC run at the loaded track (OURS). Still to do: a proper championship window (history, each
+  driver's record).
 - The season file and the 2026 calendar.
 - Standings with the 3 worst scores dropped, and the ×3 deduction for penalty points (REGS 1.6, 4.2.4).
 - The Masters and Rookie trophies.

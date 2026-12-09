@@ -64,6 +64,13 @@ reference: open it when the task needs it.
   (gentle stops kept through AC's restart); a red flag didn't end Code 60; AC's own pit limiter is 80 km/h so
   every AI pit stop was "speeding" (AI now held to 57 in the pit lane, first 80 m after entry ignored); Code 60
   penalised two coasting AI (a car slowing >= 2 km/h/s now counts as complying); stuck AI retired into their boxes.
+- **2026-12-09 (blind):** refactor - the race SC (1e), race red flag (1a) and session red flag (1h) moved verbatim
+  into `rc_safetycar.lua` / `rc_redflag.lua` (`rcEnv()` passes G and helpers each frame); no behaviour change,
+  every original line kept, suites green. M5 wired: `seasons/active.json`, "Start the 2026 season" / "Start
+  championship event" in the Race Control window, meeting -> `SN.addMeeting` at the end of its last session,
+  standings (+ Masters / Rookie, REGS 1.4.1 / 1.7.3; AI tags OURS by name hash, player's in Settings > Rules),
+  tie-breaks (NCR Ch.4 App.3 Art.4). The meeting -> season hand-off is only unit-tested; check it in-game.
+  NOTE: the app folder `apps/lua/brscc_race_control` was missing from AC on 2026-12-09 (removed since 12-07?).
 - **2026-12-05 NCR 2027 App.8 read (docs/NCR_RESEARCH.md 1a)** - 2.3 confirms release-at-once. Built (sim/unit only,
   NOT in-game): 2.7 a waved car goes round to the queue at R.sc.roundKmh (110, OURS) not catch-up pace; 2.8 an AI
   leaving the pit lane under the SC is held near the pit exit (setAIStopCounter, renewed) while the SC or a queue

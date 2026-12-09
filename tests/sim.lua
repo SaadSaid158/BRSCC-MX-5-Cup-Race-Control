@@ -151,7 +151,10 @@ _G.ui = setmetatable({
   end,
   drawQuadFilled = function(a, b, c, d, k) draws[#draws + 1] = ('<polygon points="%.1f,%.1f %.1f,%.1f %.1f,%.1f %.1f,%.1f" fill="%s"/>'):format(a.x, a.y, b.x, b.y, c.x, c.y, d.x, d.y, col(k)) end,
   drawLine = function(a, b, k, t) draws[#draws + 1] = ('<line x1="%.1f" y1="%.1f" x2="%.1f" y2="%.1f" stroke="%s" stroke-width="%.1f"/>'):format(a.x, a.y, b.x, b.y, col(k), t or 1) end,
-  button = function(label) if _G.press and label == _G.press then _G.press = nil; return true end end,
+  button = function(label)
+    _G.SEEN_BUTTONS = _G.SEEN_BUTTONS or {}; _G.SEEN_BUTTONS[label] = true
+    if _G.press and label == _G.press then _G.press = nil; return true end
+  end,
   tabBar = function(_, _, f) f() end,
   sameLine = function() end,
   tabItem = function(_, _, f) f() end,
@@ -460,6 +463,17 @@ do
   end
   local function active() return JSON.parse(FILES[DOCS .. "/brscc-race-control/meetings/active.json"]) end
 
+  -- the championship: a season is started with this field of drivers (REGS 1.5); its first event is offered
+  _G.press = "Start the 2026 season (this field of drivers, all year)"; tick(1)
+  local sf = FILES[DOCS .. "/brscc-race-control/seasons/active.json"]
+  local season = sf and JSON.parse(sf)
+  check("season: started with the field (no Safety Car)", season and #season.entries == N and season.event == 1,
+    season and #season.entries)
+  local tagged = 0
+  for _, e in ipairs(season and season.entries or {}) do if e.masters or e.rookie then tagged = tagged + 1 end end
+  check("season: some AI drivers in the Masters / Rookie trophies (OURS)", tagged > 0, tagged)
+  _G.SEEN_BUTTONS = {}; tick(1)
+  check("season: first event offered (Snetterton 300)", _G.SEEN_BUTTONS["Start championship event: Snetterton 300"] == true)
   _G.press = "Start meeting: go to qualifying"; tick(1)
   check("meeting: start relaunches into qualifying", #RESTARTS == 1 and RESTARTS[1]:find("NAME=Qualifying") ~= nil
     and RESTARTS[1]:find("TYPE=2") ~= nil, RESTARTS[1])

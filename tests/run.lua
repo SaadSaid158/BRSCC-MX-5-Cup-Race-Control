@@ -680,6 +680,20 @@ do
   eq("fcy: SC deployed straight away on escalation", N.deploySC(sc, 4) and sc.phase, "deployed")
 end
 
+-- season ties and trophies (REGS 1.4.1, 1.6.3, 1.7.3; NCR Ch.4 App.3 Art.4) ----------------------------------
+do
+  local SN = require("season")
+  eq("tie: more wins first", SN.tieBreak({ places = { [1] = 2 } }, { places = { [1] = 1, [2] = 5 } }), -1)
+  eq("tie: then more seconds", SN.tieBreak({ places = { [1] = 1, [2] = 1 } }, { places = { [1] = 1, [2] = 3 } }), 1)
+  eq("tie: then all rounds", SN.tieBreak({ places = {}, allPlaces = { [3] = 1 } }, { places = {}, allPlaces = {} }), -1)
+  eq("tie: still level", SN.tieBreak({}, {}), 0)
+  local ents = SN.tagEntries({ { name = "Me", isPlayer = true }, { name = "Driver A" }, { name = "Driver B" } }, false, true)
+  eq("trophies: the player's own choice", ents[1].rookie == true and ents[1].masters == false, true)
+  local again = SN.tagEntries({ { name = "Driver A" } })
+  eq("trophies: an AI driver's tag is steady", again[1].masters == ents[2].masters and again[1].rookie == ents[2].rookie, true)
+  eq("trophies: never both", not (ents[2].masters and ents[2].rookie), true)
+end
+
 -- season (REGS 1.5-1.6) -------------------------------------------------------------------------------------
 do
   local MT, SN, RR = require("meeting"), require("season"), require("rules")

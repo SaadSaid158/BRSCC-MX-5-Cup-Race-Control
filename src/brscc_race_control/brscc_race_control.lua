@@ -21,6 +21,7 @@ local CDN = require("cooldown")
 local RF = require("redflag")
 local NT = require("neutral")
 local SR = require("sessionred")
+local SN = require("season")
 local RSC = require("rc_safetycar")
 local RRF = require("rc_redflag")
 local HC = require("hud_common")
@@ -291,6 +292,21 @@ local function meetingDir()
   return dir .. "/meetings"
 end
 local function raceIniPath() return ac.getFolder(ac.FolderID.ACDocuments) .. "/cfg/race.ini" end
+-- The championship season (season.lua, REGS 1.5-1.7): one active season file
+local function seasonFile()
+  local dir = ac.getFolder(ac.FolderID.ACDocuments) .. "/brscc-race-control/seasons"
+  io.createDir(dir)
+  return dir .. "/active.json"
+end
+local function loadSeason()
+  local s
+  pcall(function()
+    local data = JSON.parse(io.load(seasonFile()))
+    if type(data) == "table" and data.entries and data.rounds then s = data end
+  end)
+  return s
+end
+local function saveSeason(s) io.save(seasonFile(), JSON.stringify(s)) end
 local function saveMeeting(m)
   local dir, text = meetingDir(), JSON.stringify(m)
   io.save(dir .. "/" .. m.id .. ".json", text)
@@ -439,6 +455,13 @@ local function recordMeeting()
     -- the Organisers' review under the Driving Standards Policy (warnings are issued by the season)
     for _, r in ipairs(MT.standardsReview(m)) do
       say(("Driving standards: %s - %s Warning due (%s)"):format(r.name, r.outcome == "red" and "Red" or "Yellow", r.reason), false, true)
+    end
+    -- a championship event: its races become the season's rounds (REGS 1.5-1.6)
+    local s = m.seasonEvent and loadSeason()
+    if s and s.event == m.seasonEvent and SN.addMeeting(s, m) then
+      saveSeason(s)
+      say(("Championship: %s added (rounds %d-%d)"):format(m.eventName or "event", SN.firstRound(m.seasonEvent),
+        SN.firstRound(m.seasonEvent) + m.opts.races - 1), true)
     end
   end
   saveMeeting(m)
@@ -1667,6 +1690,9 @@ function script.rcSettings(dt)
       if ui.button("Reset panel layout") then CX.guard("layout", applyLayout, true) end
     end)
     ui.tabItem("Rules", nil, function()
+      ui.header("You, for the championship trophies (REGS 1.4.1; set before starting a season)")
+      check("Masters Trophy: I'm 45 or over by the end of the season", "playerMasters")
+      check("Rookie Trophy: fewer than 4 circuit races since my first race licence", "playerRookie")
       ui.header("Neutralisation (what the event's Final Instructions allow)")
       radio("Safety Car (REGS 2.12, NCR App.8 Art.2): every BRSCC event", "neutralisation", "sc")
       radio("Code 60 (NCR App.8 Art.3): only if the event names it", "neutralisation", "code60")
@@ -1909,6 +1935,29 @@ end
 -- Race Control window: stewards' ledger + log ----------------------------------------------------
 -- Meeting controls in the Race Control window: start one, continue between sessions, standings.
 local meetQualiMin, meetRaceLaps = 15, 10   -- OURS defaults; the event's Final Instructions set the real ones
+-- Championship standings (REGS 1.6-1.7): overall, Masters and Rookie
+local function championshipUI()
+  local s = loadSeason()
+  if not s or not next(s.rounds) then return end
+  local held = 0
+  for _ in pairs(s.rounds) do held = held + 1 end
+  ui.header(("2026 championship - after %d round%s"):format(held, held == 1 and "" or "s"))
+  for k, r in ipairs(SN.standings(s)) do
+    if k > 12 then break end
+    ui.text(("%2d  %-24s %4d pts%s%s%s"):format(k, r.name, r.total,
+      r.total ~= r.raw and ("  (" .. r.raw .. " gross)") or "",
+      r.masters and "  M" or "", r.rookie and "  R" or ""))
+  end
+  local function leader(kind, label)
+    local t = SN.trophy(s, kind)
+    if t[1] then ui.text(("%s: %s, %d pts"):format(label, t[1].name, t[1].total)) end
+  end
+  leader("masters", "Masters Trophy (REGS 1.7.3)")
+  leader("rookie", "Rookie Trophy (REGS 1.7.3)")
+  local ex = SN.excluded(s)
+  if #ex > 0 then ui.textWrapped("Not eligible for the next event: " .. table.concat(ex, ", ")) end
+end
+
 local function meetingUI()
   local m = meetingNow()
   ui.header("BRSCC meeting")
@@ -1926,6 +1975,42 @@ local function meetingUI()
       saveMeeting(nm)
       relaunch(nm, nil)
     end
+    -- the championship: the next calendar event, with the season's own field of drivers
+    local season = loadSeason()
+    ui.header("2026 championship")
+    if not season then
+      if ui.button("Start the 2026 season (this field of drivers, all year)") then
+        local ini = RI.parse(io.load(raceIniPath()))
+        local entries = {}
+        for _, e in ipairs(RI.entries(ini)) do if e.name ~= SC_NAME then entries[#entries + 1] = e end end
+        SN.tagEntries(entries, SET.get("playerMasters"), SET.get("playerRookie"))
+        saveSeason(SN.new("2026", entries))
+      end
+      ui.textWrapped("7 events, 20 rounds; best scores less the 3 lowest (REGS 1.5-1.6). The season keeps the same drivers.")
+    elseif SN.finished(season) then
+      ui.text("Season complete.")
+    else
+      local ev = SN.currentEvent(season)
+      ui.text(("Next: event %d of %d - %s, %d races"):format(season.event, #R.calendar, ev.name, ev.races))
+      local excl, me = {}, nil
+      for _, n in ipairs(SN.excluded(season)) do excl[n] = true end
+      for _, e in ipairs(season.entries) do if e.isPlayer then me = e.name end end
+      if me and excl[me] then
+        ui.textWrapped("You can't race this event: excluded (penalty points referral or a Red Warning suspension).")
+      elseif ui.button(("Start championship event: %s"):format(ev.name)) then
+        local entries = {}
+        for _, e in ipairs(season.entries) do if not excl[e.name] then entries[#entries + 1] = e end end
+        local nm = MT.new(os.date("%Y%m%d_%H%M%S") .. "_" .. G.trackId .. "_r" .. season.event, G.trackId, entries,
+          { qualiMinutes = meetQualiMin, raceLaps = meetRaceLaps, races = ev.races })
+        nm.seasonEvent, nm.eventName = season.event, ev.name
+        saveMeeting(nm)
+        relaunch(nm, nil)
+      end
+      if not ev.track then
+        ui.textWrapped("This circuit isn't in AC yet: the event runs at the track loaded now (OURS).")
+      end
+    end
+    ui.header("One-off meeting")
     if ui.button("Start meeting: go to qualifying") then start(false) end
     if ui.button("Start test meeting (3 min qualifying, 3-lap races, never counted)") then start(true) end
     ui.textWrapped("Qualifying, then races 1, 2 and 3 (REGS 2.3.3). The app sets each grid and relaunches AC " ..
@@ -1953,6 +2038,7 @@ local function meetingUI()
   else
     ui.textWrapped("When this session ends, its results go into the meeting and the next session is offered here.")
   end
+  if m.seasonEvent then ui.text(("Championship event %d: %s"):format(m.seasonEvent, m.eventName or "")) end
   if m.results.race1 then
     ui.header("Meeting standings")
     for k, st in ipairs(MT.standings(m)) do
@@ -1975,6 +2061,7 @@ function script.rcWindow(dt)
   ui.text(("%s  |  %s  |  posts: %d (%s)"):format(G.trackId, G.kind or "unsupported session", #G.map, G.mapSource or "?"))
   if ui.button("Write report now") then writeReport(true) end
   CX.guard("meetingUI", meetingUI)
+  CX.guard("championshipUI", championshipUI)
   ui.textWrapped("Clerk of the Course calls (Safety Car, red flag): the BRSCC Clerk of the Course window.")
   ui.header("Stewards")
   local any = false

@@ -11,6 +11,8 @@ M.defaults = {
   neutralisation = "sc",      -- "sc" (REGS 2.12), or "code60" / "fcy" when the event's Final Instructions allow
   standingStart = true,       -- REGS 2.5: the boards and jump-start check on AC's own grid start
   testDriver = false,         -- Settings > Testing: the AI drives the player car (remembered; warned every session)
+  playerMasters = false,      -- REGS 1.4.1: the player scores in the Masters Trophy (45+)
+  playerRookie = false,       -- REGS 1.4.1: the player scores in the Rookie Trophy (< 4 circuit races)
   testDriverGrid = 2,         -- test meetings only: the test driver's race grid slot (0 = where it qualified)
   testFieldPace = 0.85,       -- the other AI's level while the test driver is on (never raised); a testing aid
   testDriverPace = 1,         -- the test driver's AI level, 0.8-1 (1 = AC's 100%; over 1 the AI stalled in-game); a testing aid

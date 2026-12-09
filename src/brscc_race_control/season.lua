@@ -33,9 +33,10 @@ function M.addMeeting(s, m)
   for k = 1, ev.races do
     local res = m.results["race" .. k]
     if res and res.void then goto nextRace end         -- a voided (Clerk-panel test) race isn't a round at all
-    local round = { event = s.event, final = ev.final or false, points = {}, dsq = {}, entrants = {} }
-    for _, row in ipairs(res and res.rows or {}) do
+    local round = { event = s.event, final = ev.final or false, points = {}, dsq = {}, entrants = {}, pos = {} }
+    for k2, row in ipairs(res and res.rows or {}) do
       round.points[row.name] = row.points or 0
+      if row.classified and not row.dsq then round.pos[row.name] = k2 end   -- finishing place (tie-breaks)
       round.dsq[row.name] = row.dsq or false
       round.entrants[row.name] = true
       if ev.final then s.finalEntrants[row.name] = true end
@@ -48,6 +49,7 @@ function M.addMeeting(s, m)
     DS.issue(s.dsp, name, d, s.event)
   end
   s.event = s.event + 1
+  return true
 end
 
 -- Drivers at or over the penalty-point referral threshold (NCR Ch.2 App.12 1.6): excluded from the
@@ -88,13 +90,64 @@ function M.standings(s)
     local total, droppedIdx = P.season(rounds, s.finalEntrants[name] or false, s.penaltyPoints[name] or 0)
     local dropped = {}
     for i in pairs(droppedIdx) do dropped[held[i]] = true end
-    out[#out + 1] = { name = name, total = total, raw = raw, dropped = dropped, penaltyPoints = s.penaltyPoints[name] or 0 }
+    -- finishing places, for ties (NCR Ch.4 App.3 Art.4: REGS 1.6.3): in the counting rounds, then in all
+    local best, all = {}, {}
+    for _, r in ipairs(held) do
+      local p = s.rounds[r].pos and s.rounds[r].pos[name]
+      if p then
+        all[p] = (all[p] or 0) + 1
+        if not dropped[r] then best[p] = (best[p] or 0) + 1 end
+      end
+    end
+    out[#out + 1] = { name = name, total = total, raw = raw, dropped = dropped, penaltyPoints = s.penaltyPoints[name] or 0,
+      places = best, allPlaces = all, masters = e.masters or false, rookie = e.rookie or false }
   end
   table.sort(out, function(a, b)
     if a.total ~= b.total then return a.total > b.total end
+    local c = M.tieBreak(a, b)
+    if c ~= 0 then return c < 0 end
     return a.name < b.name
   end)
   return out
+end
+
+-- NCR Ch.4 App.3 Art.4.1 (REGS 1.6.3): equal points -> most wins, then most seconds and so on, in the best scoring
+-- rounds (a, b); then the same over all rounds (c). -> -1 a ahead, 1 b ahead, 0 still level
+function M.tieBreak(a, b)
+  for _, key in ipairs({ "places", "allPlaces" }) do
+    local pa, pb = a[key] or {}, b[key] or {}
+    for p = 1, 60 do
+      local x, y = pa[p] or 0, pb[p] or 0
+      if x ~= y then return x > y and -1 or 1 end
+    end
+  end
+  return 0
+end
+
+-- The Masters Trophy (REGS 1.4.1: registered drivers 45 or over; 1.6.2: same scoring and drops) and the Rookie
+-- Trophy (1.4.1: fewer than 4 circuit races at registration; 1.7.3: the highest placed rookie in the overall
+-- standings). kind: "masters" | "rookie" -> the overall standings filtered to those drivers, in order.
+function M.trophy(s, kind)
+  local out = {}
+  for _, r in ipairs(M.standings(s)) do if r[kind] then out[#out + 1] = r end end
+  return out
+end
+
+-- Who is a Masters driver or a Rookie (REGS 1.4.1). The game knows neither age nor racing record, so (OURS): the
+-- player says so in Settings; an AI driver is picked from its name, steadily, so it stays the same all season.
+function M.tagEntries(entries, playerMasters, playerRookie)
+  for _, e in ipairs(entries) do
+    if e.isPlayer then
+      e.masters, e.rookie = playerMasters or false, playerRookie or false
+    else
+      local h = 0
+      for k = 1, #e.name do h = (h * 131 + e.name:byte(k) * 7919) % 2147483647 end
+      local roll = math.floor(h / 97) % 100
+      e.masters = roll < R.season.aiMastersPct
+      e.rookie = not e.masters and roll >= 100 - R.season.aiRookiePct
+    end
+  end
+  return entries
 end
 
 return M

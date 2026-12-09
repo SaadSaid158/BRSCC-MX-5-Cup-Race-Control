@@ -228,6 +228,11 @@ R.calendar = {
   { name = "Silverstone International", date = "10-11 Oct", races = 3, final = true, track = "ks_silverstone_international" },
 }
 
+R.season = {
+  aiMastersPct = 20,                        -- OURS: share of AI drivers in the Masters Trophy (REGS 1.4.1: 45+)
+  aiRookiePct = 20,                         -- OURS: share of AI rookies (REGS 1.4.1: fewer than 4 circuit races)
+}
+
 R.start = {                                 -- REGS 2.5 standing start (on AC's own grid start; no green-flag lap)
   oneMinuteS = 60, thirtySecS = 30, fiveSecBoardS = 5,
   redLightsAfterBoardS = 5,
