@@ -23,7 +23,7 @@ A CSP Lua app for Assetto Corsa that runs offline races as realistic **BRSCC Maz
 - **Never use `physics.overrideRacingFlag`.** It's global, and it probably sent AI cars into the pits. Flags are drawn by our own HUD.
 - Use the session clock `G.clock` for timers, not `os.clock` (that's CPU time) or `sim.time` (it may not exist).
 - Every CSP API call must match the SDK definitions (`docs/API_NOTES.md`). The local SDK is at `<AC>/extension/internal/lua-sdk`.
-- Keep the rules logic pure (no CSP calls) so it can be unit-tested. CSP-facing code goes in `brscc_race_control.lua`, `ai.lua` and the `hud_*` files.
+- Keep the rules logic pure (no CSP calls) so it can be unit-tested. CSP-facing code goes in `brscc_race_control.lua`, the `rc_*` modules (`rc_safetycar.lua`, `rc_redflag.lua`), `ai.lua` and the `hud_*` files.
 
 ## Before every push
 ```bash
