@@ -127,14 +127,16 @@ function M.waved(kind, f)
 end
 
 -- A flag image; wave > 0 ripples it like cloth from the hoist (left edge), with soft shading in the folds.
+-- wave 1 = waved by the marshal (fast, deep folds); a small wave = a held flag stirring in the breeze (OURS).
 function M.flag(kind, x, y, w, h, wave)
   local f = FLAG[kind]
   if not f then return end
   local img = "flags/" .. f .. ".png"
   if wave and wave > 0 and M.motion and ui.drawImageQuad and ui.drawQuadFilled then
     local n, amp, t = 12, h * 0.07 * wave, M.now
-    local function dy(u) return amp * u * math.sin(t * 9 - u * 5.5) end
-    local function dx(u) return -w * 0.03 * wave * u * (0.5 + 0.5 * math.sin(t * 9 - u * 5.5 + 1.2)) end
+    local fq = 3 + 6 * math.min(1, wave)            -- a breeze is slower than a marshal's arm
+    local function dy(u) return amp * u * math.sin(t * fq - u * 5.5) end
+    local function dx(u) return -w * 0.03 * wave * u * (0.5 + 0.5 * math.sin(t * fq - u * 5.5 + 1.2)) end
     local tint = fa(rgbm(1, 1, 1, 1))
     for i = 0, n - 1 do
       local u0, u1 = i / n, (i + 1) / n
@@ -208,7 +210,8 @@ function M.flagStation(f, s, t, age)
       if k == "sc" then                           -- the SC board: black SC on white (NCR App.8 2.4; Ch.10 App.2 3.5f)
         if bh > 1 then M.rect(x, pad, fw, bh, C.white); M.frame(x, pad, fw, bh, rgbm(0, 0, 0, 0.5)) end
         if e > 0.6 then M.text("SC", fh * 0.55, x + fw / 2, pad + fh * 0.16, C.black, M.F.num, 0.5) end
-      elseif bh > 1 then M.flag(k, x, pad, fw, bh, M.waved(k, f) and math.min(1, e) or 0) end
+      -- waved signals get the full wave; held ones (red, black, BW, mechanical, stationary blue / oil) just stir
+      elseif bh > 1 then M.flag(k, x, pad, fw, bh, (M.waved(k, f) and 1 or 0.25) * math.min(1, e)) end
       x = x + fw + gap
     end
   end

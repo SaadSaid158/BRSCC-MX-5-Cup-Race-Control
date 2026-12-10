@@ -92,6 +92,10 @@ reference: open it when the task needs it.
   applied from round 1, so early-season standings were only penalty points; mid-season now ranks by gross less
   penalty points x3, final by net (OURS: REGS 1.6.2 only defines the final score). Season JSON keys normalised
   to numbers on load.
+- **2026-12-10 v0.5.4:** user saw v0.5.3 in-game ("looks good") and asked for every flag to move. Held signals
+  (red, black, BW, mechanical, stationary blue / oil) now stir in a breeze (wave 0.25, slower; OURS); waved ones
+  keep the full wave, so the two still read differently. Tagged v0.5.4. Launch AC detached (Win32_Process Create):
+  a Start-Process child died when the user ended Claude's task.
 - **2026-12-05 NCR 2027 App.8 read (docs/NCR_RESEARCH.md 1a)** - 2.3 confirms release-at-once. Built (sim/unit only,
   NOT in-game): 2.7 a waved car goes round to the queue at R.sc.roundKmh (110, OURS) not catch-up pace; 2.8 an AI
   leaving the pit lane under the SC is held near the pit exit (setAIStopCounter, renewed) while the SC or a queue

@@ -9,7 +9,7 @@ Every rule comes from the **2026 BRSCC MX-5 Championship regulations** and the *
 
 I'm using it to train for a real MX-5 Cup season, so the aim is realism over convenience.
 
-> **Status: v0.5.3, early development.** Expect rough edges. See the [roadmap](docs/ROADMAP.md).
+> **Status: v0.5.4, early development.** Expect rough edges. See the [roadmap](docs/ROADMAP.md).
 
 ## Features
 - **Marshal posts and flags:** posts are placed automatically from the track layout. A stopped car brings out yellow and double yellow; the track goes green after the incident; overtaking under yellow is penalised unless the place is given back.
