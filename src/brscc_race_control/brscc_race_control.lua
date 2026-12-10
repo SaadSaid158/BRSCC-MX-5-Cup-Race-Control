@@ -39,7 +39,7 @@ local scnRelease      -- likewise
 local clerkPanel      -- the Race Control window's Clerk calls
 local clerkAct        -- voids the session (any Clerk call or test scenario)
 
-local VERSION = "0.5.2"
+local VERSION = "0.5.3"
 SET.load()
 local sim = ac.getSim()
 local G = nil
@@ -323,6 +323,16 @@ local function loadSeason()
     local data = JSON.parse(io.load(seasonFile()))
     if type(data) == "table" and data.entries and data.rounds then s = data end
   end)
+  -- JSON can bring numbered tables back with text keys (a voided round leaves a gap): numbers again
+  if s then
+    for _, k in ipairs({ "rounds", "ppEvent" }) do
+      if type(s[k]) == "table" then
+        local t = {}
+        for key, v in pairs(s[k]) do t[tonumber(key) or key] = v end
+        s[k] = t
+      end
+    end
+  end
   return s
 end
 local function saveSeason(s) io.save(seasonFile(), JSON.stringify(s)) end
@@ -2004,12 +2014,14 @@ local function championshipUI()
   local held = 0
   for _ in pairs(s.rounds) do held = held + 1 end
   ui.header(("2026 championship - after %d round%s"):format(held, held == 1 and "" or "s"))
+  local final = SN.finished(s)
   for k, r in ipairs(SN.standings(s)) do
     if k > 12 then break end
-    ui.text(("%2d  %-24s %4d pts%s%s%s"):format(k, r.name, r.total,
-      r.total ~= r.raw and ("  (" .. r.raw .. " gross)") or "",
+    ui.text(("%2d  %-24s %4d pts  (net %d)%s%s"):format(k, r.name, final and r.total or r.gross, r.total,
       r.masters and "  M" or "", r.rookie and "  R" or ""))
   end
+  ui.textColored("Full standings, round by round and each driver's record: the BRSCC Championship window (app bar).",
+    rgbm(0.68, 0.71, 0.77, 1))
   local function leader(kind, label)
     local t = SN.trophy(s, kind)
     if t[1] then ui.text(("%s: %s, %d pts"):format(label, t[1].name, t[1].total)) end
@@ -2018,6 +2030,153 @@ local function championshipUI()
   leader("rookie", "Rookie Trophy (REGS 1.7.3)")
   local ex = SN.excluded(s)
   if #ex > 0 then ui.textWrapped("Not eligible for the next event: " .. table.concat(ex, ", ")) end
+end
+
+-- ── the Championship window (BRSCC Championship): standings, round by round, each driver's record, trophies ──
+local champ = { s = nil, at = -1e9, sel = nil }
+local function champSeason()
+  if os.time() - champ.at >= 2 then champ.s, champ.at = loadSeason(), os.time() end   -- the file, every 2 s at most
+  return champ.s
+end
+local MUTE, ME = rgbm(0.68, 0.71, 0.77, 1), rgbm(0.55, 0.8, 1, 1)
+local function isMe(s, name)
+  for _, e in ipairs(s.entries) do if e.name == name then return e.isPlayer end end
+  return false
+end
+-- a simple table: heads = { {"Pos", 40}, ... }; rows = { { cells..., me = bool }, ... }
+local function champTable(id, heads, rows, onClick)
+  ui.columns(#heads, false, id)
+  for k, h in ipairs(heads) do ui.setColumnWidth(k - 1, h[2]) end
+  for _, h in ipairs(heads) do ui.textColored(h[1], MUTE); ui.nextColumn() end
+  for i, row in ipairs(rows) do
+    for k = 1, #heads do
+      local cell = tostring(row[k] or "")
+      if k == 2 and onClick then
+        if ui.selectable(cell .. "##" .. id .. i, champ.sel == row[2]) then onClick(row) end
+      elseif row.me then ui.textColored(cell, ME)
+      elseif row.mute and row.mute[k] then ui.textColored(cell, MUTE)
+      else ui.text(cell) end
+      ui.nextColumn()
+    end
+  end
+  ui.columns(1)
+end
+
+local function champStandings(s, rows, final)
+  local hist = SN.history(s)
+  local held = hist.rounds
+  local prevR = held[#held - 1]
+  local netShown = #held > R.points.dropLowest      -- with 3 rounds or fewer every round would be "dropped"
+  local out = {}
+  for k, r in ipairs(rows) do
+    local move = ""
+    local was = prevR and hist.pos[r.name] and hist.pos[r.name][prevR]
+    if was and was ~= k then move = was > k and ("+" .. (was - k)) or tostring(was - k) end
+    local tags = (r.masters and "M " or "") .. (r.rookie and "R" or "")
+    local wins = r.allPlaces and r.allPlaces[1] or 0
+    out[#out + 1] = { k, r.name, tags, final and r.total or r.gross, final and r.gross or (netShown and r.total or "-"),
+      r.penaltyPoints > 0 and r.penaltyPoints or "",
+      wins > 0 and wins or "", move, me = isMe(s, r.name) }
+  end
+  champTable("champStand", { { "Pos", 40 }, { "Driver", 190 }, { "", 34 }, { final and "Net" or "Points", 64 },
+    { final and "Gross" or "Net", 56 }, { "PP", 34 }, { "Wins", 44 }, { "Move", 50 } }, out,
+    function(row) champ.sel = row[2] end)
+  ui.textColored(final and "Final standings: best rounds less the 3 lowest (REGS 1.6.2), penalty points x3 off (REGS 4.2.4)."
+    or "During the season: gross points less penalty points x3 (REGS 4.2.4); Net = with the 3 lowest dropped (REGS 1.6.2), " ..
+    "the final score (ranking OURS). M = Masters, R = Rookie (REGS 1.4.1).", MUTE)
+end
+
+local function champRounds(s)
+  local hist = SN.history(s)
+  ui.textColored("Finishing place in each round (dropped rounds in grey), then the championship position after each round.", MUTE)
+  local heads = { { "Driver", 170 } }
+  for _, r in ipairs(hist.rounds) do heads[#heads + 1] = { "R" .. r, 38 } end
+  local rows, posRows = {}, {}
+  for _, st in ipairs(SN.standings(s)) do
+    local rec = SN.record(s, st.name)
+    local me = isMe(s, st.name)
+    local row, prow = { st.name, me = me, mute = {} }, { st.name, me = me }
+    for k, rd in ipairs(rec.rounds) do
+      row[k + 1] = rd.place
+      if rd.dropped then row.mute[k + 1] = true end
+      prow[k + 1] = hist.pos[st.name] and hist.pos[st.name][rd.round] or ""
+    end
+    rows[#rows + 1], posRows[#posRows + 1] = row, prow
+  end
+  local hScroll = type(ui.WindowFlags) == "table" and ui.WindowFlags.HorizontalScrollbar or 0
+  ui.childWindow("champRoundsScroll", vec2(0, 0), false, hScroll, function()
+    champTable("champRes", heads, rows)
+    ui.separator()
+    ui.textColored("Championship position after each round", MUTE)
+    champTable("champPos", heads, posRows)
+  end)
+end
+
+local function champDriver(s)
+  local names = {}
+  for _, r in ipairs(SN.standings(s)) do names[#names + 1] = r.name end
+  if not champ.sel then for _, e in ipairs(s.entries) do if e.isPlayer then champ.sel = e.name end end end
+  champ.sel = champ.sel or names[1]
+  ui.combo("##champDriver", champ.sel or "", 0, function()
+    for _, n in ipairs(names) do if ui.selectable(n, n == champ.sel) then champ.sel = n end end
+  end)
+  local rec = champ.sel and SN.record(s, champ.sel)
+  if not rec then return end
+  ui.text(("P%d in the championship · %d points (net %d) · %d win%s · %d podium%s · best finish %s"):format(rec.position,
+    SN.finished(s) and rec.total or (rec.raw - R.points.penaltyPointMultiplier * rec.penaltyPoints), rec.total,
+    rec.wins, rec.wins == 1 and "" or "s", rec.podiums, rec.podiums == 1 and "" or "s", rec.bestPlace and ("P" .. rec.bestPlace) or "-"))
+  local tags = {}
+  if rec.masters then tags[#tags + 1] = "Masters Trophy" end
+  if rec.rookie then tags[#tags + 1] = "Rookie Trophy" end
+  if #tags > 0 then ui.textColored("Eligible: " .. table.concat(tags, ", ") .. " (REGS 1.4.1)", MUTE) end
+  ui.text(("Penalty points: %d of %d (NCR Ch.2 App.12)"):format(rec.penaltyPoints, R.penaltyPointReferral))
+  if rec.excluded then ui.textColored("Not eligible for the next event (penalty points or a Red Warning)", rgbm(0.95, 0.3, 0.25, 1)) end
+  for _, w in ipairs(rec.warnings) do
+    ui.textColored(("%s Warning - %s: %s"):format(w.warning == "red" and "Red" or "Yellow", w.eventName or ("event " .. w.event), w.reason),
+      w.warning == "red" and rgbm(0.95, 0.3, 0.25, 1) or rgbm(1, 0.62, 0.1, 1))
+  end
+  ui.separator()
+  local rows = {}
+  for _, rd in ipairs(rec.rounds) do
+    rows[#rows + 1] = { "R" .. rd.round, rd.eventName or "", rd.place, rd.points, rd.dropped and "dropped" or "",
+      mute = rd.dropped and { true, true, true, true, true } or nil }
+  end
+  champTable("champRec", { { "Round", 54 }, { "Event", 210 }, { "Place", 54 }, { "Points", 56 }, { "", 70 } }, rows)
+end
+
+local function champTrophies(s)
+  for _, t in ipairs({ { "masters", "Masters Trophy (45 or over, REGS 1.4.1 / 1.7.3)" }, { "rookie", "Rookie Trophy (REGS 1.4.1 / 1.7.3)" } }) do
+    ui.header(t[2])
+    local rows = {}
+    for k, r in ipairs(SN.trophy(s, t[1])) do
+      rows[#rows + 1] = { k, r.name, SN.finished(s) and r.total or r.gross, me = isMe(s, r.name) }
+    end
+    if #rows == 0 then ui.textColored("No eligible drivers in this field.", MUTE)
+    else champTable("champT" .. t[1], { { "Pos", 40 }, { "Driver", 220 }, { "Points", 70 } }, rows) end
+  end
+end
+
+function script.rcChampionship(dt)
+  if sim.isOnlineRace then ui.text("BRSCC Race Control is offline-only."); return end
+  local s = champSeason()
+  if not s then
+    ui.textWrapped("No 2026 season yet. Start one from the Race Control window (BRSCC meeting > 2026 championship).")
+    return
+  end
+  local held = #SN.held(s)
+  local ev = SN.currentEvent(s)
+  ui.text(("2026 BRSCC Mazda MX-5 Championship · %d of 20 rounds%s"):format(held,
+    ev and (" · next: " .. ev.name .. " (" .. ev.date .. ")") or " · season complete"))
+  local ex = SN.excluded(s)
+  if #ex > 0 then ui.textColored("Not eligible for the next event: " .. table.concat(ex, ", "), rgbm(0.95, 0.3, 0.25, 1)) end
+  if held == 0 then ui.textColored("No rounds raced yet.", MUTE); return end
+  local final = SN.finished(s)
+  ui.tabBar("champTabs", nil, function()
+    ui.tabItem("Standings", nil, function() champStandings(s, SN.standings(s), final) end)
+    ui.tabItem("Round by round", nil, function() champRounds(s) end)
+    ui.tabItem("Drivers", nil, function() champDriver(s) end)
+    ui.tabItem("Trophies", nil, function() champTrophies(s) end)
+  end)
 end
 
 local function meetingUI()

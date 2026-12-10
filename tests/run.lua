@@ -733,6 +733,35 @@ do
   eq("season: 3 penalty points isn't a referral", #SN.referred(s), 0)
   s.penaltyPoints.A = 12
   eq("season: 12 penalty points -> referred (NCR Ch.2 App.12 1.6)", SN.referred(s)[1], "A")
+  -- the championship window's data
+  eq("history: 5 rounds held", #SN.held(s), 5)
+  eq("history: each event's penalty points kept", s.ppEvent[1].Me, 3)
+  local hist = SN.history(s)
+  eq("history: after round 1, A leads on gross less Me's 3 penalty points x3 (100-9 < 98)", hist.pos.A[1], 1)
+  local after1 = SN.standingsAfter(s, 1)
+  eq("interim standings: one round held, nothing dropped from the ranking", after1[1].gross, 98)
+  eq("history: a position for every round", hist.pos.A[5] ~= nil, true)
+  local pp = 0
+  for _, row in ipairs(SN.standingsAfter(s, 3)) do if row.name == "Me" then pp = row.penaltyPoints end end
+  eq("history: event 1's penalty points apply from its rounds", pp, 3)
+  local rec = SN.record(s, "Me")
+  eq("record: one line per round", #rec.rounds, 5)
+  eq("record: the DSQ round shows DSQ", rec.rounds[2].place, "DSQ")
+  eq("record: wins (R1, R3, R4)", rec.wins, 3)
+  eq("record: podiums", rec.podiums, 4)
+  eq("record: the event name on each round", rec.rounds[4].eventName, "Oulton Park International")
+  eq("record: dropped rounds marked", rec.rounds[1].dropped or rec.rounds[3].dropped or rec.rounds[5].dropped, true)
+  eq("record: A is out of the next event (12 penalty points)", SN.record(s, "A").excluded, true)
+  eq("record: nobody by that name", SN.record(s, "Nobody"), nil)
+  local fin = { entries = { { name = "X" }, { name = "Y" } }, event = #RR.calendar + 1, finalEntrants = { X = true, Y = true },
+    penaltyPoints = {}, rounds = {} }
+  for r = 1, 5 do   -- X: 110, 110, 0, 0, 0 (gross 220, net 220); Y: 60 x5 (gross 300, net 120)
+    fin.rounds[r] = { event = 1, final = false, points = { X = r <= 2 and 110 or 0, Y = 60 }, dsq = {}, entrants = { X = true, Y = true }, pos = {} }
+  end
+  local f1 = SN.standings(fin)
+  eq("final standings rank by net (best rounds less the 3 lowest)", f1[1].name .. f1[1].total, "X220")
+  fin.event = 2
+  eq("mid-season standings rank by gross", SN.standings(fin)[1].name, "Y")
 end
 
 do -- contact judgement v2 (NCR Ch.12 App.7 1.5 / 1.8; docs/STEWARDING_V2.md)

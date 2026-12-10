@@ -44,8 +44,11 @@ function M.addMeeting(s, m)
     s.rounds[first + k - 1] = round
     ::nextRace::
   end
+  s.ppEvent = s.ppEvent or {}                     -- each event's penalty points, for the standings history
+  s.ppEvent[s.event] = {}
   for name, d in pairs(m.drivers or {}) do
     s.penaltyPoints[name] = (s.penaltyPoints[name] or 0) + (d.penaltyPoints or 0)
+    if (d.penaltyPoints or 0) > 0 then s.ppEvent[s.event][name] = d.penaltyPoints end
     DS.issue(s.dsp, name, d, s.event)
   end
   s.event = s.event + 1
@@ -99,11 +102,18 @@ function M.standings(s)
         if not dropped[r] then best[p] = (best[p] or 0) + 1 end
       end
     end
-    out[#out + 1] = { name = name, total = total, raw = raw, dropped = dropped, penaltyPoints = s.penaltyPoints[name] or 0,
+    local pp = s.penaltyPoints[name] or 0
+    out[#out + 1] = { name = name, total = total, raw = raw, dropped = dropped, penaltyPoints = pp,
+      gross = raw - R.points.penaltyPointMultiplier * pp,
       places = best, allPlaces = all, masters = e.masters or false, rookie = e.rookie or false }
   end
+  -- REGS 1.6.2 scores the championship as the best rounds less the 3 lowest. Mid-season the regs don't say how the
+  -- table reads (OURS): like club timing sheets, it ranks by gross points less the penalty-point deduction
+  -- (REGS 4.2.4), with the net (drops applied) beside it; once the season is over it ranks by the net.
+  local final = s.event and M.finished(s)
+  local function key(r) return final and r.total or r.gross end
   table.sort(out, function(a, b)
-    if a.total ~= b.total then return a.total > b.total end
+    if key(a) ~= key(b) then return key(a) > key(b) end
     local c = M.tieBreak(a, b)
     if c ~= 0 then return c < 0 end
     return a.name < b.name
@@ -122,6 +132,77 @@ function M.tieBreak(a, b)
     end
   end
   return 0
+end
+
+-- The rounds held so far, in order.
+function M.held(s)
+  local held = {}
+  for r in pairs(s.rounds) do held[#held + 1] = r end
+  table.sort(held)
+  return held
+end
+
+-- The standings as they stood after round r: only rounds up to r, and only the penalty points of events up to
+-- r's (a season file from before ppEvent was kept has its penalty points only from its last round on).
+function M.standingsAfter(s, r)
+  local held = M.held(s)
+  local sub = { entries = s.entries, rounds = {}, finalEntrants = s.finalEntrants, penaltyPoints = {} }
+  for _, k in ipairs(held) do if k <= r then sub.rounds[k] = s.rounds[k] end end
+  local ev = s.rounds[r] and s.rounds[r].event or 0
+  if s.ppEvent then
+    for e, pp in pairs(s.ppEvent) do
+      if e <= ev then for name, n in pairs(pp) do sub.penaltyPoints[name] = (sub.penaltyPoints[name] or 0) + n end end
+    end
+  elseif r == held[#held] then sub.penaltyPoints = s.penaltyPoints end
+  return M.standings(sub)
+end
+
+-- The championship position after every round: { rounds = {r...}, pos = { [name] = { [r] = place } } }
+function M.history(s)
+  local out = { rounds = M.held(s), pos = {} }
+  for _, e in ipairs(s.entries) do out.pos[e.name] = {} end
+  for _, r in ipairs(out.rounds) do
+    for k, row in ipairs(M.standingsAfter(s, r)) do
+      out.pos[row.name] = out.pos[row.name] or {}
+      out.pos[row.name][r] = k
+    end
+  end
+  return out
+end
+
+-- One driver's season. -> nil if not entered, else { name, position, total, raw, penaltyPoints, masters, rookie,
+-- rounds = { {round, event, eventName, place = "1".."NC"/"DSQ"/"-", points, dropped} }, wins, podiums, bestPlace,
+-- warnings = { {event, eventName, warning, reason} }, excluded = bool (can't race the next event) }
+function M.record(s, name)
+  local pos, row
+  for k, r in ipairs(M.standings(s)) do if r.name == name then pos, row = k, r end end
+  if not row then return nil end
+  local rec = { name = name, position = pos, total = row.total, raw = row.raw, penaltyPoints = row.penaltyPoints,
+    masters = row.masters, rookie = row.rookie, rounds = {}, wins = 0, podiums = 0, bestPlace = nil, warnings = {} }
+  for _, r in ipairs(M.held(s)) do
+    local rd = s.rounds[r]
+    local place
+    if rd.dsq[name] then place = "DSQ"
+    elseif rd.pos and rd.pos[name] then
+      local p = rd.pos[name]
+      place = tostring(p)
+      if p == 1 then rec.wins = rec.wins + 1 end
+      if p <= 3 then rec.podiums = rec.podiums + 1 end
+      if not rec.bestPlace or p < rec.bestPlace then rec.bestPlace = p end
+    elseif rd.entrants[name] then place = "NC"
+    else place = "-" end
+    rec.rounds[#rec.rounds + 1] = { round = r, event = rd.event, eventName = R.calendar[rd.event] and R.calendar[rd.event].name,
+      place = place, points = rd.points[name] or 0, dropped = row.dropped[r] or false }
+  end
+  for _, w in ipairs(s.dsp and s.dsp.log or {}) do
+    if w.name == name then
+      rec.warnings[#rec.warnings + 1] = { event = w.event, eventName = R.calendar[w.event] and R.calendar[w.event].name,
+        warning = w.warning, reason = w.reason }
+    end
+  end
+  for _, n in ipairs(M.excluded(s)) do if n == name then rec.excluded = true end end
+  rec.excluded = rec.excluded or false
+  return rec
 end
 
 -- The Masters Trophy (REGS 1.4.1: registered drivers 45 or over; 1.6.2: same scoring and drops) and the Rookie

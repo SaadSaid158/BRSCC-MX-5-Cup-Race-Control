@@ -79,8 +79,10 @@ Each milestone is a complete feature release.
   (this field of drivers, tagged for the Masters / Rookie trophies), then each calendar event in turn as a
   championship meeting (its race count, excluded drivers left out); a finished event's races become rounds;
   standings with drops, penalty-point deductions and NCR Ch.4 App.3 Art.4 tie-breaks; trophy leaders. Calendar
-  circuits not in AC run at the loaded track (OURS). Still to do: a proper championship window (history, each
-  driver's record).
+  circuits not in AC run at the loaded track (OURS). *2026-12-10 (v0.5.3, sim only):* the BRSCC Championship
+  window: standings (gross less penalty points mid-season, net with drops beside it; net once the season's over:
+  OURS, the regs only define the final score), round-by-round places and positions, each driver's record
+  (wins, podiums, penalty points, Driving Standards warnings, eligibility), Masters / Rookie tables.
 - The season file and the 2026 calendar.
 - Standings with the 3 worst scores dropped, and the ×3 deduction for penalty points (REGS 1.6, 4.2.4).
 - The Masters and Rookie trophies.

@@ -162,6 +162,12 @@ _G.ui = setmetatable({
     local y0, y1 = math.min(p1.y, p2.y), math.max(p3.y, p4.y)
     draws[#draws + 1] = ('<image href="%s/%s" x="%.1f" y="%.1f" width="%.1f" height="%.1f" preserveAspectRatio="none"/>'):format(dir, src, x0, y0, x1 - x0, y1 - y0)
   end,
+  text = function(t) _G.UI_LINES = _G.UI_LINES or {}; _G.UI_LINES[#_G.UI_LINES + 1] = tostring(t) end,
+  textColored = function(t) _G.UI_LINES = _G.UI_LINES or {}; _G.UI_LINES[#_G.UI_LINES + 1] = tostring(t) end,
+  textWrapped = function(t) _G.UI_LINES = _G.UI_LINES or {}; _G.UI_LINES[#_G.UI_LINES + 1] = tostring(t) end,
+  selectable = function(t) _G.UI_LINES = _G.UI_LINES or {}; _G.UI_LINES[#_G.UI_LINES + 1] = tostring(t) end,
+  childWindow = function(_, _, _, _, f) if f then f() end end,
+  header = function(t) _G.UI_LINES = _G.UI_LINES or {}; _G.UI_LINES[#_G.UI_LINES + 1] = tostring(t) end,
   checkbox = function(label) if _G.tickBox and label:find(_G.tickBox, 1, true) then _G.tickBox = nil; return true end end,
   button = function(label)
     _G.SEEN_BUTTONS = _G.SEEN_BUTTONS or {}; _G.SEEN_BUTTONS[label] = true
@@ -808,6 +814,33 @@ do
   check("race control off: no car touched in the next session", #touched == 0, table.concat(touched, ","))
   SET.set("raceControl", true)
   SESSION_START(); tick(1)
+end
+
+-- the Championship window (M5): a season with two rounds, every tab drawn
+do
+  local names = {}
+  for i = 0, N - 1 do names[i + 1] = { name = "Driver " .. i, isPlayer = i == 0, masters = i == 3, rookie = i == 4 } end
+  local rd = function(order, ev)
+    local r = { event = ev, final = false, points = {}, dsq = {}, entrants = {}, pos = {} }
+    for k, i in ipairs(order) do
+      local n = "Driver " .. i
+      r.points[n], r.entrants[n], r.pos[n] = math.max(0, 101 - k), true, k
+    end
+    return r
+  end
+  local season = { id = "2026", entries = names, event = 2, rounds = { rd({ 0, 1, 2, 3, 4, 5, 6, 7, 8, 9 }, 1), rd({ 1, 0, 2, 3, 4, 5, 6, 7, 8, 9 }, 1) },
+    penaltyPoints = { ["Driver 5"] = 2 }, finalEntrants = {}, ppEvent = { [1] = { ["Driver 5"] = 2 } },
+    dsp = { yellow = {}, red = {}, suspended = {}, log = { { name = "Driver 0", event = 1, warning = "yellow", reason = "2 contact penalties" } } } }
+  FILES[ac.getFolder(ac.FolderID.ACDocuments) .. "/brscc-race-control/seasons/active.json"] = JSON.stringify(season)
+  _G.UI_LINES = {}
+  os.time = (function(real) return function(...) return (real(...) or 0) + 10 end end)(os.time)   -- past the 2 s cache
+  local ok, err = pcall(script.rcChampionship, 0)
+  local txt = table.concat(_G.UI_LINES, " | ")
+  check("championship window: draws without an error", ok, err)
+  check("championship window: header with rounds and the next event", txt:find("2 of 20 rounds", 1, true) ~= nil, txt:sub(1, 200))
+  check("championship window: the player's record", txt:find("P1 in the championship", 1, true) ~= nil, txt:sub(1, 400))
+  check("championship window: a Yellow Warning on the record", txt:find("Yellow Warning", 1, true) ~= nil)
+  check("championship window: Masters and Rookie tables", txt:find("Driver 3", 1, true) ~= nil and txt:find("Rookie Trophy", 1, true) ~= nil)
 end
 
 -- HUD preview: every panel in Arrange mode (sample content), as laid out on a 1920x1080 screen
