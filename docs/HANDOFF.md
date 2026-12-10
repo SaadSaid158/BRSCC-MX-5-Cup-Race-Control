@@ -96,6 +96,9 @@ reference: open it when the task needs it.
   (red, black, BW, mechanical, stationary blue / oil) now stir in a breeze (wave 0.25, slower; OURS); waved ones
   keep the full wave, so the two still read differently. Tagged v0.5.4. Launch AC detached (Win32_Process Create):
   a Start-Process child died when the user ended Claude's task.
+- **2026-12-10 v0.5.5 (sim only):** every HUD panel fades in (0.25 s) and out (0.3 s, redrawing its last view)
+  via `hudWindow`'s panelState; panel-level fades multiply. Settings > Display > "Preview every signal": 17 signals
+  (flags, SC, Code 60, red, BW / mechanical / black, finish, the start boards and lights), 3 s each, display only.
 - **2026-12-05 NCR 2027 App.8 read (docs/NCR_RESEARCH.md 1a)** - 2.3 confirms release-at-once. Built (sim/unit only,
   NOT in-game): 2.7 a waved car goes round to the queue at R.sc.roundKmh (110, OURS) not catch-up pace; 2.8 an AI
   leaving the pit lane under the SC is held near the pit exit (setAIStopCounter, renewed) while the SC or a queue

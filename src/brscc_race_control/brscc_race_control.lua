@@ -39,7 +39,7 @@ local scnRelease      -- likewise
 local clerkPanel      -- the Race Control window's Clerk calls
 local clerkAct        -- voids the session (any Clerk call or test scenario)
 
-local VERSION = "0.5.4"
+local VERSION = "0.5.5"
 SET.load()
 local sim = ac.getSim()
 local G = nil
@@ -1477,6 +1477,7 @@ local function trackLimitsText(d, car)
     nx.action == "drive_through" or nx.action == "black"
 end
 
+local previewAt   -- Settings > Display > "Preview every signal": when it started (session clock)
 local function buildView()
   local me = ac.getCar(0)
   local L = sim.trackLengthM
@@ -1648,6 +1649,34 @@ local function buildView()
         or (r.behind and r.behind.value and ("%+.1f"):format(r.behind.value)) or nil,
       l3 = (not timed and sess.laps > 0) and ("L%d"):format(math.max(0, sess.laps - me.lapCount)) or nil }
   end
+  -- Settings > Display > "Preview every signal": each one in turn, 3 s apiece, over the live view (display only;
+  -- race control itself is untouched). Wording as the real signals use it.
+  if previewAt then
+    local PREVIEW = {
+      { lamps = { "yellow" }, title = "YELLOW", line1 = "Slow down · no overtaking", line2 = "Preview · NCR App.8 1.7e", post = 4 },
+      { lamps = { "yellow", "yellow" }, title = "DOUBLE YELLOW", line1 = "Slow down considerably · be ready to stop", line2 = "Preview · NCR App.8 1.7f", post = 5 },
+      { lamps = { "green" }, title = "GREEN", line1 = "All clear", line2 = "Preview · NCR App.8 1.7i", post = 6 },
+      { lamps = { "oil" }, title = "SLIPPERY SURFACE · WAVED", line1 = "Slippery surface imminent", line2 = "Preview · NCR App.8 1.7h", post = 7 },
+      { lamps = { "blue" }, title = "BLUE FLAG · WAVED", line1 = "A faster car is trying to pass: let it by", line2 = "Preview · NCR App.8 1.7c" },
+      { lamps = { "yellow", "sc" }, title = "SAFETY CAR", line1 = "No overtaking · close up behind the Safety Car", line2 = "Preview · NCR App.8 Art.2" },
+      { lamps = { "purple" }, title = "CODE 60", line1 = "60 km/h · no overtaking", line2 = "Preview · NCR App.8 Art.3" },
+      { lamps = { "red" }, title = "RED FLAG", line1 = "Slow down · no overtaking · return to the grid", line2 = "Preview · NCR App.8 1.7j" },
+      { lamps = { "bw", "number" }, number = G.numbers[0] or "?", title = "BLACK / WHITE", line1 = "Driving conduct warning", line2 = "Preview · NCR App.8 1.7l" },
+      { lamps = { "mechanical", "number" }, number = G.numbers[0] or "?", title = "MECHANICAL", line1 = "Pit next lap for repairs", line2 = "Preview · NCR App.8 1.7k" },
+      { lamps = { "black" }, number = G.numbers[0] or "?", title = "BLACK FLAG", line1 = "Pit next lap · report to the Clerk", line2 = "Preview · NCR App.8 1.7m" },
+      { lamps = { "chequered" }, title = "FINISHED · P1", line1 = "Best lap 1:15.118", line2 = "Preview · provisional" },
+      { start = { board = "1 MIN" } }, { start = { board = "30 SEC" } }, { start = { board = "5 SEC" } },
+      { start = { lights = "red" } }, { start = { lights = "out" } },
+    }
+    local k = math.floor((now - previewAt) / 3) + 1
+    if k > #PREVIEW then previewAt = nil
+    else
+      local p = PREVIEW[k]
+      if p.start then v.start = { board = p.start.board, lights = p.start.lights or "off" }; v.flag, v.postFlag, v.finish = nil, nil, nil
+      else v.flag, v.postFlag, v.finish, v.lineBoard = p, p, nil, nil end
+      v.ticker = { text = ("Signal preview %d of %d"):format(k, #PREVIEW), age = (now - previewAt) % 3 }
+    end
+  end
   return v
 end
 
@@ -1656,6 +1685,7 @@ end
 -- frame and shared.
 local arrange = false            -- show every panel with sample content, to place them (not saved)
 local viewCache, viewAt = nil, nil
+local panelState = {}   -- per HUD panel: shown last frame, its last view (for the fade-out)
 local function hudWindow(draw)
   if not G or not G.kind or sim.isOnlineRace or not ac.getCar(0) then return end
   local ok, err = pcall(function()
@@ -1665,9 +1695,27 @@ local function hudWindow(draw)
     local uiT = ui.time and ui.time()
     HC.now = type(uiT) == "number" and uiT or G.clock
     HC.motion = not SET.get("reduceMotion")
+    -- every panel fades in (0.25 s) when it appears and fades out (0.3 s) on its last content when it goes
+    local st = panelState[draw] or {}
+    panelState[draw] = st
+    if not st.shown then st.inAt = HC.now end
+    HC.alpha = HC.prog(HC.now - (st.inAt or HC.now), 0.25)
     local w, h = draw(viewCache, arrange)
+    if w then
+      st.shown, st.view, st.goneAt = true, viewCache, nil
+    elseif st.shown and st.view and HC.motion then
+      st.goneAt = st.goneAt or HC.now
+      local fade = 1 - HC.prog(HC.now - st.goneAt, 0.3)
+      if fade > 0 then
+        HC.alpha, HC.oy = fade, 0
+        w, h = draw(st.view, arrange)
+      end
+      if fade <= 0 or not w then st.shown, st.view, st.goneAt = false, nil, nil end
+    else
+      st.shown = false
+    end
     if w then ui.dummy(vec2(w, h + HC.oy)) end   -- + the AC-style title strip
-    HC.oy = 0
+    HC.oy, HC.alpha = 0, 1
   end)
   if not ok then
     G.hudErr = tostring(err)
@@ -1752,6 +1800,10 @@ function script.rcSettings(dt)
       radio("Race: realistic (flags at the post, boards at the line, pit board) [basic]", "hudMode", "race")
       ui.header("Size")
       slider("HUD scale", "hudScale", 0.6, 1.5, "%.2f")
+      ui.header("Look")
+      if ui.button(previewAt and "Previewing every signal..." or "Preview every signal (flags, boards, start lights; ~50 s)") then
+        previewAt = G and G.clock or 0
+      end
       ui.header("Layout")
       if ui.checkbox("Arrange panels: show every panel with sample content", arrange) then arrange = not arrange end
       check("Reduce motion (no animations: boards, flags and numbers change instantly)", "reduceMotion")

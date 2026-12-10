@@ -46,10 +46,11 @@ function M.flags(v, arrange)
     f = last.f
   else return end
   local key = f.title .. "|" .. table.concat(f.lamps, ",")
-  H.alpha = fade
+  local base = H.alpha
+  H.alpha = base * fade
   local w, h = H.flagStation(f, v.scale, v.t, H.since("flag", key))
   if f == DEMO.flag then H.sample(w) end
-  H.alpha = 1
+  H.alpha = base
   return w, h
 end
 
@@ -108,7 +109,8 @@ function M.messages(v, arrange)
   local w, h = inset + tagW + pad + tw + pad, 38 * s
   -- a new message: the tag wipes in, the words slide in after it, a light sweeps the tag once; the last 0.4 s fades
   local age = H.since("ticker", tk.text)
-  local fade = tk.age and (1 - H.prog(tk.age - 7.6, 0.4)) or 1
+  local base = H.alpha
+  local fade = base * (tk.age and (1 - H.prog(tk.age - 7.6, 0.4)) or 1)
   H.alpha = fade
   H.panel(w, h, "RACE CONTROL")
   local wipe = H.prog(age, 0.22)
@@ -121,7 +123,7 @@ function M.messages(v, arrange)
   local p = H.prog(age - 0.12, 0.3)
   H.alpha = fade * p
   H.text(tk.text, size, inset + tagW + pad - (1 - p) * 16 * s, 8 * s, C.ink)
-  H.alpha = 1
+  H.alpha = base
   if tk == DEMO.ticker then H.sample(w) end
   return w, h
 end

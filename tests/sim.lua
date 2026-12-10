@@ -843,6 +843,27 @@ do
   check("championship window: Masters and Rookie tables", txt:find("Driver 3", 1, true) ~= nil and txt:find("Rookie Trophy", 1, true) ~= nil)
 end
 
+-- Settings > Display > "Preview every signal": the flag panel runs through every signal, then stops
+do
+  _G.press = "Preview every signal (flags, boards, start lights; ~50 s)"; script.rcSettings(0)
+  local seen = {}
+  for _ = 1, math.ceil(52 / dt) do
+    tick(1)
+    local d = table.concat(draws, " ")
+    for _, w in ipairs({ "DOUBLE YELLOW", "SAFETY CAR", "RED FLAG", "BLACK / WHITE", "FINISHED", "30 SEC" }) do
+      if d:find(w, 1, true) then seen[w] = true end
+    end
+  end
+  local missing = {}
+  for _, w in ipairs({ "DOUBLE YELLOW", "SAFETY CAR", "RED FLAG", "BLACK / WHITE", "FINISHED", "30 SEC" }) do
+    if not seen[w] then missing[#missing + 1] = w end
+  end
+  check("signal preview: every signal drawn in turn", #missing == 0, table.concat(missing, ","))
+  tick(math.ceil(2 / dt))
+  check("signal preview: ends by itself", not table.concat(draws, " "):find("Signal preview", 1, true))
+  check("signal preview: no HUD error", _G.hudError == nil, _G.hudError)
+end
+
 -- HUD preview: every panel in Arrange mode (sample content), as laid out on a 1920x1080 screen
 if SNAP then
   _G.tickBox = "Arrange panels"; script.rcSettings(0)
