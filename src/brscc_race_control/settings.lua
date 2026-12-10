@@ -10,6 +10,7 @@ M.defaults = {
   hudMode = "practice",       -- "practice" = full information (mock-ups), "race" = realistic
   hudScale = 1.0,
   sounds = true,              -- a chime with each race control message to the player
+  reduceMotion = false,       -- Settings > Display: every HUD animation at its end state at once
   neutralisation = "sc",      -- "sc" (REGS 2.12), or "code60" / "fcy" when the event's Final Instructions allow
   standingStart = true,       -- REGS 2.5: the boards and jump-start check on AC's own grid start
   testDriver = false,         -- Settings > Testing: the AI drives the player car (remembered; warned every session)

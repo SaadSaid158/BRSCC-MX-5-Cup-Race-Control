@@ -147,10 +147,22 @@ _G.ui = setmetatable({
   dwriteDrawText = function(t, size, p, c)
     local bold = (fontStack[#fontStack] or ""):find("Bold")
     t = t:gsub("&", "&amp;"):gsub("<", "&lt;")
-    draws[#draws + 1] = ('<text x="%.1f" y="%.1f" font-size="%.1f" font-family="Barlow Condensed,Arial Narrow,Arial" font-weight="%s" fill="%s" dominant-baseline="hanging">%s</text>'):format(p.x, p.y, size, bold and 700 or 400, col(c), t)
+    draws[#draws + 1] = ('<text x="%.1f" y="%.1f" font-size="%.1f" font-family="Segoe UI,Arial" font-weight="%s" fill="%s" dominant-baseline="hanging">%s</text>'):format(p.x, p.y, size, bold and 700 or 400, col(c), t)
   end,
   drawQuadFilled = function(a, b, c, d, k) draws[#draws + 1] = ('<polygon points="%.1f,%.1f %.1f,%.1f %.1f,%.1f %.1f,%.1f" fill="%s"/>'):format(a.x, a.y, b.x, b.y, c.x, c.y, d.x, d.y, col(k)) end,
   drawLine = function(a, b, k, t) draws[#draws + 1] = ('<line x1="%.1f" y1="%.1f" x2="%.1f" y2="%.1f" stroke="%s" stroke-width="%.1f"/>'):format(a.x, a.y, b.x, b.y, col(k), t or 1) end,
+  drawImage = function(src, a, b)
+    local dir = os.getenv("HUD_IMAGES")   -- the app folder as a file URL, so previews show the real flag images
+    if dir then draws[#draws + 1] = ('<image href="%s/%s" x="%.1f" y="%.1f" width="%.1f" height="%.1f" preserveAspectRatio="none"/>'):format(dir, src, a.x, a.y, b.x - a.x, b.y - a.y) end
+  end,
+  drawImageQuad = function(src, p1, p2, p3, p4)   -- previews: the strip's bounding box (good enough for a still)
+    local dir = os.getenv("HUD_IMAGES")
+    if not dir then return end
+    local x0, x1 = math.min(p1.x, p4.x), math.max(p2.x, p3.x)
+    local y0, y1 = math.min(p1.y, p2.y), math.max(p3.y, p4.y)
+    draws[#draws + 1] = ('<image href="%s/%s" x="%.1f" y="%.1f" width="%.1f" height="%.1f" preserveAspectRatio="none"/>'):format(dir, src, x0, y0, x1 - x0, y1 - y0)
+  end,
+  checkbox = function(label) if _G.tickBox and label:find(_G.tickBox, 1, true) then _G.tickBox = nil; return true end end,
   button = function(label)
     _G.SEEN_BUTTONS = _G.SEEN_BUTTONS or {}; _G.SEEN_BUTTONS[label] = true
     if _G.press and label == _G.press then _G.press = nil; return true end
@@ -177,7 +189,7 @@ _G.clearDraws = function() draws = {} end
 _G.vec2 = function(x, y) return { x = x, y = y } end
 -- HUD windows draw from their own origin; the harness shifts every point by the window's place
 local OX, OY = 0, 0
-for _, k in ipairs({ "drawRectFilled", "drawRect", "drawTriangleFilled", "drawCircleFilled", "drawQuadFilled", "drawLine", "dwriteDrawText" }) do
+for _, k in ipairs({ "drawRectFilled", "drawRect", "drawTriangleFilled", "drawCircleFilled", "drawQuadFilled", "drawLine", "dwriteDrawText", "drawImage", "drawImageQuad" }) do
   local f = rawget(ui, k)
   rawset(ui, k, function(...)
     local a = { ... }
@@ -796,6 +808,14 @@ do
   check("race control off: no car touched in the next session", #touched == 0, table.concat(touched, ","))
   SET.set("raceControl", true)
   SESSION_START(); tick(1)
+end
+
+-- HUD preview: every panel in Arrange mode (sample content), as laid out on a 1920x1080 screen
+if SNAP then
+  _G.tickBox = "Arrange panels"; script.rcSettings(0)
+  tick(80)                                    -- let the boards finish dropping in
+  FRAME = 19; clearDraws(); drawWindows(); drawsSVG(SNAP .. "/arrange_all.svg", 1920, 1080)
+  _G.tickBox = "Arrange panels"; script.rcSettings(0)
 end
 
 print(("%d passed, %d failed"):format(pass, fail))

@@ -79,6 +79,14 @@ reference: open it when the task needs it.
   "BRSCC Start lights" window (red lights on together and out together, NCR App.6 6.13-6.14a; boards above),
   a chequered finish card for 15 s, and a synthesised chime with race control messages to the player (Settings >
   Display > Sound). Track mods researched for the 6 missing calendar circuits (user to download).
+- **2026-12-10 v0.5.2 (sim only): HUD motion.** One kit in `hud_common.lua` (UI clock, easing, change timers, panel
+  fade, rolling numbers; Settings > Display > Reduce motion turns it all off). Flags: boards unfold with a slight
+  overshoot, words follow, a flash, cleared signals fade out; flag images ripple like cloth ONLY where the NCR says
+  the signal is waved (App.8 1.7: yellow, double yellow, green, waved blue / oil; red held steady per Ch.13 App.2
+  4.18; black / BW / mechanical held; chequered waved = OURS). Start gantry: boards flip, reds come up together
+  with a glow, lights out instant, GO pops. Strip: sectors fill on a change, yellows breathe. Messages: tag wipe,
+  sweep, slide, fade-out. Timing: position / lap / times roll over, gained / lost arrow, new-lap glow. Pips flare,
+  pit-board lines slot in, results cascade. Check in-game: smoothness at frame rate, nothing distracting.
 - **2026-12-05 NCR 2027 App.8 read (docs/NCR_RESEARCH.md 1a)** - 2.3 confirms release-at-once. Built (sim/unit only,
   NOT in-game): 2.7 a waved car goes round to the queue at R.sc.roundKmh (110, OURS) not catch-up pace; 2.8 an AI
   leaving the pit lane under the SC is held near the pit exit (setAIStopCounter, renewed) while the SC or a queue

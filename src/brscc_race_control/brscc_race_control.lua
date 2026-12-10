@@ -39,7 +39,7 @@ local scnRelease      -- likewise
 local clerkPanel      -- the Race Control window's Clerk calls
 local clerkAct        -- voids the session (any Clerk call or test scenario)
 
-local VERSION = "0.5.1"
+local VERSION = "0.5.2"
 SET.load()
 local sim = ac.getSim()
 local G = nil
@@ -1558,7 +1558,7 @@ local function buildView()
   v.strip = { posts = G.map, segs = segs, cars = cars, me = me.splinePosition, postName = post }
 
   -- race control line (latest message, 8 s)
-  if G.ticker and now - (G.ticker.t or 0) < 8 then v.ticker = { text = G.ticker.text, col = G.ticker.col } end
+  if G.ticker and now - (G.ticker.t or 0) < 8 then v.ticker = { text = G.ticker.text, col = G.ticker.col, age = now - (G.ticker.t or 0) } end
 
   -- race info
   local sess = ac.getSession(sim.currentSessionIndex)
@@ -1650,7 +1650,11 @@ local function hudWindow(draw)
   if not G or not G.kind or sim.isOnlineRace or not ac.getCar(0) then return end
   local ok, err = pcall(function()
     if viewAt ~= G.clock or not viewCache then viewCache, viewAt = buildView(), G.clock end
-    HC.ctx, HC.oy = viewCache, 0
+    HC.ctx, HC.oy, HC.alpha = viewCache, 0, 1
+    -- the UI clock for animations (display only); the session clock where ui.time is missing
+    local uiT = ui.time and ui.time()
+    HC.now = type(uiT) == "number" and uiT or G.clock
+    HC.motion = not SET.get("reduceMotion")
     local w, h = draw(viewCache, arrange)
     if w then ui.dummy(vec2(w, h + HC.oy)) end   -- + the AC-style title strip
     HC.oy = 0
@@ -1740,6 +1744,7 @@ function script.rcSettings(dt)
       slider("HUD scale", "hudScale", 0.6, 1.5, "%.2f")
       ui.header("Layout")
       if ui.checkbox("Arrange panels: show every panel with sample content", arrange) then arrange = not arrange end
+      check("Reduce motion (no animations: boards, flags and numbers change instantly)", "reduceMotion")
       ui.header("Sound")
       check("Chime with race control messages to me", "sounds")
       ui.textWrapped("Each panel is its own app window: drag it where you want it, and switch it on or off " ..
