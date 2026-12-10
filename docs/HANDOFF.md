@@ -70,7 +70,15 @@ reference: open it when the task needs it.
   championship event" in the Race Control window, meeting -> `SN.addMeeting` at the end of its last session,
   standings (+ Masters / Rookie, REGS 1.4.1 / 1.7.3; AI tags OURS by name hash, player's in Settings > Rules),
   tie-breaks (NCR Ch.4 App.3 Art.4). The meeting -> season hand-off is only unit-tested; check it in-game.
-  NOTE: the app folder `apps/lua/brscc_race_control` was missing from AC on 2026-12-09 (removed since 12-07?).
+  NOTE: the app folder was missing on 2026-12-09: the user had disabled it in CM (apps/lua-off) for a non-BRSCC
+  race. Reinstalled 2026-12-10.
+- **2026-12-10 v0.5.1 (sim only):** Settings "Race control on" switch (off = a plain AC session from the next
+  session start; "Restart session now" button). HUD polish the user picked (B + C): car-number plates (timing,
+  results), a thin red rule under each title strip (OURS), gaps glide instead of jumping, new boards drop in with a
+  flash, the SC board is now black SC on white (NCR App.8 2.4; Ch.10 App.2 3.5f - it was drawn yellow), a new
+  "BRSCC Start lights" window (red lights on together and out together, NCR App.6 6.13-6.14a; boards above),
+  a chequered finish card for 15 s, and a synthesised chime with race control messages to the player (Settings >
+  Display > Sound). Track mods researched for the 6 missing calendar circuits (user to download).
 - **2026-12-05 NCR 2027 App.8 read (docs/NCR_RESEARCH.md 1a)** - 2.3 confirms release-at-once. Built (sim/unit only,
   NOT in-game): 2.7 a waved car goes round to the queue at R.sc.roundKmh (110, OURS) not catch-up pace; 2.8 an AI
   leaving the pit lane under the SC is held near the pit exit (setAIStopCounter, renewed) while the SC or a queue

@@ -16,7 +16,7 @@ local DEMO = {
     line2 = "Post 4 · incident 180 m ahead", post = 4 },
   ticker = { text = "Car 7 passed car 3 under yellow (Post 4) - give the place back" },
   race = { pos = 4, total = 10, lapText = "LAP 7 / 10", subText = "4 laps to go", aheadName = "ANEMA",
-    ahead = { value = 0.84 }, behindName = "KOLDERS", behind = { value = 1.2 }, last = "1:15.402", best = "1:15.118" },
+    ahead = { value = 0.84 }, aheadNo = "83", behindNo = "21", behindName = "KOLDERS", behind = { value = 1.2 }, last = "1:15.402", best = "1:15.118" },
   record = { tl = 2, tlText = "2 of 6 · next: +5 s", timePen = 0 },
   pit = { "P4", "-0.8", "L3" },
   results = { title = "RACE 1", sub = "PROVISIONAL · 10 LAPS",
@@ -31,12 +31,19 @@ local DEMO = {
 }
 
 -- ── flags ─────────────────────────────────────────────────────────────────────────────────
+-- a new board drops in (0.25 s) with a short flash (0.6 s); UI-only, keyed on the session clock
+local shown = { key = nil, at = 0 }
 function M.flags(v, arrange)
   local f
-  if v.mode == "race" then f = v.postFlag or v.lineBoard else f = v.flag end
+  if v.mode == "race" then f = v.postFlag or v.lineBoard or v.finish else f = v.finish or v.flag end
   if not f and arrange then f = DEMO.flag end
-  if not f then return end
-  local w, h = H.flagStation(f, v.scale, v.t)
+  if not f then shown.key = nil; return end
+  local key = f.title .. "|" .. table.concat(f.lamps, ",")
+  if key ~= shown.key then shown.key, shown.at = key, v.t or 0 end
+  local age = (v.t or 0) - shown.at
+  local e = math.min(1, age / 0.25)
+  e = 1 - (1 - e) * (1 - e)                     -- ease out
+  local w, h = H.flagStation(f, v.scale, v.t, e, math.max(0, 1 - age / 0.6))
   if f == DEMO.flag then H.sample(w) end
   return w, h
 end
@@ -98,10 +105,23 @@ function M.messages(v, arrange)
 end
 
 -- ── position and gaps, timing-screen style ───────────────────────────────────────────────
-local function gapText(g, sign)
-  if not g then return "" end
+-- gaps glide to each new reading instead of jumping (display only; the timing itself is untouched)
+local glide = {}
+local function smooth(key, target, t)
+  local gl = glide[key]
+  if not target then glide[key] = nil; return nil end
+  if not gl or math.abs(target - gl.v) > 3 or t < gl.t then gl = { v = target, t = t }; glide[key] = gl end
+  local dt = math.max(0, t - gl.t)
+  gl.v = gl.v + (target - gl.v) * math.min(1, dt * 6)
+  gl.t = t
+  return gl.v
+end
+
+local function gapText(g, sign, key, t)
+  if not g then if key then smooth(key, nil) end; return "" end
   if g.lapsDown then return ("%d LAP%s"):format(g.lapsDown, g.lapsDown > 1 and "S" or "") end
-  return sign .. ("%.2f"):format(g.value)
+  local val = key and smooth(key, g.value, t or 0) or g.value
+  return sign .. ("%.2f"):format(val)
 end
 
 function M.timing(v, arrange)
@@ -112,8 +132,8 @@ function M.timing(v, arrange)
   local w, pad, rowH = 300 * s, 14 * s, 30 * s
   local headH = 62 * s
   local rows = {
-    r.leader and { "AHEAD", "LEADER", "" } or { "AHEAD", (r.aheadName or ""):upper(), gapText(r.ahead, "-") },
-    { "BEHIND", (r.behindName or ""):upper(), gapText(r.behind, "+") },
+    r.leader and { "AHEAD", "LEADER", "" } or { "AHEAD", (r.aheadName or ""):upper(), gapText(r.ahead, "-", "a", v.t), r.aheadNo },
+    { "BEHIND", (r.behindName or ""):upper(), gapText(r.behind, "+", "b", v.t), r.behindNo },
     { "LAST", "", r.last or "-" },
     { "BEST", "", r.best or "-" },
   }
@@ -130,7 +150,9 @@ function M.timing(v, arrange)
   for k, row in ipairs(rows) do
     if k % 2 == 1 then H.rect(0, y, w, rowH, C.row) end
     H.text(row[1], 13 * s, pad, y + 8 * s, C.mute, F.label)
-    H.text(row[2], 17 * s, pad + 58 * s, y + 5 * s, C.ink)
+    local nx = pad + 58 * s
+    if row[4] then nx = nx + H.plate(row[4], nx, y + 6 * s, rowH - 12 * s) + 6 * s end
+    H.text(row[2], 17 * s, nx, y + 5 * s, C.ink)
     H.text(row[3], 20 * s, w - pad, y + 3 * s, C.ink, F.num, 1)
     y = y + rowH
   end
@@ -181,6 +203,36 @@ function M.pitBoard(v, arrange)
   return w, h
 end
 
+-- ── the start gantry: the boards, then the red lights on together and out together (NCR App.6 6.13-6.14) ──
+local DEMO_START = { board = "5 SEC", lights = "red" }
+function M.start(v, arrange)
+  local st = v.start or (arrange and DEMO_START)
+  if not st then return end
+  local s = v.scale
+  local n, lamp, gap, pad = 5, 26 * s, 8 * s, 14 * s
+  local w = pad * 2 + n * lamp + (n - 1) * gap
+  local boardH = 26 * s
+  local h = pad + boardH + 10 * s + lamp + pad
+  H.panel(w, h, "START")
+  local label = st.lights == "out" and "GO" or (st.greenLap and "GREEN FLAG LAP") or st.board
+  if label then
+    local bw = math.max(80 * s, H.measure(label, 18 * s, F.num) + 20 * s)
+    local bx = (w - bw) / 2
+    local onBoard = st.board and st.lights ~= "out"           -- a board held up (OURS: drawn white, black letters)
+    H.rect(bx, pad, bw, boardH, onBoard and C.white or C.row)
+    H.text(label, 18 * s, w / 2, pad + 1 * s, onBoard and C.black or (st.lights == "out" and C.green or C.ink), F.num, 0.5)
+  end
+  local y = pad + boardH + 10 * s
+  H.rect(pad - 6 * s, y - 6 * s, w - 2 * pad + 12 * s, lamp + 12 * s, C.black)
+  local on = st.lights == "red"
+  for k = 0, n - 1 do
+    local cx, cy = pad + k * (lamp + gap) + lamp / 2, y + lamp / 2 + H.oy
+    ui.drawCircleFilled(vec2(cx, cy), lamp / 2, on and C.red or rgbm(0.18, 0.18, 0.2, 1), 20)
+  end
+  if st == DEMO_START then H.sample(w) end
+  return w, h
+end
+
 -- ── results: the session's classification, and the meeting standings beside it ──────────
 function M.results(v, arrange)
   local rs = v.results or (arrange and DEMO.results)
@@ -213,7 +265,8 @@ function M.results(v, arrange)
       if i == 1 and r.dsq then col = C.red end
       if i == 6 and r.pen ~= "" then col = r.dsq and C.red or C.amber end
       local font = (i == 1 or i == 2 or i == 5 or i == 7) and F.num or F.body
-      H.text(vals[i] or "", 15 * s, c[3] and (x + c[2] * s - 6 * s) or (x + 6 * s), y + 2 * s, col, font, c[3] and 1 or 0)
+      if i == 2 and r.no then H.plate(r.no, x + 4 * s, y + 3 * s, rowH - 6 * s)
+      else H.text(vals[i] or "", 15 * s, c[3] and (x + c[2] * s - 6 * s) or (x + 6 * s), y + 2 * s, col, font, c[3] and 1 or 0) end
       x = x + c[2] * s
     end
     y = y + rowH

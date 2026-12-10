@@ -190,7 +190,7 @@ for _, k in ipairs({ "drawRectFilled", "drawRect", "drawTriangleFilled", "drawCi
 end
 -- a default layout, as a driver might place the panels on a 1920x1080 screen
 local WINDOWS = { { "rcWinFlags", 560, 24 }, { "rcWinStrip", 640, 180 }, { "rcWinMessages", 600, 258 },
-  { "rcWinTiming", 36, 640 }, { "rcWinRecord", 1584, 640 }, { "rcWinPitBoard", 1680, 340 }, { "rcWinResults", 640, 320 } }
+  { "rcWinTiming", 36, 640 }, { "rcWinRecord", 1584, 640 }, { "rcWinPitBoard", 1680, 340 }, { "rcWinResults", 640, 320 }, { "rcWinStart", 900, 300 } }
 _G.drawWindows = function()
   FRAME = (FRAME or 0) + 1
   for _, w in ipairs(WINDOWS) do
@@ -576,6 +576,11 @@ do
     for _, b in ipairs({ "1 MIN BOARD", "30 SEC BOARD", "5 SEC BOARD", "RED LIGHTS" }) do
       if d:find(b, 1, true) then seen[b] = true end
     end
+    local _, circles = d:gsub("<circle", "")
+    if d:find("RED LIGHTS", 1, true) and circles >= 5 then
+      seen.gantry = true
+      if SNAP and not snapped.gantry then snap("race_red_lights") end
+    end
     if left < 0.6 and not crept then cars[3].splinePosition = cars[3].splinePosition + 2 / L; crept = true end
     left = left - dt
   end
@@ -586,6 +591,7 @@ do
   for _, b in ipairs({ "1 MIN BOARD", "30 SEC BOARD", "5 SEC BOARD", "RED LIGHTS" }) do
     check("start: " .. b .. " shown on AC's countdown", seen[b] == true)
   end
+  check("start: the gantry's red lights drawn with the RED LIGHTS signal", seen.gantry == true)
   local log = table.concat(logs, " | ", nlog0 + 1)
   check("start: lights out", log:find("Lights out") ~= nil)
   check("start: jump start penalised (NCR App.6 Art.7)", log:find("Driver 3: %+10s time penalty %- false start") ~= nil,
@@ -776,6 +782,20 @@ do
   for i = 0, N - 1 do if cars[i].gentle then frozen = frozen + 1 end end
   check("red A: nothing left held after AC's restart (in-game the field sat frozen)", frozen == 0, frozen)
   ac.tryToRestartSession = nil
+end
+
+-- race control switched off in Settings: the next session runs as plain AC, nothing of ours touches a car
+do
+  local SET = require("settings")
+  SET.set("raceControl", false)
+  SESSION_START()
+  local c0 = #calls
+  tick(5)
+  local touched = {}
+  for k = c0 + 1, #calls do touched[#touched + 1] = calls[k][1] end
+  check("race control off: no car touched in the next session", #touched == 0, table.concat(touched, ","))
+  SET.set("raceControl", true)
+  SESSION_START(); tick(1)
 end
 
 print(("%d passed, %d failed"):format(pass, fail))

@@ -39,7 +39,7 @@ local scnRelease      -- likewise
 local clerkPanel      -- the Race Control window's Clerk calls
 local clerkAct        -- voids the session (any Clerk call or test scenario)
 
-local VERSION = "0.5.0"
+local VERSION = "0.5.1"
 SET.load()
 local sim = ac.getSim()
 local G = nil
@@ -110,12 +110,28 @@ local function sessionKind()
   return nil
 end
 
+-- a soft two-tone chime with each race control message to you (Settings > Display), at most one per 1.5 s
+local chimeEv, chimeAt = nil, -10
+local function chime()
+  if not SET.get("sounds") or not (ac.AudioEvent and ac.AudioEvent.fromFile) then return end
+  local now = G and G.clock or 0
+  if now - chimeAt < 1.5 and now >= chimeAt then return end
+  chimeAt = now
+  pcall(function()
+    if chimeEv then chimeEv:dispose() end    -- a non-looping file event is spent once played
+    chimeEv = ac.AudioEvent.fromFile({ filename = ac.getFolder(ac.FolderID.ScriptOrigin) .. "/sounds/chime.wav",
+      use3D = false, loop = false }, false)
+    chimeEv.volume = 0.5
+    chimeEv:start()
+  end)
+end
+
 local function say(text, toPlayer, illegal)
   G.messages[#G.messages + 1] = { t = sim.currentSessionTime, text = text }
   if #G.messages > 60 then table.remove(G.messages, 1) end
   G.log[#G.log + 1] = "[" .. fmtTime(sim.currentSessionTime) .. "] " .. text
   ac.log("BRSCC RC: " .. text)
-  if toPlayer then ac.setMessage("Race Control", text, illegal and "illegal" or nil, 7) end
+  if toPlayer then ac.setMessage("Race Control", text, illegal and "illegal" or nil, 7); chime() end
   G.ticker = { text = text, t = G.clock or 0, col = illegal and rgbm(1, 0.62, 0.1, 1) or nil }   -- amber: an offence
 end
 
@@ -185,6 +201,9 @@ local function init()
     G.drivers[i] = ST.newDriver(i)
     G.laps[i], G.tlLaps[i] = {}, {}
   end
+  -- switched off in Settings: the session runs as plain AC (no HUD, stewards, flags or AI overrides);
+  -- read once per session, so a change takes effect at the next session start
+  if not SET.get("raceControl") then G.off, G.kind = true, nil end
   if G.kind then
     if SET.get("testDriver") then say("TEST DRIVER ON - the AI drives your car (Settings > Testing to turn it off)", true, true) end
     say(("Briefing (%s): pit limit %d km/h. Yellow = slow, no overtaking until the green. " ..
@@ -675,6 +694,16 @@ function script.rcUpdate(dt)
     layoutTried = true
     CX.guard("layout", function() if applyLayout() > 0 then SET.set("layoutApplied", true) end end)
   end
+  if G and G.off then
+    -- race control off: nothing of ours may keep driving or slowing anyone
+    if testDriverApplied then CX.guard("testDriver", physics.setCarAutopilot, false, false); testDriverApplied = false end
+    if fieldOrig then
+      CX.guard("fieldPace", function() for i, lvl in pairs(fieldOrig) do physics.setAILevel(i, lvl) end end)
+      fieldOrig = nil
+    end
+    CX.guard("update", update, dt)
+    return
+  end
   if testDriver ~= testDriverApplied then
     if CX.guard("testDriver", physics.setCarAutopilot, testDriver, false) then testDriverApplied = testDriver end
   end
@@ -861,6 +890,7 @@ update = function(dt)
         return
       end
       G.startDone, G.startView, G.gridRef = true, nil, nil
+      G.lightsOutAt = G.clock
       say("Lights out - race start", true)
     end)
   end
@@ -885,7 +915,7 @@ update = function(dt)
       end
       G.startView = SP.update(G.start, dt, { gridComplete = true })
       if G.startView.started then
-        G.startDone = true
+        G.startDone, G.lightsOutAt = true, G.clock
         for i in pairs(G.held) do physics.setGentleStop(i, false) end
         D.raceStarted(G.det, snap)               -- every car gets its grid-stall clock again
         say("Lights out - race start", true)
@@ -1254,6 +1284,7 @@ update = function(dt)
 
     if G.kind == "race" and car.isRaceFinished and not G.finished[i] then
       G.finished[i] = sim.currentSessionTime
+      if i == 0 then G.finishedAt = G.clock end
       G.finishLap = G.finishLap or {}
       G.finishLap[i] = car.lapCount
       ST.onFinish(d, ctx)
@@ -1550,10 +1581,10 @@ local function buildView()
     for _, c in ac.iterateCars() do
       if c.racePosition == me.racePosition - 1 then
         local g, down = GP.interval(G.gaps, c.index, 0)
-        r.aheadName, r.ahead = short(c.index), (g and { value = g }) or (down and { lapsDown = down }) or nil
+        r.aheadName, r.aheadNo, r.ahead = short(c.index), G.numbers[c.index], (g and { value = g }) or (down and { lapsDown = down }) or nil
       elseif c.racePosition == me.racePosition + 1 then
         local g, down = GP.interval(G.gaps, 0, c.index)
-        r.behindName, r.behind = short(c.index), (g and { value = g }) or (down and { lapsDown = down }) or nil
+        r.behindName, r.behindNo, r.behind = short(c.index), G.numbers[c.index], (g and { value = g }) or (down and { lapsDown = down }) or nil
       end
     end
   else
@@ -1571,11 +1602,24 @@ local function buildView()
         if db < L / 2 and (not bestB or db < bestB[1]) then bestB = { db, c.index } end
       end
     end
-    if bestA then r.aheadName, r.ahead = short(bestA[2]), { value = bestA[1] / spd } end
-    if bestB then r.behindName, r.behind = short(bestB[2]), { value = bestB[1] / spd } end
+    if bestA then r.aheadName, r.aheadNo, r.ahead = short(bestA[2]), G.numbers[bestA[2]], { value = bestA[1] / spd } end
+    if bestB then r.behindName, r.behindNo, r.behind = short(bestB[2]), G.numbers[bestB[2]], { value = bestB[1] / spd } end
   end
   r.last, r.best = lapTime(me.previousLapTimeMs), lapTime(CX.get(me, "bestLapTimeMs", nil))
+  r.no = G.numbers[0]
   v.race = r
+  -- the start gantry (NCR App.6: the red lights come on together and go out together), until 3 s after lights out
+  if G.kind == "race" and SET.get("standingStart") then
+    local sv = G.startView
+    if sv and not G.startDone then v.start = { board = sv.board, lights = sv.lights or "off", greenLap = sv.greenLap }
+    elseif G.lightsOutAt and G.clock - G.lightsOutAt < 3 then v.start = { lights = "out" } end
+  end
+  -- your finish: the chequered flag with your place, for 15 s after you take it
+  if G.finishedAt and G.clock - G.finishedAt < 15 and not (course or G.red) then
+    v.finish = { lamps = { "chequered" }, title = r.pos and ("FINISHED · P" .. r.pos) or "FINISHED",
+      line1 = r.best and ("Best lap " .. r.best) or "Return to the pit lane at reduced speed",
+      line2 = "Provisional · subject to the stewards" }
+  end
 
   -- driver's record
   local tlText, severe = trackLimitsText(d, me)
@@ -1623,7 +1667,7 @@ local LAYOUT = {
   ["BRSCC Flags"] = { 0.5, 0.03, true }, ["BRSCC Lap & sectors"] = { 0.5, 0.17, true },
   ["BRSCC Messages"] = { 0.5, 0.24, true }, ["BRSCC Timing"] = { 0.02, 0.60 },
   ["BRSCC Track limits & penalties"] = { 0.84, 0.60 }, ["BRSCC Pit board"] = { 0.86, 0.28 },
-  ["BRSCC Results"] = { 0.5, 0.40, true },
+  ["BRSCC Results"] = { 0.5, 0.40, true }, ["BRSCC Start lights"] = { 0.5, 0.30, true },
 }
 applyLayout = function(force)
   local ui_ = 1
@@ -1655,6 +1699,7 @@ function script.rcWinTiming() hudWindow(HP.timing) end
 function script.rcWinRecord() hudWindow(HP.record) end
 function script.rcWinPitBoard() hudWindow(HP.pitBoard) end
 function script.rcWinResults() hudWindow(HP.results) end
+function script.rcWinStart() hudWindow(HP.start) end
 
 -- Settings window ---------------------------------------------------------------------------
 local function radio(label, key, value)
@@ -1671,6 +1716,16 @@ end
 function script.rcSettings(dt)
   if sim.isOnlineRace then ui.text("BRSCC Race Control is offline-only."); return end
   ui.text(("BRSCC Race Control v%s"):format(VERSION))
+  if ui.checkbox("Race control on (off = a plain AC session: no HUD, stewards, flags or Safety Car)", SET.get("raceControl")) then
+    SET.set("raceControl", not SET.get("raceControl"))
+  end
+  if G and (G.off and true or false) == SET.get("raceControl") then
+    ui.textColored(SET.get("raceControl") and "Comes on at the next session start." or "Goes off at the next session start.",
+      rgbm(1, 0.8, 0.2, 1))
+    ui.sameLine()
+    if ui.button("Restart session now") then ac.tryToRestartSession() end
+  end
+  if G and G.off then return end
   if G and G.hudErr then ui.textColored("HUD error: " .. G.hudErr, rgbm(1, 0.3, 0.3, 1)) end
   for n = 1, math.min(3, #CX.errorOrder) do
     local k = CX.errorOrder[n]
@@ -1685,6 +1740,8 @@ function script.rcSettings(dt)
       slider("HUD scale", "hudScale", 0.6, 1.5, "%.2f")
       ui.header("Layout")
       if ui.checkbox("Arrange panels: show every panel with sample content", arrange) then arrange = not arrange end
+      ui.header("Sound")
+      check("Chime with race control messages to me", "sounds")
       ui.textWrapped("Each panel is its own app window: drag it where you want it, and switch it on or off " ..
         "from the app bar like any other app. CSP remembers where you put them.")
       if ui.button("Reset panel layout") then CX.guard("layout", applyLayout, true) end

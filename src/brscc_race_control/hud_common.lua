@@ -20,6 +20,7 @@ M.C = {
   yellow = rgbm(1, 0.84, 0, 1), green = rgbm(0.1, 0.7, 0.3, 1), black = rgbm(0, 0, 0, 1),
   white = rgbm(1, 1, 1, 1), seg = rgbm(1, 1, 1, 0.18), car = rgbm(0.85, 0.87, 0.9, 1),
   inset = rgbm(1, 1, 1, 0.05), plate = rgbm(1, 1, 1, 0.05),
+  stripe = rgbm(0.8, 0.07, 0.17, 1),          -- OURS: a thin championship-red rule under each title strip
 }
 local C = M.C
 
@@ -58,6 +59,7 @@ function M.panel(w, h, title)
   M.oy = 0
   ui.drawRectFilled(vec2(0, 0), vec2(w, th), C.strip, 0)
   ui.drawRectFilled(vec2(0, th), vec2(w, th + h), C.bg, 0)
+  ui.drawRectFilled(vec2(0, th - 2 * s), vec2(w, th), C.stripe, 0)
   if title then
     ui.pushDWriteFont(M.F.label)
     local tw = ui.measureDWriteText(title, 13 * s).x
@@ -86,6 +88,15 @@ function M.flag(kind, x, y, w, h)
   M.frame(x, y, w, h, rgbm(0, 0, 0, 0.5))
 end
 
+-- A race-number plate as on the cars: white, black numerals -> width
+function M.plate(num, x, y, h)
+  local txt = tostring(num or "?")
+  local w = math.max(h * 1.25, M.measure(txt, h * 0.8, M.F.num) + h * 0.4)
+  M.rect(x, y, w, h, C.white)
+  M.text(txt, h * 0.8, x + w / 2, y - h * 0.06, C.black, M.F.num, 0.5)
+  return w
+end
+
 -- A car-number board (shown with the black flag, a drive-through or black/white): black, white numerals.
 local function numberBoard(num, x, y, size)
   M.rect(x, y, size, size, C.black)
@@ -95,7 +106,8 @@ local function numberBoard(num, x, y, size)
 end
 
 -- The flag panel. f = { lamps = {kinds}, title, line1, line2, number, post } -> w, h
-function M.flagStation(f, s, t)
+function M.flagStation(f, s, t, e, flash)
+  e, flash = e or 1, flash or 0
   local fw, fh, gap, pad = 84 * s, 63 * s, 8 * s, 10 * s
   local kitW = 0
   for _, k in ipairs(f.lamps) do kitW = kitW + (k == "number" and fh or fw) + gap end
@@ -108,8 +120,11 @@ function M.flagStation(f, s, t)
   for _, k in ipairs(f.lamps) do
     if k == "number" then x = x + numberBoard(f.number or "?", x, pad, fh) + gap
     else
-      M.flag(k, x, pad, fw, fh)
-      if k == "sc" then M.text("SC", fh * 0.5, x + fw / 2, pad + fh * 0.2, C.black, M.F.num, 0.5) end
+      local bh = fh * e                           -- a new board drops in from the top edge
+      if k == "sc" then                           -- the SC board: black SC on white (NCR App.8 2.4; Ch.10 App.2 3.5f)
+        M.rect(x, pad, fw, bh, C.white); M.frame(x, pad, fw, bh, rgbm(0, 0, 0, 0.5))
+        if e > 0.6 then M.text("SC", fh * 0.55, x + fw / 2, pad + fh * 0.16, C.black, M.F.num, 0.5) end
+      elseif bh > 1 then M.flag(k, x, pad, fw, bh) end
       x = x + fw + gap
     end
   end
@@ -117,6 +132,7 @@ function M.flagStation(f, s, t)
   M.text(f.title, 24 * s, x, pad - 4 * s, C.ink, M.F.num)
   if f.line1 then M.text(f.line1, 15 * s, x, pad + 26 * s, C.ink) end
   if f.line2 then M.text(f.line2, 13 * s, x, pad + 46 * s, C.mute) end
+  if flash > 0 then M.rect(0, 0, w, h, rgbm(1, 1, 1, 0.3 * flash)) end
   return w, h
 end
 
