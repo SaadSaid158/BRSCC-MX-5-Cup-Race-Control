@@ -434,8 +434,10 @@ local function startChampEvent(season)
     { qualiMinutes = R.championship.qualiMinutes, raceLaps = R.championship.raceLaps, races = ev.races })
   nm.seasonEvent, nm.eventName = season.event, ev.name
   saveMeeting(nm)
+  G.meetingStarting = true
   relaunch(nm, nil)
 end
+
 
 -- The meeting this session belongs to (looked up once per session).
 local function meetingNow()
@@ -471,6 +473,26 @@ local function cmRoundCheck()
   end
   say(("Championship round: %s. To qualifying (REGS 2.3.3)."):format(ev.name), true)
   startChampEvent(season)
+end
+
+-- A race launched in the BRSCC Race Weekend mode (CM Quick Drive; extension/lua/new-modes/brscc_weekend, which sets
+-- '.brscc.mode'): a one-off meeting with this field, the race length chosen in CM, then qualifying first (OURS:
+-- R.championship.qualiMinutes). Not when a meeting is already running or a championship round has just started.
+local function modeWeekendCheck()
+  if G.modeChecked or G.kind ~= "race" or G.meetingStarting then return end
+  if ac.load(".brscc.mode") ~= "weekend" then return end   -- the mode script may load a frame later: asked again
+  G.modeChecked = true
+  if meetingNow() then return end
+  local ini = RI.parse(io.load(raceIniPath()) or "")
+  local entries = {}
+  for _, e in ipairs(RI.entries(ini)) do if e.name ~= SC_NAME then entries[#entries + 1] = e end end
+  local laps = tonumber(ini.sections.SESSION_0 and ini.sections.SESSION_0.LAPS) or tonumber(ini.sections.RACE and ini.sections.RACE.RACE_LAPS)
+  local nm = MT.new(os.date("%Y%m%d_%H%M%S") .. "_" .. G.trackId, G.trackId, entries,
+    { qualiMinutes = R.championship.qualiMinutes, raceLaps = (laps and laps > 0) and laps or R.championship.raceLaps })
+  say(("BRSCC Race Weekend: qualifying (%d min), then %d-lap races (REGS 2.3.3)."):format(nm.opts.qualiMinutes, nm.opts.raceLaps), true)
+  saveMeeting(nm)
+  G.meetingStarting = true
+  relaunch(nm, nil)
 end
 
 -- Case B (REGS 2.6.3) as a fresh race: AC's AI can't be re-gridded in a running session (seen in-game: cars
@@ -856,6 +878,7 @@ update = function(dt)
   local L = sim.trackLengthM
   local running = sim.isSessionStarted and sim.currentSessionTime > 0
   if G.kind == "race" and not running and not G.cmChecked then CX.guard("cmRound", cmRoundCheck) end
+  if G.kind == "race" and not running and not G.modeChecked then CX.guard("modeWeekend", modeWeekendCheck) end
   if G.kind == "race" and not running and not G.slots then
     pcall(function()
       local slots = {}

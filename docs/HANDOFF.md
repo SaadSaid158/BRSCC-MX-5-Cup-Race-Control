@@ -115,6 +115,12 @@ reference: open it when the task needs it.
   day: finished cars parking on the cool-down lap were called as incidents (yellows at Abbey); snap.finished now
   makes detect.lua treat them like retired cars (OURS). AC waits on its setup screen after every relaunch until
   Drive is pressed (fine for a driver; unattended tests must click it).
+- **2026-12-12 BRSCC Race Weekend mode (in-game):** `src/new-modes/brscc_weekend` (shipped to
+  `extension/lua/new-modes/` by package.sh) shows in CM Quick Drive > More > Custom modes. BASE_MODE=RACE,
+  PENALTIES=0, ALLOW_PHYSICS_ALTERATIONS=1 (race control needs the physics API), DISABLE_FLAGS=YELLOW, BLUE.
+  mode.lua sets `ac.store('.brscc.mode', 'weekend')`; `modeWeekendCheck` starts a one-off meeting with CM's race
+  laps and goes to qualifying. Seen working: meeting started, relaunched into qualifying, physics allowed, no errors.
+  The chime's audio event loads (confirmed in the CSP log). The CM championship now has AC penalties off too.
 - **2026-12-05 NCR 2027 App.8 read (docs/NCR_RESEARCH.md 1a)** - 2.3 confirms release-at-once. Built (sim/unit only,
   NOT in-game): 2.7 a waved car goes round to the queue at R.sc.roundKmh (110, OURS) not catch-up pace; 2.8 an AI
   leaving the pit lane under the SC is held near the pit exit (setAIStopCounter, renewed) while the SC or a queue

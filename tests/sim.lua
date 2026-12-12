@@ -46,6 +46,8 @@ end
 local function rec(name, ...) calls[#calls + 1] = { name, ... } end
 local messages, logs = {}, {}
 _G.ac = {
+  load = function(k) return (_G.STORE or {})[k] end,
+  store = function(k, v) _G.STORE = _G.STORE or {}; _G.STORE[k] = v end,
   FlagType = { None = 0, Start = 1, Caution = 2, Stop = 5, ReturnToPits = 8, FasterCar = 12, Finished = 13 },
   PenaltyType = { None = 0, MandatoryPits = 1, TeleportToPits = 2, SlowDown = 3, BlackFlag = 4 },
   SessionType = { Practice = 1, Qualify = 2, Race = 3 },
@@ -873,6 +875,27 @@ do
   tick(math.ceil(2 / dt))
   check("signal preview: ends by itself", not table.concat(draws, " "):find("Signal preview", 1, true))
   check("signal preview: no HUD error", _G.hudError == nil, _G.hudError)
+end
+
+-- the BRSCC Race Weekend mode (CM Quick Drive): its script sets '.brscc.mode'; a race launched in it, with no
+-- meeting running, becomes a meeting and goes to qualifying first. A plain race is left alone.
+do
+  local DOCS = ac.getFolder(ac.FolderID.ACDocuments)
+  local function fresh(mode)
+    FILES[DOCS .. "/brscc-race-control/meetings/active.json"] = nil
+    FILES[DOCS .. "/brscc-race-control/seasons/active.json"] = nil
+    _G.STORE = { [".brscc.mode"] = mode }
+    sim.raceSessionType, session.type, sim.isSessionFinished, sim.isSessionStarted = ac.SessionType.Race, ac.SessionType.Race, false, false
+    local r0 = #RESTARTS
+    SESSION_START(); tick(3)
+    return #RESTARTS > r0 and RESTARTS[#RESTARTS] or nil
+  end
+  local plain = fresh(nil)
+  check("mode: a plain race (no mode) is not turned into a meeting", plain == nil, plain and plain:sub(1, 80))
+  local text = fresh("weekend")
+  check("mode: a race in the BRSCC Race Weekend mode goes to qualifying", text ~= nil and text:find("NAME=Qualifying", 1, true) ~= nil,
+    text and text:sub(1, 120))
+  _G.STORE, sim.isSessionStarted = {}, true
 end
 
 -- HUD preview: every panel in Arrange mode (sample content), as laid out on a 1920x1080 screen

@@ -66,7 +66,8 @@ function M.build(season, installed, weatherIds)
     maxCars = #opp,
     -- CM's launch is only the ticket: a race, which race control turns into our qualifying before the start (a CM
     -- qualifying would roll into CM's own race afterwards, with AC's grid, not ours)
-    rules = { practice = 0, qualifying = 0, points = { 0 }, penalties = true, jumpstart = 0 },
+    -- AC's own penalties off: the stewards judge track limits, jump starts and contact, the same for every driver
+    rules = { practice = 0, qualifying = 0, points = { 0 }, penalties = false, jumpstart = 0 },
     opponents = opp,
     rounds = rounds,
   }

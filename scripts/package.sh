@@ -8,6 +8,9 @@ STAGE=$(mktemp -d)
 mkdir -p "$STAGE/apps/lua" dist
 cp -r src/brscc_race_control "$STAGE/apps/lua/"
 rm -f "$STAGE/apps/lua/brscc_race_control/data/tracks/.gitkeep"
+# the BRSCC Race Weekend mode (CM Quick Drive), a CSP new mode
+mkdir -p "$STAGE/extension/lua/new-modes"
+cp -r src/new-modes/brscc_weekend "$STAGE/extension/lua/new-modes/"
 rm -f "$OUT"
 # A Python that really runs: on Windows "python3" can be the Microsoft Store placeholder, which
 # prints a message and fails, so each candidate is tried before it's used.
@@ -20,10 +23,11 @@ if [ -z "$PY_BIN" ]; then echo "package.sh: no working Python found (tried pytho
 import os, sys, zipfile
 stage, out = sys.argv[1], os.path.abspath(sys.argv[2])
 with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
-    for root, _, files in os.walk(os.path.join(stage, "apps")):
-        for f in files:
-            p = os.path.join(root, f)
-            z.write(p, os.path.relpath(p, stage))
+    for top in ("apps", "extension"):
+        for root, _, files in os.walk(os.path.join(stage, top)):
+            for f in files:
+                p = os.path.join(root, f)
+                z.write(p, os.path.relpath(p, stage))
 PY
 rm -rf "$STAGE"
 echo "$OUT"
