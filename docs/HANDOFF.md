@@ -123,7 +123,9 @@ reference: open it when the task needs it.
   The chime's audio event loads (confirmed in the CSP log). The CM championship now has AC penalties off too.
 - **2026-12-12 calendar tracks:** installed and mapped: Oulton Park `rt_oulton_park/international22` (34 pits; the
   current International without the second chicane, not "Hislops"), Croft `croft` (26 pits), Anglesey
-  `angleseynew/angleseyinternational` (38 pits). Still missing: Snetterton 300, Donington Park National, Cadwell Park.
+  `angleseynew/angleseyinternational` (38 pits); Donington `doningtonpark2018/national` (Brun 2.02, 24 pits);
+  Cadwell `cadwell_park/fullcircuit` (Terra21 1.3, 18 pits). Still missing: Snetterton 300 (the user's download,
+  Snetterton_GSCEx_V1.1, is a GSC/rFactor track with no AC files: not installed).
 - **2026-12-05 NCR 2027 App.8 read (docs/NCR_RESEARCH.md 1a)** - 2.3 confirms release-at-once. Built (sim/unit only,
   NOT in-game): 2.7 a waved car goes round to the queue at R.sc.roundKmh (110, OURS) not catch-up pace; 2.8 an AI
   leaving the pit lane under the SC is held near the pit exit (setAIStopCounter, renewed) while the SC or a queue

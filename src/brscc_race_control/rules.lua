@@ -222,9 +222,10 @@ R.calendar = {
   { name = "Snetterton 300", date = "18-19 Apr", races = 3 },
   { name = "Oulton Park International", date = "9 May", races = 2, track = "rt_oulton_park_international22",
     cm = "rt_oulton_park-international22" },   -- the current International (no second chicane), not the older "Hislops"
-  { name = "Donington Park National", date = "6-7 Jun", races = 3 },
+  { name = "Donington Park National", date = "6-7 Jun", races = 3, track = "doningtonpark2018_national",
+    cm = "doningtonpark2018-national" },
   { name = "Croft", date = "11-12 Jul", races = 3, track = "croft", cm = "croft" },
-  { name = "Cadwell Park", date = "8-9 Aug", races = 3 },
+  { name = "Cadwell Park", date = "8-9 Aug", races = 3, track = "cadwell_park_fullcircuit", cm = "cadwell_park-fullcircuit" },
   { name = "Anglesey International", date = "12-13 Sep", races = 3, track = "angleseynew_angleseyinternational",
     cm = "angleseynew-angleseyinternational" },
   { name = "Silverstone International", date = "10-11 Oct", races = 3, final = true, track = "ks_silverstone_international",
