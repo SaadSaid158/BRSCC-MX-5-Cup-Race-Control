@@ -219,7 +219,7 @@ R.blue = {
 -- 2026 calendar, REGS 1.5 (7 events, 20 rounds). track: AC folder/layout when the circuit is installed.
 -- races: REGS 2.3.3, qualifying + 3 races per event, Oulton Park 2. final: the last event (REGS 1.6.2).
 R.calendar = {
-  { name = "Snetterton 300", date = "18-19 Apr", races = 3 },
+  { name = "Snetterton 300", date = "18-19 Apr", races = 3, track = "snetterton2011_300", cm = "snetterton2011-300" },
   { name = "Oulton Park International", date = "9 May", races = 2, track = "rt_oulton_park_international22",
     cm = "rt_oulton_park-international22" },   -- the current International (no second chicane), not the older "Hislops"
   { name = "Donington Park National", date = "6-7 Jun", races = 3, track = "doningtonpark2018_national",
