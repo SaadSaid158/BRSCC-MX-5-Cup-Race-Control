@@ -28,7 +28,7 @@ I'm using it to train for a real MX-5 Cup season, so the aim is realism over con
 1. You need Assetto Corsa, Content Manager and **Custom Shaders Patch** 0.2.11 or newer.
 2. Download the latest install zip from [Actions](../../actions) (open the newest run and download *install-zip*) or from [Releases](../../releases).
 3. Unzip it into your Assetto Corsa folder, the one containing `acs.exe`. It adds the app and the **BRSCC Race Weekend** mode (Content Manager > Drive > Quick > More).
-4. Get the car and the seven calendar circuits: **[docs/CONTENT.md](docs/CONTENT.md)** lists every mod, its authors and where to download it. The car's training physics are attached to each release.
+4. The car (Mazda MX-5 NA BRSCC 2026 Training) is attached to each release: unzip it into the same folder. The seven calendar circuits are other people's mods: **[docs/CONTENT.md](docs/CONTENT.md)** lists each one, its authors and where to download it.
 5. **Disable any other race-control or AI apps**, such as FIA-style race control apps. They fight over the AI and the flags.
 6. Start any **offline** session. The app runs automatically. Its windows are in the CSP app bar on the right of the screen, all named **BRSCC …**.
 
