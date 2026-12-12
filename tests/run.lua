@@ -188,6 +188,17 @@ do
   eq("cleared", D.isHazard(st, 3), false)
   h = tick({ spline = 0.4, speed = 30, wheelsOut = 4 }, 0.2)
   eq("slow off track = single", h[1] and h[1].severity, 1)
+  -- past the chequered flag: AC's AI parks on the cool-down lap (seen in-game 2026-12-12, yellows at Abbey)
+  local st3 = D.new()
+  local function tick3(sn, t) local hh; for _ = 1, math.floor(t / 0.1) do hh = D.hazards(st3, { [5] = sn }, 0.1) end; return hh end
+  tick3({ spline = 0.2, speed = 120, wheelsOut = 0 }, 1)
+  tick3({ spline = 0.25, speed = 0, wheelsOut = 0, finished = true }, 5)
+  eq("finished car stopped on track: no incident", D.isHazard(st3, 5), false)
+  tick3({ spline = 0.3, speed = 120, wheelsOut = 0 }, 1)
+  tick3({ spline = 0.31, speed = 0, wheelsOut = 0 }, 3)
+  eq("...the same car stopped before finishing is one", D.isHazard(st3, 5), true)
+  tick3({ spline = 0.31, speed = 0, wheelsOut = 0, finished = true }, 0.2)
+  eq("...and its hazard clears once it's classified as finished", D.isHazard(st3, 5), false)
   -- track limits: one breach per excursion
   local st2 = D.new()
   local s = { speed = 150, wheelsOut = 1 }

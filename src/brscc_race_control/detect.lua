@@ -1,5 +1,6 @@
 -- detect.lua: hazard (stopped / off-track car) and track-limit detection. Pure logic, no CSP API.
--- Input per car each frame: { spline=, speed=kmh, wheelsOut=0..4, inPit=bool, retired=bool }
+-- Input per car each frame: { spline=, speed=kmh, wheelsOut=0..4, inPit=bool, retired=bool, finished=bool }
+-- A finished car (past the chequered flag) is never a new hazard and clears one it had, like a retired car (OURS).
 local R = require("rules")
 
 local M = {}
@@ -40,7 +41,7 @@ function M.hazards(st, cars, dt)
       end
     end
     local sev = 0
-    if c.armed and not s.inPit and not s.retired then
+    if c.armed and not s.inPit and not s.retired and not s.finished then
       local off = s.wheelsOut >= Y.offTrackWheels
       if s.speed < Y.stoppedKmh then
         c.slowT = c.slowT + dt
@@ -61,7 +62,7 @@ function M.hazards(st, cars, dt)
       c.okT = 0
     elseif c.hazard > 0 then
       -- clear once it's driving normally again, or it's reached the pits / retired
-      if s.inPit or s.retired then
+      if s.inPit or s.retired or s.finished then
         c.hazard = 0
       elseif s.speed > Y.clearAboveKmh and s.wheelsOut < Y.offTrackWheels then
         c.okT = c.okT + dt

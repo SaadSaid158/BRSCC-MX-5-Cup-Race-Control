@@ -405,6 +405,17 @@ require("settings").set("hudMode", "practice")
 for i = 0, N - 1 do cars[i].isRaceFinished = true end
 sim.isSessionFinished = true
 tick(2)
+-- the cool-down lap: AC's AI parks after the flag; a finished car stopped on track is no incident (seen in-game
+-- 2026-12-12: yellows called for every car pulling up at Abbey)
+do
+  local n0 = #logs
+  for i = 1, 4 do cars[i].stopped = true end
+  tick(math.ceil(8 / dt))
+  local yellows = 0
+  for k = n0 + 1, #logs do if logs[k]:find("stopped/off", 1, true) then yellows = yellows + 1 end end
+  check("cool-down: finished cars parking raise no yellow flags", yellows == 0, yellows)
+  for i = 1, 4 do cars[i].stopped = false end
+end
 local saved = nil
 for _, c in ipairs(calls) do if c[1] == "save" and c[2]:match("%.txt$") then saved = c[3] end end
 check("report written", saved ~= nil)

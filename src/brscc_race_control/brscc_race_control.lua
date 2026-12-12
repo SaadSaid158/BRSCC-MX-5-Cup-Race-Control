@@ -878,7 +878,9 @@ update = function(dt)
     snap[i] = { spline = car.splinePosition, speed = car.speedKmh, wheelsOut = car.wheelsOutside,
       -- a car held on its grid slot (standing start, or parked on the grid under a red) is not an incident
       inPit = car.isInPitlane or ((G.held and G.held[i] and not G.startDone) or (G.red and G.red.held[i])) or false,
-      retired = car.isRetired, lap = car.lapCount, beyond = beyond, codes = codes }
+      retired = car.isRetired, lap = car.lapCount, beyond = beyond, codes = codes,
+      -- past the chequered flag (OURS): AC's AI pulls over and parks on the cool-down lap, which is no incident
+      finished = G.kind == "race" and (G.finished[i] ~= nil or CX.get(car, "isRaceFinished", false)) or false }
     -- excursion log (every time any wheel leaves AC's allowed area): for tuning track limits
     local out = (beyond or 0) > 0 or car.wheelsOutside > 0
     local e = G.exc[i]
