@@ -99,6 +99,18 @@ reference: open it when the task needs it.
 - **2026-12-10 v0.5.5 (sim only):** every HUD panel fades in (0.25 s) and out (0.3 s, redrawing its last view)
   via `hudWindow`'s panelState; panel-level fades multiply. Settings > Display > "Preview every signal": 17 signals
   (flags, SC, Code 60, red, BW / mechanical / black, finish, the start boards and lights), 3 s each, display only.
+- **2026-12-12 (CM integration, sim + in-game):** the season as a Content Manager championship (`cmchamp.lua`,
+  `Documents/Assetto Corsa/champs/brscc_mx5_2026.champ`, written at season start and by "Update the Content Manager
+  championship"). Format read from CM's source (gro-ove/actools) and seen working: track as `folder-layout`, weather
+  = index into the SORTED weather folders, numbers not names (a wrong type -> CM saves defaults OVER the file); CM
+  drops rounds whose track isn't installed. Seen in-game: CM launches a round as ONE AC launch; our relaunches are
+  "the same game carrying on" for CM (no "Race finished" until AC finally closes). FIXED: `ac.restartAssettoCorsa`
+  MERGES into race.ini, so CM's extra race session survived our qualifying relaunch; `restartWith` now writes the
+  whole file first (`RI.replaceRun`, unit-tested; seen working on two relaunches). CM's round is a race-only
+  "ticket": `cmRoundCheck` spots it (season running, next event's circuit, the season's drivers) and goes to our
+  qualifying. CM points zero; official standings = ours + `championship.html` (`champpage.lua`). Championship
+  sessions: R.championship (15 min / 10 laps, OURS). NOT DONE: the BRSCC Quick Drive (CSP new mode) - needs an
+  in-game test of how our app knows it runs inside the mode (ac.store flag from mode.lua?).
 - **2026-12-05 NCR 2027 App.8 read (docs/NCR_RESEARCH.md 1a)** - 2.3 confirms release-at-once. Built (sim/unit only,
   NOT in-game): 2.7 a waved car goes round to the queue at R.sc.roundKmh (110, OURS) not catch-up pace; 2.8 an AI
   leaving the pit lane under the SC is held near the pit exit (setAIStopCounter, renewed) while the SC or a queue

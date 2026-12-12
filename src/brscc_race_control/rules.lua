@@ -225,7 +225,21 @@ R.calendar = {
   { name = "Croft", date = "11-12 Jul", races = 3 },
   { name = "Cadwell Park", date = "8-9 Aug", races = 3 },
   { name = "Anglesey International", date = "12-13 Sep", races = 3 },
-  { name = "Silverstone International", date = "10-11 Oct", races = 3, final = true, track = "ks_silverstone_international" },
+  { name = "Silverstone International", date = "10-11 Oct", races = 3, final = true, track = "ks_silverstone_international",
+    cm = "ks_silverstone-international" },
+}
+-- cm: the round's track as Content Manager names it (track folder-layout), filled in as each circuit is installed.
+
+-- The season as a Content Manager championship (cmchamp.lua). Session lengths are each event's Final Instructions in
+-- real life (the 2026 regs set none): ours.
+R.championship = {
+  name = "BRSCC Mazda MX-5 Championship 2026",
+  car = "brscc_mazda_mx5_na_2026",   -- the championship car (the project's MX-5 NA mod)
+  qualiMinutes = 15,                 -- OURS
+  raceLaps = 10,                     -- OURS
+  weather = "4_mid_clear",           -- OURS: a default; an event may set its own
+  surface = 4,                       -- OURS: CM's "Fast" track state (a rubbered-in race weekend)
+  aiLevel = 95, aiAggression = 40,   -- OURS: used where an entry doesn't carry its own
 }
 
 R.season = {

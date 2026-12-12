@@ -22,6 +22,8 @@ local RF = require("redflag")
 local NT = require("neutral")
 local SR = require("sessionred")
 local SN = require("season")
+local CC = require("cmchamp")
+local CP = require("champpage")
 local RSC = require("rc_safetycar")
 local RRF = require("rc_redflag")
 local HC = require("hud_common")
@@ -39,7 +41,7 @@ local scnRelease      -- likewise
 local clerkPanel      -- the Race Control window's Clerk calls
 local clerkAct        -- voids the session (any Clerk call or test scenario)
 
-local VERSION = "0.5.5"
+local VERSION = "0.6.0"
 SET.load()
 local sim = ac.getSim()
 local G = nil
@@ -355,6 +357,16 @@ local function attachMeeting(trackId)
   if here ~= MT.current(m).name then return nil end
   return m
 end
+-- Relaunch AC into the next session. The whole race.ini is written first (RI.replaceRun): CSP's restart only
+-- merges, and a session or car left from the launch before (a CM championship's race) would otherwise survive.
+local function restartWith(text)
+  pcall(function()
+    local path = raceIniPath()
+    io.save(path, RI.replaceRun(io.load(path) or "", text))
+  end)
+  ac.restartAssettoCorsa(text)
+end
+
 local function relaunch(m, grid)
   local spec = MT.spec(m)
   -- competitors only: the Safety Car is never an entrant (race.ini may still carry one from a race)
@@ -377,12 +389,88 @@ local function relaunch(m, grid)
   end
   local text = RI.forSession(entries, grid, spec)
   ac.log("BRSCC RC meeting: relaunching into " .. MT.current(m).name)
-  ac.restartAssettoCorsa(text)
+  restartWith(text)
 end
+-- The championship page (champpage.lua): rewritten whenever the season changes.
+local function champPageFile() return ac.getFolder(ac.FolderID.ACDocuments) .. "/brscc-race-control/championship.html" end
+local function writeChampPage(season)
+  pcall(function()
+    io.createDir(ac.getFolder(ac.FolderID.ACDocuments) .. "/brscc-race-control")
+    io.save(champPageFile(), CP.html(season, os.date("%d %b %Y %H:%M")))
+  end)
+end
+
+-- ── the season in Content Manager (cmchamp.lua): Drive > Championships ──────────────────────────────────────────
+local function cmChampFile() return ac.getFolder(ac.FolderID.ACDocuments) .. "/champs/" .. CC.FILE_ID .. ".champ" end
+-- Write (or rewrite) the season's CM championship: its fixed grid and a round per installed calendar circuit.
+-- -> rounds written, events left out (circuit not installed). Nothing is written with no round (CM would choke).
+local function writeCmChampionship(season)
+  local tracksDir = ac.getFolder(ac.FolderID.ContentTracks)
+  local installed = {}
+  for _, ev in ipairs(R.calendar) do
+    if ev.cm then
+      local folder, layout = ev.cm:match("^(.*)%-([^%-]+)$")
+      local ok = layout and io.dirExists(tracksDir .. "/" .. folder .. "/" .. layout) or io.dirExists(tracksDir .. "/" .. ev.cm)
+      if ok then installed[ev.cm] = true end
+    end
+  end
+  local weathers = io.scanDir(ac.getFolder(ac.FolderID.Root) .. "/content/weather", "*") or {}
+  local champ, missing = CC.build(season, installed, weathers)
+  if #champ.rounds == 0 then return 0, missing end
+  io.createDir(ac.getFolder(ac.FolderID.ACDocuments) .. "/champs")
+  io.save(cmChampFile(), JSON.stringify(champ))
+  return #champ.rounds, missing
+end
+
+-- Start the season's next event as a championship meeting (REGS 2.3.3: qualifying, then the races), straight into
+-- qualifying. Session lengths from R.championship; drivers excluded from this event left out.
+local function startChampEvent(season)
+  local ev = SN.currentEvent(season)
+  local excl = {}
+  for _, n in ipairs(SN.excluded(season)) do excl[n] = true end
+  local entries = {}
+  for _, e in ipairs(season.entries) do if not excl[e.name] then entries[#entries + 1] = e end end
+  local nm = MT.new(os.date("%Y%m%d_%H%M%S") .. "_" .. G.trackId .. "_r" .. season.event, G.trackId, entries,
+    { qualiMinutes = R.championship.qualiMinutes, raceLaps = R.championship.raceLaps, races = ev.races })
+  nm.seasonEvent, nm.eventName = season.event, ev.name
+  saveMeeting(nm)
+  relaunch(nm, nil)
+end
+
 -- The meeting this session belongs to (looked up once per session).
 local function meetingNow()
   if not G.meetingChecked then G.meetingChecked = true; G.meeting = attachMeeting(G.trackId) end
   return G.meeting
+end
+
+-- A championship round launched from Content Manager: a race (CM's launch is only the ticket) at the season's next
+-- circuit with exactly the season's drivers, and no meeting running. Race control takes it to qualifying before the
+-- start. A one-off race there with other drivers (CM's random names) is left alone.
+local function cmRoundCheck()
+  if G.cmChecked or G.kind ~= "race" then return end
+  G.cmChecked = true
+  if meetingNow() then return end
+  local season = loadSeason()
+  if not season or SN.finished(season) then return end
+  local present = {}
+  for _, e in ipairs(RI.entries(RI.parse(io.load(raceIniPath()) or ""))) do present[e.name] = true end
+  local excl = {}
+  for _, n in ipairs(SN.excluded(season)) do excl[n] = true end
+  for _, e in ipairs(season.entries) do
+    if not excl[e.name] and not e.isPlayer and not present[e.name] then return end   -- not the season's grid
+  end
+  local ev = SN.currentEvent(season)
+  if ev.track ~= G.trackId then
+    for _, other in ipairs(R.calendar) do
+      if other.track == G.trackId then
+        say(("Championship: the next event is %s, not this circuit. Race control is off for the championship here.")
+          :format(ev.name), true)
+      end
+    end
+    return
+  end
+  say(("Championship round: %s. To qualifying (REGS 2.3.3)."):format(ev.name), true)
+  startChampEvent(season)
 end
 
 -- Case B (REGS 2.6.3) as a fresh race: AC's AI can't be re-gridded in a running session (seen in-game: cars
@@ -427,7 +515,7 @@ local function caseBRelaunch(red)
     counted = plan.counted, drivers = carry }))
   say(("Case B: part 1 counted to lap %d; the race restarts over %d laps from that order (REGS 2.6.3) - " ..
     "restarting the session"):format(plan.counted, plan.laps), true)
-  ac.restartAssettoCorsa(text)
+  restartWith(text)
   return true
 end
 -- The relaunched part 2 picks up what was carried (once, just after the relaunch, same track and session).
@@ -489,6 +577,7 @@ local function recordMeeting()
     local s = m.seasonEvent and loadSeason()
     if s and s.event == m.seasonEvent and SN.addMeeting(s, m) then
       saveSeason(s)
+      writeChampPage(s)
       say(("Championship: %s added (rounds %d-%d)"):format(m.eventName or "event", SN.firstRound(m.seasonEvent),
         SN.firstRound(m.seasonEvent) + m.opts.races - 1), true)
     end
@@ -766,6 +855,7 @@ update = function(dt)
   if G.kind == "race" and not G.caseBChecked then G.caseBChecked = true; CX.guard("caseBPickUp", caseBPickUp) end
   local L = sim.trackLengthM
   local running = sim.isSessionStarted and sim.currentSessionTime > 0
+  if G.kind == "race" and not running and not G.cmChecked then CX.guard("cmRound", cmRoundCheck) end
   if G.kind == "race" and not running and not G.slots then
     pcall(function()
       local slots = {}
@@ -2215,6 +2305,12 @@ function script.rcChampionship(dt)
     ui.textWrapped("No 2026 season yet. Start one from the Race Control window (BRSCC meeting > 2026 championship).")
     return
   end
+  if ui.button("Open the championship page") then
+    writeChampPage(s)
+    os.openURL("file:///" .. champPageFile():gsub("\\", "/"))
+  end
+  ui.sameLine()
+  ui.textColored("standings, calendar, trophies and penalties as a page", MUTE)
   local held = #SN.held(s)
   local ev = SN.currentEvent(s)
   ui.text(("2026 BRSCC Mazda MX-5 Championship · %d of 20 rounds%s"):format(held,
@@ -2257,7 +2353,12 @@ local function meetingUI()
         local entries = {}
         for _, e in ipairs(RI.entries(ini)) do if e.name ~= SC_NAME then entries[#entries + 1] = e end end
         SN.tagEntries(entries, SET.get("playerMasters"), SET.get("playerRookie"))
-        saveSeason(SN.new("2026", entries))
+        local s = SN.new("2026", entries)
+        saveSeason(s)
+        writeChampPage(s)
+        local n, missing = writeCmChampionship(s)
+        say(("2026 season started. In Content Manager: Drive > Championships > %s (%d of %d rounds; %d circuits not installed).")
+          :format(R.championship.name, n, #R.calendar, #missing), true)
       end
       ui.textWrapped("7 events, 20 rounds; best scores less the 3 lowest (REGS 1.5-1.6). The season keeps the same drivers.")
     elseif SN.finished(season) then
@@ -2271,14 +2372,15 @@ local function meetingUI()
       if me and excl[me] then
         ui.textWrapped("You can't race this event: excluded (penalty points referral or a Red Warning suspension).")
       elseif ui.button(("Start championship event: %s"):format(ev.name)) then
-        local entries = {}
-        for _, e in ipairs(season.entries) do if not excl[e.name] then entries[#entries + 1] = e end end
-        local nm = MT.new(os.date("%Y%m%d_%H%M%S") .. "_" .. G.trackId .. "_r" .. season.event, G.trackId, entries,
-          { qualiMinutes = meetQualiMin, raceLaps = meetRaceLaps, races = ev.races })
-        nm.seasonEvent, nm.eventName = season.event, ev.name
-        saveMeeting(nm)
-        relaunch(nm, nil)
+        startChampEvent(season)
       end
+      if ui.button("Update the Content Manager championship (after installing circuits)") then
+        local n, missing = writeCmChampionship(season)
+        say(("Content Manager championship updated: %d of %d rounds (%d circuits not installed). Restart CM to see it.")
+          :format(n, #R.calendar, #missing), true)
+      end
+      ui.textWrapped("Each round is also in Content Manager: Drive > Championships > " .. R.championship.name ..
+        ". Launch the next round there and race control takes it from the start.")
       if not ev.track then
         ui.textWrapped("This circuit isn't in AC yet: the event runs at the track loaded now (OURS).")
       end

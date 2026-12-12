@@ -694,6 +694,44 @@ do
   eq("trophies: never both", not (ents[2].masters and ents[2].rookie), true)
 end
 
+-- race.ini relaunch written whole (a CM championship launch left its race session behind, 2026-12-10) -------
+do
+  local RI = require("raceini")
+  local cm = table.concat({ "[RACE]", "TRACK=ks_silverstone", "CONFIG_TRACK=international", "CARS=11", "RACE_LAPS=10",
+    "[WEATHER]", "NAME=3_clear", "[CAR_0]", "MODEL=-", "[CAR_10]", "MODEL=bmw_1m", "DRIVER_NAME=Old",
+    "[SESSION_0]", "NAME=Qualifying", "TYPE=2", "[SESSION_1]", "NAME=Race", "TYPE=3", "LAPS=10" }, "\r\n")
+  local ours = table.concat({ "[RACE]", "CARS=3", "RACE_LAPS=3", "[CAR_0]", "MODEL=-", "[CAR_1]", "DRIVER_NAME=A",
+    "[CAR_2]", "DRIVER_NAME=B", "[SESSION_0]", "NAME=Race", "TYPE=3", "LAPS=3" }, "\r\n")
+  local out = RI.parse(RI.replaceRun(cm, ours))
+  eq("relaunch ini: CM's race session gone", out.sections.SESSION_1, nil)
+  eq("relaunch ini: our session in", out.sections.SESSION_0.NAME, "Race")
+  eq("relaunch ini: a car beyond ours gone", out.sections.CAR_10, nil)
+  eq("relaunch ini: [RACE] keeps the track", out.sections.RACE.TRACK .. "/" .. out.sections.RACE.CONFIG_TRACK, "ks_silverstone/international")
+  eq("relaunch ini: [RACE] takes our car count", out.sections.RACE.CARS, "3")
+  eq("relaunch ini: other sections kept", out.sections.WEATHER.NAME, "3_clear")
+  eq("relaunch ini: no stale keys in a replaced session", out.sections.SESSION_0.DURATION_MINUTES, nil)
+end
+
+-- the season as a CM championship (cmchamp.lua) ----------------------------------------------------------------
+do
+  local CC = require("cmchamp")
+  local season = { entries = {
+    { name = "Saad Said", isPlayer = true, keys = { MODEL = "-", SKIN = "02_red" } },
+    { name = "Tom Hadley", keys = { SKIN = "01_blue", NATION_CODE = "GBR", AI_LEVEL = "92", AI_AGGRESSION = "30" } },
+    { name = "Liam Doherty", keys = { SKIN = "05_x", NATION_CODE = "IRL" } } } }
+  local champ, missing = CC.build(season, { ["ks_silverstone-international"] = true }, { "3_clear", "1_heavy_fog", "4_mid_clear" })
+  eq("cm champ: the player first, as CM's PLAYER", champ.opponents[1].name, "PLAYER")
+  eq("cm champ: the season's grid, names kept", champ.opponents[2].name .. "/" .. champ.opponents[3].name, "Tom Hadley/Liam Doherty")
+  eq("cm champ: AI level a number (CM throws on text)", type(champ.opponents[2].aiLevel), "number")
+  eq("cm champ: only installed tracks become rounds", #champ.rounds, 1)
+  eq("cm champ: CM's track id", champ.rounds[1].track, "ks_silverstone-international")
+  eq("cm champ: weather as CM's sorted index (4_mid_clear = 2)", champ.rounds[1].weather, 2)
+  eq("cm champ: the 6 circuits not installed reported", #missing, 6)
+  eq("cm champ: CM's points zero (ours are official)", champ.rules.points[1] .. #champ.rules.points, "01")
+  eq("cm champ: AC's jump-start penalty off (our stewards judge it)", champ.rules.jumpstart, 0)
+  eq("cm champ: the calendar in the description", champ.description:find("Round 1: Snetterton 300", 1, true) ~= nil, true)
+end
+
 -- season (REGS 1.5-1.6) -------------------------------------------------------------------------------------
 do
   local MT, SN, RR = require("meeting"), require("season"), require("rules")
@@ -753,6 +791,11 @@ do
   eq("record: dropped rounds marked", rec.rounds[1].dropped or rec.rounds[3].dropped or rec.rounds[5].dropped, true)
   eq("record: A is out of the next event (12 penalty points)", SN.record(s, "A").excluded, true)
   eq("record: nobody by that name", SN.record(s, "Nobody"), nil)
+  local html = require("champpage").html(s, "test")
+  eq("page: standings with the drivers", html:find("<h2>Standings</h2>", 1, true) ~= nil and html:find(">Me<", 1, true) ~= nil, true)
+  eq("page: the calendar with each round's winner", html:find("R1 Me", 1, true) ~= nil, true)
+  eq("page: the next event marked", html:find("next: Donington Park National", 1, true) ~= nil, true)
+  eq("page: a referral shown (A at 12 penalty points)", html:find("referred (NCR Ch.2 App.12)", 1, true) ~= nil, true)
   local fin = { entries = { { name = "X" }, { name = "Y" } }, event = #RR.calendar + 1, finalEntrants = { X = true, Y = true },
     penaltyPoints = {}, rounds = {} }
   for r = 1, 5 do   -- X: 110, 110, 0, 0, 0 (gross 220, net 220); Y: 60 x5 (gross 300, net 120)

@@ -38,6 +38,36 @@ function M.serialise(sections)
   return table.concat(out, "\r\n")
 end
 
+-- The race.ini for a relaunch, written whole: the current file (track, weather, lighting...) with EVERY session
+-- and car section removed, then ours on top. CSP's restart merges into race.ini, so without this a session or a
+-- car from the launch before survives: launched from a CM championship (qualifying + race in one launch), CM's
+-- race came back after our qualifying (seen in-game 2026-12-10). Sections we give that aren't cars or sessions
+-- ([RACE]) are merged key by key, so [RACE] keeps TRACK, MODEL and the rest.
+function M.replaceRun(currentText, ourText)
+  local cur, ours = M.parse(currentText), M.parse(ourText)
+  local function runSection(name) return name:match("^SESSION_%d+$") or name:match("^CAR_%d+$") end
+  local out = {}
+  local function emit(name, kv)
+    local keys = {}
+    for k in pairs(kv) do keys[#keys + 1] = k end
+    table.sort(keys)
+    local list = {}
+    for _, k in ipairs(keys) do list[#list + 1] = { k, kv[k] } end
+    out[#out + 1] = { name, list }
+  end
+  local done = {}
+  for _, name in ipairs(cur.order) do
+    if not runSection(name) then
+      local kv = {}
+      for k, v in pairs(cur.sections[name]) do kv[k] = v end
+      for k, v in pairs(ours.sections[name] or {}) do kv[k] = v end
+      emit(name, kv); done[name] = true
+    end
+  end
+  for _, name in ipairs(ours.order) do if not done[name] then emit(name, ours.sections[name]) end end
+  return M.serialise(out)
+end
+
 local CAR_KEYS = { "MODEL", "MODEL_CONFIG", "SKIN", "SETUP", "DRIVER_NAME", "NATIONALITY", "NATION_CODE",
   "BALLAST", "RESTRICTOR", "AI_LEVEL", "AI_AGGRESSION" }
 
