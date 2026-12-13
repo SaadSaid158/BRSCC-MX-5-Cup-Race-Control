@@ -1,6 +1,6 @@
 # Handoff: BRSCC MX-5 Cup Race Control
 
-**Last updated:** 2026-12-01 (v0.3.3 + stewarding v2 on `main`, commit 2070e24).
+**Last updated:** 2026-12-13 (v0.6.0 released; v1.0 prep on `main`).
 **For:** the next Claude Code session on the user's Windows PC (desktop app, `windows-mcp` and `telemetrist` MCPs,
 GitHub plugin and `gh` available).
 
@@ -244,16 +244,17 @@ reference: open it when the task needs it.
 - Desktop control only inside AC, CM, the terminal and our folders. Ask before changing CM/AC settings.
 - Privacy: no usernames, personal paths or account details in commits.
 
-## 5. Next jobs, in order
-1. **Run `docs/TEST_PLAN_v0.4.0.md`** (needs the user at home or the PC free). The Safety Car drive-off is the
-   critical item. Fix anything that fails, re-check in-game, then bump to 0.4.0, package, push, tag (when the user
-   says).
-2. **Tune stewarding v2** from the decisions logged in that run (R.contact, R.conduct). Every decision is in the log
-   with its severity and reasons.
-3. **Try a pit-lane race start** for a real green-flag lap (FI: the lap from the assembly area is the green-flag lap).
-4. **Qualifying / practice:** REGS 2.3.4 marshal recovery (can't rejoin; laps not timed) and red flags (REGS 2.6.1:
-   cars to the pit lane). Both move cars: in-game check straight away.
-5. M5 championship window and Masters/Rookie trophies; M6 realistic HUD polish (`docs/ROADMAP.md`).
+## 5. Next jobs, in order (2026-12-13, towards v1.0)
+1. **In-game circuit checks (test driver):** done at Snetterton and Oulton (track-limit spots learnt and shipped in
+   `data/tracks/*_tl.json`). Still to run: Donington National, Croft, Cadwell Full Circuit, Anglesey International:
+   `scratchpad mkrace.py` pattern: a 3-lap MX-5 race, test driver on, then read the report's excursions CSV.
+2. **Marshal posts per circuit:** real post positions and names (the auto posts already take corner names from each
+   track's sections.ini where it has one).
+3. **Unseen in-game:** a timed (20-min) race end to end incl. a red flag in a timed race (Case C by time); SC 2.7
+   reduced speed and 2.8 pit-exit hold; pit-lane speeding; the chime being audible; the off switch; Developer mode.
+4. **M6:** light panels, briefing sheets / Final Instructions per round, weather and time of day per round, a
+   Championship window in the HUD's style, the empty "RACE CONTROL" box seen once at the start (unexplained).
+5. **v1.0:** the user's full-season run, `docs/TEST_PLAN_v1.0.md`.
 
 ## 6. Architecture
 ```
