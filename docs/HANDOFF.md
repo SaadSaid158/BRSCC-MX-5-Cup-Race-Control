@@ -245,9 +245,11 @@ reference: open it when the task needs it.
 - Privacy: no usernames, personal paths or account details in commits.
 
 ## 5. Next jobs, in order (2026-12-13, towards v1.0)
-1. **In-game circuit checks (test driver):** done at Snetterton and Oulton (track-limit spots learnt and shipped in
-   `data/tracks/*_tl.json`). Still to run: Donington National, Croft, Cadwell Full Circuit, Anglesey International:
-   `scratchpad mkrace.py` pattern: a 3-lap MX-5 race, test driver on, then read the report's excursions CSV.
+1. **In-game circuit checks (test driver), 2026-12-13:** all six new circuits raced (3-lap MX-5 races): loads, auto
+   posts with the tracks' own corner names, SC parks, no script errors. Track-limit spots learnt and shipped
+   (`data/tracks/*_tl.json`): Snetterton 1, Oulton 4, Donington 3, Croft 1, Cadwell 9, Anglesey 4. Cadwell is the
+   worst (361 excursions, 45 strikes before learning); Anglesey's AI went off after T3 once (reviews warned). NOT
+   verified: a second session at a circuit actually starting with its saved spots (AC stopped taking the Drive click).
 2. **Marshal posts per circuit:** real post positions and names (the auto posts already take corner names from each
    track's sections.ini where it has one).
 3. **Unseen in-game:** a timed (20-min) race end to end incl. a red flag in a timed race (Case C by time); SC 2.7
