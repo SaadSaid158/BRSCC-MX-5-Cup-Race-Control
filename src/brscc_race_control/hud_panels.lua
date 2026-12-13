@@ -367,4 +367,56 @@ function M.results(v, arrange)
   return w, h
 end
 
+-- ── the Championship window's standings, drawn in the HUD's style (drawn from y0 in the window) ──────────────────
+-- rows: { { pos, name, tags, points, net, pp, wins, move (+n gained / -n lost / 0), me } }; heads: column titles.
+function M.standings(rows, heads, s, y0, width)
+  s = s or 1
+  local pad, rowH = 12 * s, 24 * s
+  local cols = { { 40, 1 }, { 0, 0 }, { 72, 1 }, { 66, 1 }, { 76, 1 }, { 54, 1 }, { 60, 0.5 } }
+  local fixed = 0
+  for k, c in ipairs(cols) do if k ~= 2 then fixed = fixed + c[1] * s end end
+  local w = math.max(width or 0, 560 * s)
+  cols[2][1] = (w - 2 * pad - fixed) / s
+  local h = 28 * s + #rows * rowH + 8 * s
+  H.oy = y0
+  H.rect(0, 0, w, h, C.bg)
+  H.rect(0, 0, w, 26 * s, C.strip)
+  H.rect(0, 24 * s, w, 2 * s, C.stripe)
+  local x = pad
+  for k, c in ipairs(cols) do
+    local cw = c[1] * s
+    local ax = c[2] == 1 and (x + cw - 6 * s) or (c[2] == 0.5 and (x + cw / 2) or (x + 6 * s))
+    H.text(heads[k] or "", 12 * s, ax, 6 * s, C.title, F.label, c[2])
+    x = x + cw
+  end
+  local y = 28 * s
+  for i, r in ipairs(rows) do
+    if i % 2 == 1 then H.rect(0, y, w, rowH, C.row) end
+    if r.me then H.rect(0, y, 3 * s, rowH, C.stripe) end
+    x = pad
+    local vals = { tostring(r.pos), r.name, tostring(r.points), tostring(r.net), tostring(r.pp or ""), tostring(r.wins or "") }
+    for k = 1, 6 do
+      local cw, al = cols[k][1] * s, cols[k][2]
+      local ax = al == 1 and (x + cw - 6 * s) or (x + 6 * s)
+      local font = (k == 1 or k == 3) and F.num or F.body
+      H.text(vals[k], 15 * s, ax, y + 3 * s, r.me and rgbm(0.55, 0.8, 1, 1) or C.ink, font, al)
+      if k == 2 and r.tags and r.tags ~= "" then
+        H.text(r.tags, 11 * s, x + 6 * s + H.measure(r.name, 15 * s) + 8 * s, y + 6 * s, C.mute, F.label)
+      end
+      x = x + cw
+    end
+    -- places gained or lost since the round before: a small arrow and the number
+    local mv = r.move or 0
+    if mv ~= 0 then
+      local cx, cy, sz = x + cols[7][1] * s / 2 - 8 * s, y + rowH / 2, 5 * s
+      if mv > 0 then H.tri({ cx - sz, cy + sz * 0.6 }, { cx + sz, cy + sz * 0.6 }, { cx, cy - sz * 0.8 }, C.green)
+      else H.tri({ cx - sz, cy - sz * 0.6 }, { cx + sz, cy - sz * 0.6 }, { cx, cy + sz * 0.8 }, C.red) end
+      H.text(tostring(math.abs(mv)), 12 * s, cx + sz + 3 * s, y + 5 * s, mv > 0 and C.green or C.red, F.num)
+    end
+    y = y + rowH
+  end
+  H.oy = 0
+  return w, h
+end
+
 return M

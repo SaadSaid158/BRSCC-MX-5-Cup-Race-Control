@@ -723,6 +723,33 @@ do
   eq("relaunch ini: no stale keys in a replaced session", out.sections.SESSION_0.DURATION_MINUTES, nil)
 end
 
+-- conditions per round and time of day per session (OURS) ---------------------------------------------------
+do
+  local RR = require("rules")
+  eq("sun angle: 13:00 is 0", RR.sunAngle(13), 0)
+  eq("sun angle: 10:00 is -48 (CM's own default)", RR.sunAngle(10), -48)
+  eq("conditions: one per calendar round", #RR.conditions, #RR.calendar)
+  eq("time of day: qualifying before the races", RR.sessionTimes.qualifying < RR.sessionTimes.race1, true)
+end
+
+-- the meeting's Final Instructions (briefing.lua) ---------------------------------------------------------------
+do
+  local MT, BR = require("meeting"), require("briefing")
+  local ents = { { name = "Me", isPlayer = true, keys = {} }, { name = "A", keys = {} } }
+  local m = MT.new("b", "croft", ents, { qualiMinutes = 20, raceMinutes = 20, races = 3 })
+  m.seasonEvent = 4
+  local b = BR.build(m, { pitboxes = 26 })
+  eq("briefing: the championship round in the title", b.title, "Round 4: Croft")
+  local tt = table.concat(b.sections[1].lines, " | ")
+  eq("briefing: 20-minute qualifying", tt:find("Qualifying: 20 minutes", 1, true) ~= nil, true)
+  eq("briefing: race 2's grid from race 1 (REGS 2.3.3)", tt:find("Race 2: 20 minutes, grid from Race 1's result", 1, true) ~= nil, true)
+  eq("briefing: the timed-race finish explained", tt:find("leader crosses the line", 1, true) ~= nil, true)
+  local html = BR.html(b)
+  eq("briefing: the page has every section", select(2, html:gsub("<section>", "")), #b.sections)
+  local m2 = MT.new("b2", "x", ents, { raceLaps = 3, races = 2 })
+  eq("briefing: a one-off meeting says so", BR.build(m2).sub, "One-off meeting (not championship)")
+end
+
 -- track-limit spots that are a mod's racing line (tlzones.lua; Snetterton T2, 2026-12-13) ------------------
 do
   local TZ = require("tlzones")
@@ -760,13 +787,13 @@ do
     { name = "Saad Said", isPlayer = true, keys = { MODEL = "-", SKIN = "02_red" } },
     { name = "Tom Hadley", keys = { SKIN = "01_blue", NATION_CODE = "GBR", AI_LEVEL = "92", AI_AGGRESSION = "30" } },
     { name = "Liam Doherty", keys = { SKIN = "05_x", NATION_CODE = "IRL" } } } }
-  local champ, missing = CC.build(season, { ["ks_silverstone-international"] = true }, { "3_clear", "1_heavy_fog", "4_mid_clear" })
+  local champ, missing = CC.build(season, { ["ks_silverstone-international"] = true }, { "3_clear", "1_heavy_fog", "7_heavy_clouds", "4_mid_clear" })
   eq("cm champ: the player first, as CM's PLAYER", champ.opponents[1].name, "PLAYER")
   eq("cm champ: the season's grid, names kept", champ.opponents[2].name .. "/" .. champ.opponents[3].name, "Tom Hadley/Liam Doherty")
   eq("cm champ: AI level a number (CM throws on text)", type(champ.opponents[2].aiLevel), "number")
   eq("cm champ: only installed tracks become rounds", #champ.rounds, 1)
   eq("cm champ: CM's track id", champ.rounds[1].track, "ks_silverstone-international")
-  eq("cm champ: weather as CM's sorted index (4_mid_clear = 2)", champ.rounds[1].weather, 2)
+  eq("cm champ: Silverstone's October weather as CM's sorted index (7_heavy_clouds = 3)", champ.rounds[1].weather, 3)
   eq("cm champ: the 6 circuits not installed reported", #missing, 6)
   eq("cm champ: CM's points zero (ours are official)", champ.rules.points[1] .. #champ.rules.points, "01")
   eq("cm champ: AC's jump-start penalty off (our stewards judge it)", champ.rules.jumpstart, 0)

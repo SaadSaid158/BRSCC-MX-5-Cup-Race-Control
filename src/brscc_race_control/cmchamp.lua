@@ -45,7 +45,8 @@ function M.build(season, installed, weatherIds)
   local rounds, missing = {}, {}
   for i, ev in ipairs(R.calendar) do
     if ev.cm and installed[ev.cm] then
-      rounds[#rounds + 1] = { track = ev.cm, laps = C.raceLaps, weather = M.weatherIndex(weatherIds, ev.weather or C.weather),
+      local cond = R.conditions and R.conditions[i]
+      rounds[#rounds + 1] = { track = ev.cm, laps = C.raceLaps, weather = M.weatherIndex(weatherIds, cond and cond.weather or C.weather),
         surface = C.surface }
     else
       missing[#missing + 1] = i

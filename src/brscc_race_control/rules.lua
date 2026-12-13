@@ -236,6 +236,21 @@ R.calendar = {
 }
 -- cm: the round's track as Content Manager names it (track folder-layout), filled in as each circuit is installed.
 
+-- Conditions for each round (OURS: the regs set none): typical UK weather for the month, AC weather names, air in C.
+R.conditions = {
+  { weather = "6_mid_clouds", ambient = 12 },    -- Snetterton, April
+  { weather = "5_light_clouds", ambient = 15 },  -- Oulton Park, May
+  { weather = "3_clear", ambient = 19 },         -- Donington, June
+  { weather = "4_mid_clear", ambient = 20 },     -- Croft, July
+  { weather = "3_clear", ambient = 21 },         -- Cadwell Park, August
+  { weather = "5_light_clouds", ambient = 16 },  -- Anglesey, September
+  { weather = "7_heavy_clouds", ambient = 12 },  -- Silverstone, October
+}
+-- Time of day for each session (OURS, like a club timetable): qualifying in the morning, the races through the day.
+R.sessionTimes = { qualifying = 10.0, race1 = 12.5, race2 = 14.5, race3 = 16.0 }
+-- AC's sun angle for a time of day: 0 at 13:00, 16 degrees an hour (seen: -48 = 10:00, -40 = 10:30).
+function R.sunAngle(hours) return (hours - 13) * 16 end
+
 -- The season as a Content Manager championship (cmchamp.lua). The 2026 regs set no session lengths (each event's
 -- Final Instructions do); BRSCC's own series page gives the format: "a 20-minute qualifying session, followed by
 -- 3 x 20-minute races" (brscc.co.uk/formulae/mazda-mx-5-championship), matched by the 2025 Croft timetable.

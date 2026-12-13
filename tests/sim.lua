@@ -235,6 +235,7 @@ require("settings").set("standingStart", false)   -- scenarios 0-8 use AC's plai
 
 -- simple physics: cars move at min(base, AI cap); car 0 (player) is scripted -------------------
 local t, dt = 0, 0.05
+rawset(ui, "time", function() return t end)   -- the UI clock follows sim time (in AC it's ImGui's own clock)
 PRESTART, T0 = false, 0
 local function tick(n, f)
   for _ = 1, n do
@@ -875,6 +876,11 @@ do
   check("championship window: the player's record", txt:find("P1 in the championship", 1, true) ~= nil, txt:sub(1, 400))
   check("championship window: a Yellow Warning on the record", txt:find("Yellow Warning", 1, true) ~= nil)
   check("championship window: Masters and Rookie tables", txt:find("Driver 3", 1, true) ~= nil and txt:find("Rookie Trophy", 1, true) ~= nil)
+  clearDraws(); pcall(script.rcChampionship, 0)
+  local d = table.concat(draws, " ")
+  check("championship window: standings drawn in the HUD style (title row, a driver, the red rule)",
+    d:find(">POINTS<", 1, true) ~= nil and d:find(">Driver 1<", 1, true) ~= nil and d:find("rgba%(204,17,43") ~= nil)
+  if os.getenv("HUD_SNAPSHOTS") then drawsSVG(os.getenv("HUD_SNAPSHOTS") .. "/championship.svg", 900, 420) end
 end
 
 -- the season file is backed up on every save, and "Restore the previous save" puts the last one back

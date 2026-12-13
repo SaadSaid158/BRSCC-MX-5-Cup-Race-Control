@@ -25,6 +25,7 @@ local SN = require("season")
 local CC = require("cmchamp")
 local CP = require("champpage")
 local TZ = require("tlzones")
+local BR = require("briefing")
 local RSC = require("rc_safetycar")
 local RRF = require("rc_redflag")
 local HC = require("hud_common")
@@ -42,7 +43,7 @@ local scnRelease      -- likewise
 local clerkPanel      -- the Race Control window's Clerk calls
 local clerkAct        -- voids the session (any Clerk call or test scenario)
 
-local VERSION = "0.6.0"
+local VERSION = "0.6.1"
 SET.load()
 local sim = ac.getSim()
 local G = nil
@@ -439,7 +440,17 @@ local function relaunch(m, grid)
     if me then table.insert(g, math.min(slot, #g + 1), me) end
     grid = g
   end
-  local text = RI.forSession(entries, grid, spec)
+  -- a championship round's conditions and the session's time of day (R.conditions, R.sessionTimes; OURS)
+  local extra = {}
+  local cond = m.seasonEvent and R.conditions[m.seasonEvent]
+  local cur = MT.current(m)
+  local hours = cur and R.sessionTimes[cur.key]
+  if cond then
+    extra[#extra + 1] = { "WEATHER", { { "NAME", cond.weather } } }
+    extra[#extra + 1] = { "TEMPERATURE", { { "AMBIENT", cond.ambient }, { "ROAD", cond.ambient + 6 } } }
+  end
+  if hours then extra[#extra + 1] = { "LIGHTING", { { "SUN_ANGLE", ("%.2f"):format(R.sunAngle(hours)) }, { "TIME_MULT", 1 } } } end
+  local text = RI.forSession(entries, grid, spec, extra)
   ac.log("BRSCC RC meeting: relaunching into " .. MT.current(m).name)
   restartWith(text)
 end
@@ -1908,8 +1919,11 @@ local function hudWindow(draw)
     if viewAt ~= G.clock or not viewCache then viewCache, viewAt = buildView(), G.clock end
     HC.ctx, HC.oy, HC.alpha = viewCache, 0, 1
     -- the UI clock for animations (display only); the session clock where ui.time is missing
-    local uiT = ui.time and ui.time()
-    HC.now = type(uiT) == "number" and uiT or G.clock
+    -- a clock that keeps running while the sim is paused (AC's setup screen before Drive): the session clock stops
+    -- there, which froze a message's animation at its first frame (an empty "RACE CONTROL" box, seen 2026-12-13)
+    local okT, uiT = pcall(function() return ui.time() end)
+    if not (okT and type(uiT) == "number") then okT, uiT = pcall(function() return os.preciseClock() end) end
+    HC.now = (okT and type(uiT) == "number") and uiT or os.clock()
     HC.motion = not SET.get("reduceMotion")
     -- every panel fades in (0.25 s) when it appears and fades out (0.3 s) on its last content when it goes
     local st = panelState[draw] or {}
@@ -2343,21 +2357,24 @@ local function champStandings(s, rows, final)
   local netShown = #held > R.points.dropLowest      -- with 3 rounds or fewer every round would be "dropped"
   local out = {}
   for k, r in ipairs(rows) do
-    local move = ""
     local was = prevR and hist.pos[r.name] and hist.pos[r.name][prevR]
-    if was and was ~= k then move = was > k and ("+" .. (was - k)) or tostring(was - k) end
-    local tags = (r.masters and "M " or "") .. (r.rookie and "R" or "")
     local wins = r.allPlaces and r.allPlaces[1] or 0
-    out[#out + 1] = { k, r.name, tags, final and r.total or r.gross, final and r.gross or (netShown and r.total or "-"),
-      r.penaltyPoints > 0 and r.penaltyPoints or "",
-      wins > 0 and wins or "", move, me = isMe(s, r.name) }
+    out[#out + 1] = { pos = k, name = r.name, tags = (r.masters and "MASTERS " or "") .. (r.rookie and "ROOKIE" or ""),
+      points = final and r.total or r.gross, net = final and r.gross or (netShown and r.total or "-"),
+      pp = r.penaltyPoints > 0 and r.penaltyPoints or "", wins = wins > 0 and wins or "",
+      move = was and (was - k) or 0, me = isMe(s, r.name) }
   end
-  champTable("champStand", { { "Pos", 40 }, { "Driver", 190 }, { "", 34 }, { final and "Net" or "Points", 64 },
-    { final and "Gross" or "Net", 56 }, { "PP", 34 }, { "Wins", 44 }, { "Move", 50 } }, out,
-    function(row) champ.sel = row[2] end)
+  -- drawn with the HUD's kit, so the window matches the panels on track
+  local okC, cur = pcall(ui.getCursor)
+  if not (okC and cur and cur.y) then cur = vec2(0, 0) end
+  HC.ctx, HC.alpha, HC.motion = { scale = 1 }, 1, false
+  local okW, avail = pcall(ui.availableSpaceX)
+  local w, h = HP.standings(out, { "POS", "DRIVER", final and "NET" or "POINTS", final and "GROSS" or "NET", "PEN PTS", "WINS", "MOVE" },
+    1, cur.y, okW and avail or 600)
+  ui.dummy(vec2(w, h))
   ui.textColored(final and "Final standings: best rounds less the 3 lowest (REGS 1.6.2), penalty points x3 off (REGS 4.2.4)."
-    or "During the season: gross points less penalty points x3 (REGS 4.2.4); Net = with the 3 lowest dropped (REGS 1.6.2), " ..
-    "the final score (ranking OURS). M = Masters, R = Rookie (REGS 1.4.1).", MUTE)
+    or "During the season: points less penalty points x3 (REGS 4.2.4); Net = with the 3 lowest dropped (REGS 1.6.2), " ..
+    "the final score (ranking OURS). Masters and Rookie: REGS 1.4.1.", MUTE)
 end
 
 local function champRounds(s)
@@ -2562,6 +2579,25 @@ local function meetingUI()
     ui.textWrapped("When this session ends, its results go into the meeting and the next session is offered here.")
   end
   if m.seasonEvent then ui.text(("Championship event %d: %s"):format(m.seasonEvent, m.eventName or "")) end
+  -- the meeting's Final Instructions (briefing.lua), as a real round hands them out
+  local okName, trackName = pcall(function() return ac.getTrackName() end)
+  local pits
+  pcall(function()
+    local ev = m.seasonEvent and R.calendar[m.seasonEvent]
+    pits = ev and calendarPitboxes()[m.seasonEvent] or nil
+  end)
+  local b = BR.build(m, { trackName = okName and trackName or nil, pitboxes = pits, neutralisation = SET.get("neutralisation") })
+  ui.header("Final Instructions")
+  if ui.button("Open the Final Instructions") then
+    pcall(function()
+      local path = ac.getFolder(ac.FolderID.ACDocuments) .. "/brscc-race-control/final-instructions.html"
+      io.save(path, BR.html(b))
+      os.openURL("file:///" .. path:gsub("\\", "/"))
+    end)
+  end
+  for _, sec in ipairs(b.sections) do
+    if sec.heading == "Timetable" then for _, l in ipairs(sec.lines) do ui.textWrapped(l) end end
+  end
   if m.results.race1 then
     ui.header("Meeting standings")
     for k, st in ipairs(MT.standings(m)) do
