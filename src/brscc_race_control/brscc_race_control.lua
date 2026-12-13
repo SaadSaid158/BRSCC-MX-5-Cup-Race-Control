@@ -44,7 +44,7 @@ local scnRelease      -- likewise
 local clerkPanel      -- the Race Control window's Clerk calls
 local clerkAct        -- voids the session (any Clerk call or test scenario)
 
-local VERSION = "0.6.3"
+local VERSION = "0.6.4"
 SET.load()
 local sim = ac.getSim()
 local G = nil
@@ -513,13 +513,18 @@ local function saveTlZones()
   pcall(function() io.save(tlZonesFile(), JSON.stringify(G.tlz.zones)) end)
 end
 local function loadTlZones()
-  local zones = {}
+  local zones, seen = {}, {}
   for _, path in ipairs({ ac.getFolder(ac.FolderID.ScriptOrigin) .. "/data/tracks/" .. G.trackId .. "_tl.json", tlZonesFile() }) do
     pcall(function()
       local list = io.fileExists(path) and JSON.parse(io.load(path))
-      for _, z in ipairs(type(list) == "table" and list or {}) do zones[#zones + 1] = { from = tonumber(z.from), to = tonumber(z.to) } end
+      for _, z in ipairs(type(list) == "table" and list or {}) do
+        local from, to = tonumber(z.from), tonumber(z.to)
+        local key = tostring(from) .. "-" .. tostring(to)
+        if from and to and not seen[key] then seen[key] = true; zones[#zones + 1] = { from = from, to = to } end
+      end
     end)
   end
+  ac.log(("BRSCC RC: track-limit spots loaded: %d (racing line, treated as track)"):format(#zones))
   return zones
 end
 

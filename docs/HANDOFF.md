@@ -122,6 +122,9 @@ reference: open it when the task needs it.
   The flag station shows a flashing LED panel per signal, plus the marshal's yellow flag(s) at the incident post
   (NCR App.8 1.1, 1.6, 2.4); boards at the line stay boards. The Final Instructions say which applies. Not yet
   seen in-game.
+- **2026-12-13 saved track-limit spots reload (in-game, Cadwell):** a fresh session logged "track-limit spots
+  loaded: 9" at the first breach (shipped + saved files, duplicates dropped) and no strikes or new spots in the
+  next two minutes at corners that had struck all session before.
 - **2026-12-12 BRSCC Race Weekend mode (in-game):** `src/new-modes/brscc_weekend` (shipped to
   `extension/lua/new-modes/` by package.sh) shows in CM Quick Drive > More > Custom modes. BASE_MODE=RACE,
   PENALTIES=0, ALLOW_PHYSICS_ALTERATIONS=1 (race control needs the physics API), DISABLE_FLAGS=YELLOW, BLUE.
