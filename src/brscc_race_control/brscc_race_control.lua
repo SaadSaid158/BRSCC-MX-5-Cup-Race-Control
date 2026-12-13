@@ -206,6 +206,11 @@ local function init()
   -- switched off in Settings: the session runs as plain AC (no HUD, stewards, flags or AI overrides);
   -- read once per session, so a change takes effect at the next session start
   if not SET.get("raceControl") then G.off, G.kind = true, nil end
+  -- a timed race's length (BRSCC races are timed): the red-flag cases and the Case B restart need it
+  pcall(function()
+    local sec = RI.parse(io.load(ac.getFolder(ac.FolderID.ACDocuments) .. "/cfg/race.ini") or "").sections.SESSION_0
+    G.raceMinutes = sec and tonumber(sec.LAPS) == 0 and tonumber(sec.DURATION_MINUTES) or nil
+  end)
   if G.kind then
     if SET.get("testDriver") then say("TEST DRIVER ON - the AI drives your car (Settings > Testing to turn it off)", true, true) end
     say(("Briefing (%s): pit limit %d km/h. Yellow = slow, no overtaking until the green. " ..
@@ -337,7 +342,52 @@ local function loadSeason()
   end
   return s
 end
-local function saveSeason(s) io.save(seasonFile(), JSON.stringify(s)) end
+-- Every save keeps the one before it in seasons/history (the newest R.seasonBackups kept): a season is a year of
+-- racing, and one bad write must never lose it. "Restore the previous save" in the Championship window undoes one.
+local function seasonHistoryDir()
+  local dir = ac.getFolder(ac.FolderID.ACDocuments) .. "/brscc-race-control/seasons/history"
+  io.createDir(dir)
+  return dir
+end
+local function saveSeason(s)
+  pcall(function()
+    local old = io.load(seasonFile())
+    if old and #old > 0 then
+      io.save(seasonHistoryDir() .. "/" .. os.date("%Y%m%d_%H%M%S") .. ".json", old)
+      local list = io.scanDir(seasonHistoryDir(), "*.json") or {}
+      table.sort(list)
+      for k = 1, #list - 20 do io.deleteFile(seasonHistoryDir() .. "/" .. list[k]) end
+    end
+  end)
+  io.save(seasonFile(), JSON.stringify(s))
+end
+-- Put the newest backup back as the season (and drop that backup). -> true if there was one
+local function restoreSeason()
+  local list = io.scanDir(seasonHistoryDir(), "*.json") or {}
+  table.sort(list)
+  local last = list[#list]
+  if not last then return false end
+  local path = seasonHistoryDir() .. "/" .. last
+  io.save(seasonFile(), io.load(path))
+  io.deleteFile(path)
+  return true
+end
+
+-- Pit boxes at each installed calendar circuit (from its ui_track.json): the season grid's ceiling.
+local function calendarPitboxes()
+  local out, tracks = {}, ac.getFolder(ac.FolderID.ContentTracks)
+  for i, ev in ipairs(R.calendar) do
+    if ev.cm then
+      local folder, layout = ev.cm:match("^(.*)%-([^%-]+)$")
+      local path = layout and (tracks .. "/" .. folder .. "/ui/" .. layout .. "/ui_track.json") or (tracks .. "/" .. ev.cm .. "/ui/ui_track.json")
+      pcall(function()
+        local d = JSON.parse(io.load(path))
+        out[i] = tonumber(d and d.pitboxes)
+      end)
+    end
+  end
+  return out
+end
 local function saveMeeting(m)
   local dir, text = meetingDir(), JSON.stringify(m)
   io.save(dir .. "/" .. m.id .. ".json", text)
@@ -431,7 +481,8 @@ local function startChampEvent(season)
   local entries = {}
   for _, e in ipairs(season.entries) do if not excl[e.name] then entries[#entries + 1] = e end end
   local nm = MT.new(os.date("%Y%m%d_%H%M%S") .. "_" .. G.trackId .. "_r" .. season.event, G.trackId, entries,
-    { qualiMinutes = R.championship.qualiMinutes, raceLaps = R.championship.raceLaps, races = ev.races })
+    { qualiMinutes = R.championship.qualiMinutes, raceMinutes = R.championship.raceMinutes, raceLaps = R.championship.raceLaps,
+      races = ev.races })
   nm.seasonEvent, nm.eventName = season.event, ev.name
   saveMeeting(nm)
   G.meetingStarting = true
@@ -488,8 +539,10 @@ local function modeWeekendCheck()
   for _, e in ipairs(RI.entries(ini)) do if e.name ~= SC_NAME then entries[#entries + 1] = e end end
   local laps = tonumber(ini.sections.SESSION_0 and ini.sections.SESSION_0.LAPS) or tonumber(ini.sections.RACE and ini.sections.RACE.RACE_LAPS)
   local nm = MT.new(os.date("%Y%m%d_%H%M%S") .. "_" .. G.trackId, G.trackId, entries,
-    { qualiMinutes = R.championship.qualiMinutes, raceLaps = (laps and laps > 0) and laps or R.championship.raceLaps })
-  say(("BRSCC Race Weekend: qualifying (%d min), then %d-lap races (REGS 2.3.3)."):format(nm.opts.qualiMinutes, nm.opts.raceLaps), true)
+    { qualiMinutes = R.championship.qualiMinutes, raceMinutes = R.championship.raceMinutes,
+      raceLaps = (laps and laps > 0) and laps or R.championship.raceLaps })
+  say(("BRSCC Race Weekend: qualifying (%d min), then %d-minute races (BRSCC format; REGS 2.3.3).")
+    :format(nm.opts.qualiMinutes, nm.opts.raceMinutes), true)
   saveMeeting(nm)
   G.meetingStarting = true
   relaunch(nm, nil)
@@ -531,12 +584,16 @@ local function caseBRelaunch(red)
     entries[#entries + 1] = { name = SC_NAME, keys = { MODEL = SET.get("scCarModel"), DRIVER_NAME = SC_NAME,
       SKIN = "", AI_LEVEL = 100, AI_AGGRESSION = 0, NATION_CODE = "GBR", NATIONALITY = "United Kingdom" } }
   end
-  local text = RI.forSession(entries, plan.grid,
-    { name = sec.NAME or "Race", type = 3, laps = plan.laps, raceLaps = plan.laps })
+  -- a timed race restarts for the time that was left when the red was first shown (OURS: REGS 2.6.3 gives no
+  -- distance), at least a minute; a lap race for the rest of its laps
+  local mins = G.raceMinutes and math.max(1, math.ceil((red.timeLeftS or 0) / 60)) or nil
+  local spec = mins and { name = sec.NAME or "Race", type = 3, laps = 0, minutes = mins, raceLaps = 0 }
+    or { name = sec.NAME or "Race", type = 3, laps = plan.laps, raceLaps = plan.laps }
+  local text = RI.forSession(entries, plan.grid, spec)
   io.save(caseBFile(), JSON.stringify({ track = G.trackId, session = sec.NAME, t = os.time(), voided = G.voided,
     counted = plan.counted, drivers = carry }))
-  say(("Case B: part 1 counted to lap %d; the race restarts over %d laps from that order (REGS 2.6.3) - " ..
-    "restarting the session"):format(plan.counted, plan.laps), true)
+  say(("Case B: part 1 counted to lap %d; the race restarts over %s from that order (REGS 2.6.3) - " ..
+    "restarting the session"):format(plan.counted, mins and (mins .. " min") or (plan.laps .. " laps")), true)
   restartWith(text)
   return true
 end
@@ -1844,7 +1901,7 @@ local LAYOUT = {
   ["BRSCC Flags"] = { 0.5, 0.03, true }, ["BRSCC Lap & sectors"] = { 0.5, 0.17, true },
   ["BRSCC Messages"] = { 0.5, 0.24, true }, ["BRSCC Timing"] = { 0.02, 0.60 },
   ["BRSCC Track limits & penalties"] = { 0.84, 0.60 }, ["BRSCC Pit board"] = { 0.86, 0.28 },
-  ["BRSCC Results"] = { 0.5, 0.40, true }, ["BRSCC Start lights"] = { 0.5, 0.30, true },
+  ["BRSCC Results"] = { 0.5, 0.46, true }, ["BRSCC Start lights"] = { 0.5, 0.30, true },
 }
 applyLayout = function(force)
   local ui_ = 1
@@ -1927,6 +1984,11 @@ function script.rcSettings(dt)
       ui.textWrapped("Each panel is its own app window: drag it where you want it, and switch it on or off " ..
         "from the app bar like any other app. CSP remembers where you put them.")
       if ui.button("Reset panel layout") then CX.guard("layout", applyLayout, true) end
+      ui.header("Developer")
+      if ui.checkbox("Developer mode (testing tools: test driver, test scenarios, Clerk of the Course calls, AI tuning)", SET.get("developer")) then
+        SET.set("developer", not SET.get("developer"))
+        if not SET.get("developer") and testDriver then testDriver = false; SET.set("testDriver", false) end   -- never left on, hidden
+      end
     end)
     ui.tabItem("Rules", nil, function()
       ui.header("You, for the championship trophies (REGS 1.4.1; set before starting a season)")
@@ -1945,6 +2007,7 @@ function script.rcSettings(dt)
       ui.textWrapped(("Pit limit %d km/h · drive-through within %d laps · track-limits ladder: noted, " ..
         "warning, +5 s, +10 s, drive-through, black flag · lights out 2-7 s after red."):format(R.pitLimitKmh, R.serveWithinLaps))
     end)
+    if not SET.get("developer") then return end
     ui.tabItem("Testing", nil, function()
       if G.scIndex and ac.focusCar and ui.button("Camera on the Safety Car") then CX.guard("focusSC", ac.focusCar, G.scIndex) end
       if ac.focusCar and ui.button("Camera back on my car") then CX.guard("focusMe", ac.focusCar, 0) end
@@ -2173,7 +2236,7 @@ end
 
 -- Race Control window: stewards' ledger + log ----------------------------------------------------
 -- Meeting controls in the Race Control window: start one, continue between sessions, standings.
-local meetQualiMin, meetRaceLaps = 15, 10   -- OURS defaults; the event's Final Instructions set the real ones
+local meetQualiMin, meetRaceMin = 20, 20   -- BRSCC series format (R.championship); a one-off may change them
 -- Championship standings (REGS 1.6-1.7): overall, Masters and Rookie
 local function championshipUI()
   local s = loadSeason()
@@ -2342,6 +2405,14 @@ function script.rcChampionship(dt)
     ev and (" · next: " .. ev.name .. " (" .. ev.date .. ")") or " · season complete"))
   local ex = SN.excluded(s)
   if #ex > 0 then ui.textColored("Not eligible for the next event: " .. table.concat(ex, ", "), rgbm(0.95, 0.3, 0.25, 1)) end
+  -- undo the last change to the season (two clicks: it replaces the current file)
+  if ui.button(champ.confirmRestore and "Click again: restore the previous save" or "Restore the previous save") then
+    if champ.confirmRestore then
+      champ.restoreMsg = restoreSeason() and "Restored the previous save." or "No earlier save to restore."
+      champ.confirmRestore, champ.at = false, -1e9
+    else champ.confirmRestore = true end
+  end
+  if champ.restoreMsg then ui.sameLine(); ui.textColored(champ.restoreMsg, MUTE) end
   if held == 0 then ui.textColored("No rounds raced yet.", MUTE); return end
   local final = SN.finished(s)
   ui.tabBar("champTabs", nil, function()
@@ -2358,14 +2429,14 @@ local function meetingUI()
   if not m then
     local q, qc = ui.slider("##qmin", meetQualiMin, 5, 30, "Qualifying: %.0f min", true)
     if qc then meetQualiMin = q end
-    local l, lc = ui.slider("##rlaps", meetRaceLaps, 3, 25, "Races: %.0f laps", true)
-    if lc then meetRaceLaps = l end
+    local l, lc = ui.slider("##rmin", meetRaceMin, 5, 40, "Races: %.0f min", true)
+    if lc then meetRaceMin = l end
     local function start(test)
       local ini = RI.parse(io.load(raceIniPath()))
       local entries = {}
       for _, e in ipairs(RI.entries(ini)) do if e.name ~= SC_NAME then entries[#entries + 1] = e end end
       local nm = MT.new(os.date("%Y%m%d_%H%M%S") .. "_" .. G.trackId .. (test and "_test" or ""), G.trackId, entries,
-        test and { qualiMinutes = 3, raceLaps = 3, test = true } or { qualiMinutes = meetQualiMin, raceLaps = meetRaceLaps })
+        test and { qualiMinutes = 3, raceLaps = 3, test = true } or { qualiMinutes = meetQualiMin, raceMinutes = meetRaceMin })
       saveMeeting(nm)
       relaunch(nm, nil)
     end
@@ -2377,6 +2448,12 @@ local function meetingUI()
         local ini = RI.parse(io.load(raceIniPath()))
         local entries = {}
         for _, e in ipairs(RI.entries(ini)) do if e.name ~= SC_NAME then entries[#entries + 1] = e end end
+        local limit, at = SN.gridLimit(calendarPitboxes())
+        if limit and #entries > limit then
+          say(("Too many drivers for the season: %s has %d pit boxes, so the field can be at most %d (the Safety Car takes one). "
+            .. "Start a race with %d or fewer cars."):format(R.calendar[at].name, limit + 1, limit, limit), true, true)
+          return
+        end
         SN.tagEntries(entries, SET.get("playerMasters"), SET.get("playerRookie"))
         local s = SN.new("2026", entries)
         saveSeason(s)
@@ -2386,6 +2463,8 @@ local function meetingUI()
           :format(R.championship.name, n, #R.calendar, #missing), true)
       end
       ui.textWrapped("7 events, 20 rounds; best scores less the 3 lowest (REGS 1.5-1.6). The season keeps the same drivers.")
+      local limit, at = SN.gridLimit(calendarPitboxes())
+      if limit then ui.textWrapped(("Field size: up to %d drivers (%s has %d pit boxes, one for the Safety Car)."):format(limit, R.calendar[at].name, limit + 1)) end
     elseif SN.finished(season) then
       ui.text("Season complete.")
     else
@@ -2412,7 +2491,7 @@ local function meetingUI()
     end
     ui.header("One-off meeting")
     if ui.button("Start meeting: go to qualifying") then start(false) end
-    if ui.button("Start test meeting (3 min qualifying, 3-lap races, never counted)") then start(true) end
+    if SET.get("developer") and ui.button("Start test meeting (3 min qualifying, 3-lap races, never counted)") then start(true) end
     ui.textWrapped("Qualifying, then races 1, 2 and 3 (REGS 2.3.3). The app sets each grid and relaunches AC " ..
       "between sessions; this field of drivers stays the same all meeting.")
     return
@@ -2452,17 +2531,29 @@ end
 function script.rcClerk(dt)
   if sim.isOnlineRace then ui.text("BRSCC Race Control is offline-only."); return end
   if not G then ui.text("Waiting for session..."); return end
+  if not SET.get("developer") then
+    ui.textWrapped("Race control makes the Clerk of the Course's calls itself: the Safety Car, red flags and the rest follow " ..
+      "from what happens on track, the same for every driver. Manual calls are a testing tool (Settings > Display > Developer mode).")
+    return
+  end
   CX.guard("clerkPanel", clerkPanel)
 end
 
 function script.rcWindow(dt)
   if sim.isOnlineRace then ui.text("BRSCC Race Control is offline-only."); return end
   if not G then ui.text("Waiting for session..."); return end
-  ui.text(("%s  |  %s  |  posts: %d (%s)"):format(G.trackId, G.kind or "unsupported session", #G.map, G.mapSource or "?"))
-  if ui.button("Write report now") then writeReport(true) end
+  local dev = SET.get("developer")
+  if dev then ui.text(("%s  |  %s  |  posts: %d (%s)"):format(G.trackId, G.kind or "unsupported session", #G.map, G.mapSource or "?"))
+  else
+    local okName, trackName = pcall(function() return ac.getTrackName() end)
+    ui.text(("%s  ·  %s"):format(okName and trackName or G.trackId,
+    G.kind and (G.kind:sub(1, 1):upper() .. G.kind:sub(2)) or "Session not run by race control")) end
   CX.guard("meetingUI", meetingUI)
   CX.guard("championshipUI", championshipUI)
-  ui.textWrapped("Clerk of the Course calls (Safety Car, red flag): the BRSCC Clerk of the Course window.")
+  if dev then
+    ui.textWrapped("Clerk of the Course calls (Safety Car, red flag): the BRSCC Clerk of the Course window.")
+    if ui.button("Write report now") then writeReport(true) end
+  end
   ui.header("Stewards")
   local any = false
   for i = 0, sim.carsCount - 1 do
@@ -2475,7 +2566,7 @@ function script.rcWindow(dt)
   end
   if not any then ui.text("No decisions yet.") end
   ui.header("Log")
-  for n = #G.log, math.max(1, #G.log - 40), -1 do ui.text(G.log[n]) end
+  for n = #G.log, math.max(1, #G.log - (dev and 40 or 12)), -1 do ui.text(G.log[n]) end
 end
 
 -- events --------------------------------------------------------------------------------------

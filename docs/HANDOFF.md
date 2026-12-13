@@ -126,6 +126,13 @@ reference: open it when the task needs it.
   `angleseynew/angleseyinternational` (38 pits); Donington `doningtonpark2018/national` (Brun 2.02, 24 pits);
   Cadwell `cadwell_park/fullcircuit` (Terra21 1.3, 18 pits). Snetterton `snetterton2011/300` (Lasercutter and
   Rainmaker v2.0, 30 pits; two earlier downloads were GSC and Automobilista tracks: check for .kn5). All 7 mapped.
+- **2026-12-13 v1.0 prep (sim only):** season file backed up on every save (seasons/history, newest 20) +
+  "Restore the previous save"; season grid capped at the smallest calendar pit lane less the Safety Car (Cadwell 18 ->
+  17, `SN.gridLimit`); Developer mode (off by default) hides Testing / AI / Marshal-posts tabs, the Clerk calls, test
+  meetings and debug lines; flag panel steady width; Results lower in the default layout. BRSCC format from the series
+  page: 20-min qualifying, 3 x 20-min TIMED races (Croft 2025 timetable agrees): meetings support raceMinutes
+  (LAPS=0 + DURATION_MINUTES); red-flag progress is by time in a timed race (it was laps only: a timed race could
+  never reach Case C); Case B restarts for the time left at the red (OURS). Oulton link = Reboot Team's MediaFire.
 - **2026-12-05 NCR 2027 App.8 read (docs/NCR_RESEARCH.md 1a)** - 2.3 confirms release-at-once. Built (sim/unit only,
   NOT in-game): 2.7 a waved car goes round to the queue at R.sc.roundKmh (110, OURS) not catch-up pace; 2.8 an AI
   leaving the pit lane under the SC is held near the pit exit (setAIStopCounter, renewed) while the SC or a queue

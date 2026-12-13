@@ -112,7 +112,17 @@ _G.physics = {
 -- an in-memory file system: what the app saves it can load again (meetings, race.ini)
 FILES, RESTARTS = {}, {}
 _G.io = { fileExists = function(p) return FILES[p] ~= nil end, load = function(p) return FILES[p] end,
-  save = function(p, c) rec("save", p, c); FILES[p] = c end, createDir = function() end }
+  save = function(p, c) rec("save", p, c); FILES[p] = c end, createDir = function() end,
+  deleteFile = function(p) FILES[p] = nil end,
+  dirExists = function(p) for k in pairs(FILES) do if k:sub(1, #p + 1) == p .. "/" then return true end end; return false end,
+  scanDir = function(dir, mask)
+    local out = {}
+    for k in pairs(FILES) do
+      local name = k:sub(#dir + 2)
+      if k:sub(1, #dir + 1) == dir .. "/" and not name:find("/") and (not mask or mask == "*" or name:match(mask:gsub("%.", "%%."):gsub("%*", ".*") .. "$")) then out[#out + 1] = name end
+    end
+    return out
+  end }
 -- JSON that round-trips Lua tables (as Lua source); enough for the meeting file
 local function ser(v)
   local ty = type(v)
@@ -690,6 +700,17 @@ do
   check("contact: one incident, not two", n == 1, n)
 end
 
+-- developer mode: the testing tools (scenarios, Clerk calls) are hidden from a driver until it's switched on
+do
+  require("settings").set("developer", false)
+  _G.SEEN_BUTTONS = {}; tick(1)
+  check("developer mode off: no Clerk of the Course buttons", _G.SEEN_BUTTONS["Red flag"] == nil and _G.SEEN_BUTTONS["Code 60"] == nil)
+  check("developer mode off: no test scenario buttons", _G.SEEN_BUTTONS["Rear contact"] == nil)
+  require("settings").set("developer", true)
+  _G.SEEN_BUTTONS = {}; tick(1)
+  check("developer mode on: the testing tools are back", _G.SEEN_BUTTONS["Red flag"] == true and _G.SEEN_BUTTONS["Rear contact"] == true)
+end
+
 -- 10d. test scenarios (Settings > Testing): make incidents on demand
 do
   local log = function() return table.concat(logs, " | ") end
@@ -854,6 +875,28 @@ do
   check("championship window: the player's record", txt:find("P1 in the championship", 1, true) ~= nil, txt:sub(1, 400))
   check("championship window: a Yellow Warning on the record", txt:find("Yellow Warning", 1, true) ~= nil)
   check("championship window: Masters and Rookie tables", txt:find("Driver 3", 1, true) ~= nil and txt:find("Rookie Trophy", 1, true) ~= nil)
+end
+
+-- the season file is backed up on every save, and "Restore the previous save" puts the last one back
+do
+  local DOCS = ac.getFolder(ac.FolderID.ACDocuments)
+  local SF = DOCS .. "/brscc-race-control/seasons/active.json"
+  local HD = DOCS .. "/brscc-race-control/seasons/history"
+  for k in pairs(FILES) do if k:sub(1, #HD) == HD then FILES[k] = nil end end
+  FILES[SF] = JSON.stringify({ id = "2026", entries = { { name = "Driver 0", isPlayer = true } }, event = 2, rounds = {}, penaltyPoints = {},
+    finalEntrants = {}, dsp = { yellow = {}, red = {}, suspended = {}, log = {} } })
+  local before = FILES[SF]
+  -- a meeting hand-off saves the season: simulate one save through the app's own path (the restore button)
+  _G.UI_LINES = {}
+  _G.press = "Restore the previous save"; pcall(script.rcChampionship, 0)
+  _G.press = "Click again: restore the previous save"; pcall(script.rcChampionship, 0)
+  local txt = table.concat(_G.UI_LINES, " | ")
+  check("season restore: with no backup it says so, and the season is untouched", txt:find("No earlier save", 1, true) ~= nil and FILES[SF] == before, txt:sub(1, 160))
+  FILES[HD .. "/20260101_000000.json"] = "OLD"
+  _G.press = "Restore the previous save"; pcall(script.rcChampionship, 0)
+  _G.press = "Click again: restore the previous save"; pcall(script.rcChampionship, 0)
+  check("season restore: the newest backup becomes the season", FILES[SF] == "OLD" and FILES[HD .. "/20260101_000000.json"] == nil)
+  FILES[SF] = nil
 end
 
 -- Settings > Display > "Preview every signal": the flag panel runs through every signal, then stops

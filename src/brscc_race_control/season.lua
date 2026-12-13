@@ -14,6 +14,18 @@ function M.new(id, entries)
   return { id = id, entries = entries, event = 1, rounds = {}, penaltyPoints = {}, finalEntrants = {}, dsp = DS.new() }
 end
 
+-- The biggest season field every calendar circuit can take: a pit box per car, the Safety Car included (OURS: AC
+-- needs a box per entry). pitboxes: { [eventIndex] = n } for the installed circuits.
+-- -> limit (nil when nothing is known), and the event that sets it
+function M.gridLimit(pitboxes)
+  local limit, at
+  for i in ipairs(R.calendar) do
+    local n = pitboxes[i]
+    if n and (not limit or n - 1 < limit) then limit, at = n - 1, i end
+  end
+  return limit, at
+end
+
 -- the next event on the calendar, or nil when the season is over
 function M.currentEvent(s) return R.calendar[s.event] end
 function M.finished(s) return s.event > #R.calendar end

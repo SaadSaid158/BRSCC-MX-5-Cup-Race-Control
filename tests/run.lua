@@ -723,6 +723,21 @@ do
   eq("relaunch ini: no stale keys in a replaced session", out.sections.SESSION_0.DURATION_MINUTES, nil)
 end
 
+-- timed races (BRSCC: 20-minute qualifying, 3 x 20-minute races) -------------------------------------------
+do
+  local MT, RI = require("meeting"), require("raceini")
+  local m = MT.new("t", "x", { { name = "Me", isPlayer = true, keys = {} } }, { qualiMinutes = 20, raceMinutes = 20, races = 3 })
+  eq("timed: qualifying 20 min", MT.spec(m).minutes, 20)
+  MT.recordQualifying(m, { { name = "Me", bestMs = 1, laps = 3 } }); MT.advance(m)
+  local sp = MT.spec(m)
+  eq("timed: a race is 20 minutes with no lap count", sp.minutes .. "/" .. sp.laps, "20/0")
+  local ini = RI.parse((RI.forSession(m.entries, { "Me" }, sp)))
+  eq("timed: race.ini session has DURATION_MINUTES and LAPS=0", ini.sections.SESSION_0.DURATION_MINUTES .. "/" .. ini.sections.SESSION_0.LAPS, "20/0")
+  local m2 = MT.new("t2", "x", { { name = "Me", isPlayer = true, keys = {} } }, { raceLaps = 3, races = 1 })
+  MT.recordQualifying(m2, { { name = "Me", bestMs = 1, laps = 3 } }); MT.advance(m2)
+  eq("lap races still work (test meetings)", MT.spec(m2).laps, 3)
+end
+
 -- the season as a CM championship (cmchamp.lua) ----------------------------------------------------------------
 do
   local CC = require("cmchamp")
@@ -802,6 +817,9 @@ do
   eq("record: dropped rounds marked", rec.rounds[1].dropped or rec.rounds[3].dropped or rec.rounds[5].dropped, true)
   eq("record: A is out of the next event (12 penalty points)", SN.record(s, "A").excluded, true)
   eq("record: nobody by that name", SN.record(s, "Nobody"), nil)
+  local lim, at = SN.gridLimit({ [1] = 30, [5] = 18, [6] = 38 })
+  eq("grid limit: the smallest pit lane less the Safety Car (Cadwell 18 -> 17)", lim .. "@" .. at, "17@5")
+  eq("grid limit: nothing known -> none", SN.gridLimit({}), nil)
   local html = require("champpage").html(s, "test")
   eq("page: standings with the drivers", html:find("<h2>Standings</h2>", 1, true) ~= nil and html:find(">Me<", 1, true) ~= nil, true)
   eq("page: the calendar with each round's winner", html:find("R1 Me", 1, true) ~= nil, true)

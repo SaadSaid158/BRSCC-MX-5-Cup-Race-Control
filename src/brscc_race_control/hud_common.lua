@@ -198,6 +198,7 @@ function M.flagStation(f, s, t, age)
   if f.number and f.lamps[1] == "black" then kitW = kitW + fh * 0.7 + gap end
   local tw = math.max(M.measure(f.title, 24 * s, M.F.num), f.line1 and M.measure(f.line1, 15 * s) or 0,
     f.line2 and M.measure(f.line2, 13 * s) or 0)
+  tw = math.max(tw, 330 * s)   -- a steady width: the panel doesn't jump sideways as signals change
   local w, h = pad + kitW + tw + pad, fh + 2 * pad
   M.panel(w, h, f.post and ("POST " .. f.post) or "RACE CONTROL")
   local x = pad

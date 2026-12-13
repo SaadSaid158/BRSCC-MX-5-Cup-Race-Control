@@ -30,7 +30,7 @@ The Safety Car is the BMW 1M (`bmw_1m`), which comes with Assetto Corsa.
 | Round | Circuit (layout) | Folder / layout | Mod and authors | Download |
 |---|---|---|---|---|
 | 1 | Snetterton 300 | `snetterton2011` / `300` | Snetterton 2011 v2.0, Lasercutter and Rainmaker, updated by DaBaeda | [Modland](https://www.modland.net/assetto-corsa-mods/tracks/snetterton.html) |
-| 2 | Oulton Park International | `rt_oulton_park` / `international22` | Oulton Park 1.4, Reboot Team | [Reboot Team release thread (GTPlanet)](https://www.gtplanet.net/forum/threads/assetto-corsa-pc-mods-general-discussion.307899/post-13958415) |
+| 2 | Oulton Park International | `rt_oulton_park` / `international22` | Oulton Park 1.4, Reboot Team | [MediaFire (Reboot Team)](https://www.mediafire.com/file/1988gbrvaa7t6fk/rt_oulton_park.7z/), from their [GTPlanet release post](https://www.gtplanet.net/forum/threads/assetto-corsa-pc-mods-general-discussion.307899/post-13958415) |
 | 3 | Donington Park National | `doningtonpark2018` / `national` | Donington Park 2.02, Brun | [Overtake.gg](https://overtake.gg/downloads/donington-park.3031/) |
 | 4 | Croft | `croft` | Croft Circuit 1.0, Feels3, Terra21 and Jim Lloyd | [Modland](https://www.modland.net/assetto-corsa-mods/tracks/croft-circuit-2.html) |
 | 5 | Cadwell Park | `cadwell_park` / `fullcircuit` | Cadwell Park 1.3, Jim Lloyd, Terra21 and Digga | [Modland](https://www.modland.net/assetto-corsa-mods/tracks/cadwell-park.html) |

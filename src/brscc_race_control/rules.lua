@@ -233,13 +233,15 @@ R.calendar = {
 }
 -- cm: the round's track as Content Manager names it (track folder-layout), filled in as each circuit is installed.
 
--- The season as a Content Manager championship (cmchamp.lua). Session lengths are each event's Final Instructions in
--- real life (the 2026 regs set none): ours.
+-- The season as a Content Manager championship (cmchamp.lua). The 2026 regs set no session lengths (each event's
+-- Final Instructions do); BRSCC's own series page gives the format: "a 20-minute qualifying session, followed by
+-- 3 x 20-minute races" (brscc.co.uk/formulae/mazda-mx-5-championship), matched by the 2025 Croft timetable.
 R.championship = {
   name = "BRSCC Mazda MX-5 Championship 2026",
   car = "brscc_mazda_mx5_na_2026",   -- the championship car (the project's MX-5 NA mod)
-  qualiMinutes = 15,                 -- OURS
-  raceLaps = 10,                     -- OURS
+  qualiMinutes = 20,                 -- BRSCC series format (above)
+  raceMinutes = 20,                  -- BRSCC series format: timed races, ended at the line after the time
+  raceLaps = 10,                     -- OURS: CM's championship launch needs a lap count; race control's races are timed
   weather = "4_mid_clear",           -- OURS: a default; an event may set its own
   surface = 4,                       -- OURS: CM's "Fast" track state (a rubbered-in race weekend)
   aiLevel = 95, aiAggression = 40,   -- OURS: used where an entry doesn't carry its own

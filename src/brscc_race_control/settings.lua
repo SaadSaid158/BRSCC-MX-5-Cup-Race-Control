@@ -6,7 +6,8 @@ local R = require("rules")
 local M = {}
 
 M.defaults = {
-  raceControl = true,         -- off = plain AC sessions (no HUD, stewards or overrides); applied at the next session start
+  raceControl = true,
+  developer = false,          -- Settings > Display: shows the testing tools (test driver, scenarios, Clerk calls, AI tuning)         -- off = plain AC sessions (no HUD, stewards or overrides); applied at the next session start
   hudMode = "practice",       -- "practice" = full information (mock-ups), "race" = realistic
   hudScale = 1.0,
   sounds = true,              -- a chime with each race control message to the player

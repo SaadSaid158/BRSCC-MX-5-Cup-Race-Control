@@ -18,7 +18,7 @@ M.SESSIONS = {
   { key = "race3", name = "Race 3", type = 3 },
 }
 
--- entries: from raceini.entries (player first). opts: { qualiMinutes=, raceLaps=, races= } (OURS: the
+-- entries: from raceini.entries (player first). opts: { qualiMinutes=, raceLaps= | raceMinutes=, races= } (OURS: the
 -- regulations set race length per event in the Final Instructions; the driver picks them here).
 -- races: 3, or 2 at Oulton Park (REGS 2.3.3). The meeting's sessions are qualifying + that many races.
 function M.new(id, track, entries, opts)
@@ -26,7 +26,8 @@ function M.new(id, track, entries, opts)
   local sessions = { M.SESSIONS[1] }
   for k = 1, races do sessions[#sessions + 1] = M.SESSIONS[k + 1] end
   local m = { id = id, track = track, entries = entries, session = 1, results = {}, grids = {}, sessions = sessions,
-    opts = { qualiMinutes = opts and opts.qualiMinutes or 15, raceLaps = opts and opts.raceLaps or 10, races = races },
+    opts = { qualiMinutes = opts and opts.qualiMinutes or 15, raceLaps = opts and opts.raceLaps or 10, races = races,
+      raceMinutes = opts and opts.raceMinutes or nil },   -- a timed race (minutes) when set, as BRSCC's are
     drivers = {}, test = opts and opts.test or nil }   -- test: a test meeting is never championship
   for _, e in ipairs(entries) do m.drivers[e.name] = { points = 0, penaltyPoints = 0, gridDrop = 0, contactPenalties = 0, contactDsq = false } end
   return m
@@ -43,6 +44,9 @@ function M.spec(m)
   local s = M.current(m)
   if not s then return nil end
   if s.type == 2 then return { name = s.name, type = 2, minutes = m.opts.qualiMinutes } end
+  if m.opts.raceMinutes then   -- timed: AC ends it when the leader crosses the line after the time is up
+    return { name = s.name, type = 3, laps = 0, minutes = m.opts.raceMinutes, raceLaps = 0 }
+  end
   return { name = s.name, type = 3, laps = m.opts.raceLaps, raceLaps = m.opts.raceLaps }
 end
 
