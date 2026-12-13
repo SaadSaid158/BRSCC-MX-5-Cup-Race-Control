@@ -43,7 +43,7 @@ local scnRelease      -- likewise
 local clerkPanel      -- the Race Control window's Clerk calls
 local clerkAct        -- voids the session (any Clerk call or test scenario)
 
-local VERSION = "0.6.1"
+local VERSION = "0.6.2"
 SET.load()
 local sim = ac.getSim()
 local G = nil
@@ -412,12 +412,50 @@ local function attachMeeting(trackId)
 end
 -- Relaunch AC into the next session. The whole race.ini is written first (RI.replaceRun): CSP's restart only
 -- merges, and a session or car left from the launch before (a CM championship's race) would otherwise survive.
+-- The relaunch marker: AC comes back on its setup screen, and race control presses Drive itself (ac.tryToStart),
+-- as a driver goes from the paddock to the car between sessions. Only for our own relaunches, only fresh ones
+-- (a crash or a quit leaves an old marker), and only while "Straight to the car" is on (Settings > Display).
+local AUTOSTART_MAX_AGE_S, AUTOSTART_GIVE_UP_S = 300, 20
+local function autoStartFile() return meetingDir() .. "/autostart.json" end
+
 local function restartWith(text)
   pcall(function()
     local path = raceIniPath()
     io.save(path, RI.replaceRun(io.load(path) or "", text))
   end)
+  pcall(function()
+    local name = RI.parse(text).sections.SESSION_0.NAME
+    io.save(autoStartFile(), JSON.stringify({ track = ac.getTrackFullID("_"), session = name, t = os.time() }))
+  end)
   ac.restartAssettoCorsa(text)
+end
+
+local autoStart = { done = false }
+local function autoStartCheck()
+  if autoStart.done then return end
+  local now = os.preciseClock and os.preciseClock() or os.time()
+  if not autoStart.marker then
+    local mk
+    pcall(function() mk = JSON.parse(io.load(autoStartFile())) end)
+    pcall(function() io.deleteFile(autoStartFile()) end)   -- one use, whatever happens next
+    local here
+    pcall(function() here = RI.parse(io.load(raceIniPath())).sections.SESSION_0.NAME end)
+    if type(mk) ~= "table" or not SET.get("autoStart") or mk.track ~= ac.getTrackFullID("_") or mk.session ~= here
+      or os.time() - (tonumber(mk.t) or 0) > AUTOSTART_MAX_AGE_S then autoStart.done = true; return end
+    autoStart.marker, autoStart.since = mk, now
+  end
+  -- not isSessionStarted: practice and qualifying count as started while the driver is still in the pit menu
+  if CX.get(sim, "isInMainMenu", nil) == false and autoStart.pressed then autoStart.done = true; return end
+  if now - autoStart.since > AUTOSTART_GIVE_UP_S then autoStart.done = true; return end
+  if (autoStart.next or 0) > now then return end
+  autoStart.next = now + 0.5
+  if CX.get(sim, "isInMainMenu", nil) == false then return end   -- still loading, or the menu isn't up yet
+  local ok, started = pcall(function() return ac.tryToStart(false) end)
+  if not autoStart.pressed then
+    ac.log(("BRSCC RC: straight to the car: menu %s, tryToStart -> %s"):format(tostring(CX.get(sim, "isInMainMenu", nil)), tostring(ok and started)))
+  end
+  autoStart.pressed = true
+  if ok and started then autoStart.done = true end
 end
 
 local function relaunch(m, grid)
@@ -961,6 +999,7 @@ function script.rcUpdate(dt)
   end)
 end
 update = function(dt)
+  if not (sim.isOnlineRace or sim.isReplayActive) and not autoStart.done then CX.guard("autoStart", autoStartCheck) end
   if sim.isOnlineRace or sim.isPaused or sim.isReplayActive then return end
   if G then G.clock = G.clock + dt end
   if not G then init() end
@@ -2037,6 +2076,8 @@ function script.rcSettings(dt)
       ui.header("Layout")
       if ui.checkbox("Arrange panels: show every panel with sample content", arrange) then arrange = not arrange end
       check("Reduce motion (no animations: boards, flags and numbers change instantly)", "reduceMotion")
+      ui.header("Between sessions")
+      check("Straight to the car after race control relaunches AC (off: AC's setup screen, press Drive yourself)", "autoStart")
       ui.header("Sound")
       check("Chime with race control messages to me", "sounds")
       ui.textWrapped("Each panel is its own app window: drag it where you want it, and switch it on or off " ..
@@ -2653,6 +2694,7 @@ end
 -- CSP can raise a session-start event in the middle of a race (seen in-game, with the field held on the
 -- grid). A real start or restart has no laps on the board: only then is the race control state reset.
 ac.onSessionStart(function(idx)
+  autoStart.done, autoStart.marker, autoStart.next = false, nil, nil   -- a fresh launch reads its marker
   local carry = restartCarry
   restartCarry = nil
   local p = ac.getCar(0)

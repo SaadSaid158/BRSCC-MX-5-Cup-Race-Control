@@ -11,6 +11,7 @@ M.defaults = {
   hudMode = "practice",       -- "practice" = full information (mock-ups), "race" = realistic
   hudScale = 1.0,
   sounds = true,              -- a chime with each race control message to the player
+  autoStart = true,           -- Settings > Display: after our own relaunch, race control presses Drive (ac.tryToStart)
   reduceMotion = false,       -- Settings > Display: every HUD animation at its end state at once
   neutralisation = "sc",      -- "sc" (REGS 2.12), or "code60" / "fcy" when the event's Final Instructions allow
   standingStart = true,       -- REGS 2.5: the boards and jump-start check on AC's own grid start

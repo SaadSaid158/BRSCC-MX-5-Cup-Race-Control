@@ -113,8 +113,10 @@ reference: open it when the task needs it.
   in-game test of how our app knows it runs inside the mode (ac.store flag from mode.lua?).
   CM test run to the end 2026-12-12: CM scored the round only on the final exit, from our last race. FIXED the same
   day: finished cars parking on the cool-down lap were called as incidents (yellows at Abbey); snap.finished now
-  makes detect.lua treat them like retired cars (OURS). AC waits on its setup screen after every relaunch until
-  Drive is pressed (fine for a driver; unattended tests must click it).
+  makes detect.lua treat them like retired cars (OURS). AC came back on its setup screen after every relaunch.
+  2026-12-13: race control now presses Drive itself after its own relaunches (meetings/autostart.json marker,
+  ac.tryToStart while sim.isInMainMenu; seen in-game: "menu true, tryToStart -> true", straight into the car).
+  Setting "Straight to the car" (Display, default on); a driver's own launch keeps the setup screen.
 - **2026-12-12 BRSCC Race Weekend mode (in-game):** `src/new-modes/brscc_weekend` (shipped to
   `extension/lua/new-modes/` by package.sh) shows in CM Quick Drive > More > Custom modes. BASE_MODE=RACE,
   PENALTIES=0, ALLOW_PHYSICS_ALTERATIONS=1 (race control needs the physics API), DISABLE_FLAGS=YELLOW, BLUE.

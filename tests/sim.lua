@@ -76,6 +76,7 @@ _G.ac = {
   log = function(m) logs[#logs + 1] = tostring(m); if tostring(m):find("HUD error") then _G.hudError = m end end,
   onSessionStart = function(f) SESSION_START = f end,
   restartAssettoCorsa = function(text) RESTARTS[#RESTARTS + 1] = text end,
+  tryToStart = function(instant) TRYSTART = (TRYSTART or 0) + 1; return true end,
   getAppWindows = function()
     local t = {}
     for _, n in ipairs({ "BRSCC Flags", "BRSCC Timing", "BRSCC Results", "Some Other App" }) do
@@ -500,8 +501,12 @@ do
       c.splinePosition, c.wheelsOutside, c.topCap = (0.99 - i * 0.004) % 1, 0, math.huge
     end
     T0 = t
+    local started = sim.isSessionStarted
+    sim.isSessionStarted, TRYSTART = false, 0
     SESSION_START()
     tick(1)
+    sim.isSessionStarted = started
+    AUTOPRESSES = (AUTOPRESSES or 0) + TRYSTART
   end
   local function active() return JSON.parse(FILES[DOCS .. "/brscc-race-control/meetings/active.json"]) end
 
@@ -520,9 +525,14 @@ do
   check("meeting: start relaunches into qualifying", #RESTARTS == 1 and RESTARTS[1]:find("NAME=Qualifying") ~= nil
     and RESTARTS[1]:find("TYPE=2") ~= nil, RESTARTS[1])
   check("meeting: saved", active() ~= nil and active().session == 1)
+  -- AC comes back on its setup screen: race control presses Drive itself, once, only after its own relaunch
+  local AUTO = DOCS .. "/brscc-race-control/meetings/autostart.json"
+  check("relaunch: the straight-to-the-car marker is written", FILES[AUTO] ~= nil and FILES[AUTO]:find("Qualifying", 1, true) ~= nil)
 
   sim.sessionTimeLeft = 600000
   relaunchInto(ac.SessionType.Qualify)
+  check("relaunch: race control presses Drive on the setup screen (ac.tryToStart), marker used up",
+    AUTOPRESSES == 1 and FILES[DOCS .. "/brscc-race-control/meetings/autostart.json"] == nil, AUTOPRESSES)
   cars[0].previousLapTimeMs = 61000                        -- the player qualifies slowest
   tick(3800)                                               -- 3+ laps each
   -- red flag in qualifying (REGS 2.6.1): car 9 stops on the track -> red, every AI sent to the pit lane;
