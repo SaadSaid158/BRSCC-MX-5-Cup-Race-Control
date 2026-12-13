@@ -237,3 +237,30 @@ Source: [the BRSCC 2026 MX-5 regs PDF](https://brscc.co.uk/wp-content/uploads/20
 - Appeals within 7 days to a three-director panel; no suspensive effect. Not refusing in-car video is also grounds for a Yellow Warning (no equivalent for us).
 - **Ours (R.dsp, OURS):** two contact penalties in one meeting = a Yellow Warning; a contact DSQ = a Red Warning; the panel's outcome = suspended for the next meeting. The same for every driver.
 - **Contact judgement (R.contact, all OURS):** NCR App.7 1.8 (causing a collision) and 1.5 (one move, a car's width, no forcing off). Nose-to-tail: the car behind is at fault if the car ahead spun or lost half its speed. Alongside: the car that moved across while the other held its line is at fault. Both moving = racing incident (Noted). No consequence = Noted or NFA.
+
+---
+
+## 1b. Light panels, NCR 2027 Ed.1 Ch.12 App.8 Art.1 (ebook pp.407-409, read 2026-12-13, paraphrased)
+- **1.1:** where light panels are working, their signals take priority; flags may back them up.
+- **1.2:** each post has a hazard board, and its signals come from a light-panel control box or from flags.
+- **1.6:** with panels, Race Control runs the red and the SC signals, which override local ones; marshals show
+  yellow flags to pinpoint the incident (also 1.8, p408).
+- **1.7 (p407-408):** waved signals may be shown as a flashing panel instead of a waved flag. Covered: yellow,
+  double yellow, slippery (yellow/red), green, red, blue, white, Code 60 (purple, 1.9), FCY panel (1.7 q),
+  hazard board.
+- **1.13 b:** panels must be homologated Grade 3 or better.
+- **2.4 (p409-410):** with panels, Race Control shows the waved yellow and the SC board at every post at once;
+  without panels, they go round post by post.
+- **2.12 (p410):** a waved green for one lap after the SC comes in. **3.7 (p412):** after Code 60, the green
+  replaces the Code 60.
+- Ch.10 (where panels go, CCTV vs observers' posts): not read yet.
+
+**Which calendar circuits have panels** (2022 Motorsport UK / BMT rollout for FIA Grade 3+; sources: pmw-magazine.com
+"UK circuits FIA Grade 3 and above to get marshalling light panels", gpfans.com F1 safety tech article):
+Silverstone and Donington already had them; Snetterton, Oulton Park and Croft were in the first batch.
+**Cadwell Park and Anglesey are unconfirmed**, so they keep flags only until we know otherwise.
+
+**To build (M6):** the flag station shows a light panel (flashing LED face) at panel circuits. Race control's
+SC / red / Code 60 / FCY appear on every panel at once (2.4); a local yellow shows on the panel AND as a yellow
+flag at the incident post (1.6); green shows on the panels for one lap after the SC (2.12). Flag-only circuits
+stay as they are now.
