@@ -24,6 +24,7 @@ local SR = require("sessionred")
 local SN = require("season")
 local CC = require("cmchamp")
 local CP = require("champpage")
+local TZ = require("tlzones")
 local RSC = require("rc_safetycar")
 local RRF = require("rc_redflag")
 local HC = require("hud_common")
@@ -206,6 +207,7 @@ local function init()
   -- switched off in Settings: the session runs as plain AC (no HUD, stewards, flags or AI overrides);
   -- read once per session, so a change takes effect at the next session start
   if not SET.get("raceControl") then G.off, G.kind = true, nil end
+  G.tlz = TZ.new({})
   -- a timed race's length (BRSCC races are timed): the red-flag cases and the Case B restart need it
   pcall(function()
     local sec = RI.parse(io.load(ac.getFolder(ac.FolderID.ACDocuments) .. "/cfg/race.ini") or "").sections.SESSION_0
@@ -448,6 +450,27 @@ local function writeChampPage(season)
     io.createDir(ac.getFolder(ac.FolderID.ACDocuments) .. "/brscc-race-control")
     io.save(champPageFile(), CP.html(season, os.date("%d %b %Y %H:%M")))
   end)
+end
+
+-- Learnt racing-line spots per circuit (tlzones.lua): shipped ones in data/tracks/<id>_tl.json, plus the ones
+-- learnt here in Documents/brscc-race-control/tracklimits/<id>.json.
+local function tlZonesFile()
+  local dir = ac.getFolder(ac.FolderID.ACDocuments) .. "/brscc-race-control/tracklimits"
+  io.createDir(dir)
+  return dir .. "/" .. G.trackId .. ".json"
+end
+local function saveTlZones()
+  pcall(function() io.save(tlZonesFile(), JSON.stringify(G.tlz.zones)) end)
+end
+local function loadTlZones()
+  local zones = {}
+  for _, path in ipairs({ ac.getFolder(ac.FolderID.ScriptOrigin) .. "/data/tracks/" .. G.trackId .. "_tl.json", tlZonesFile() }) do
+    pcall(function()
+      local list = io.fileExists(path) and JSON.parse(io.load(path))
+      for _, z in ipairs(type(list) == "table" and list or {}) do zones[#zones + 1] = { from = tonumber(z.from), to = tonumber(z.to) } end
+    end)
+  end
+  return zones
 end
 
 -- ── the season in Content Manager (cmchamp.lua): Drive > Championships ──────────────────────────────────────────
@@ -1412,7 +1435,22 @@ update = function(dt)
     if not d then d = ST.newDriver(i); G.drivers[i] = d; G.laps[i] = {}; G.tlLaps[i] = {} end
     local ctx = ctxFor(car)
 
-    if running and not G.black[i] and not G.finished[i] and D.trackLimit(G.det, i, s, dt) then
+    local breach = running and not G.black[i] and not G.finished[i] and D.trackLimit(G.det, i, s, dt)
+    if breach then
+      -- a spot several cars cross is the circuit's racing line, not an offence (tlzones.lua, OURS)
+      local at = s.spline * sim.trackLengthM
+      if not G.tlzLoaded then G.tlzLoaded, G.tlz = true, TZ.new(loadTlZones()) end
+      if TZ.exempt(G.tlz, at) then breach = false
+      else
+        local spot = TZ.note(G.tlz, i, at)
+        if spot then
+          saveTlZones()
+          say(("Track limits: %s is taken by several cars - treated as the racing line from now on")
+            :format(G.map[S.at(G.map, s.spline)].name), false)
+        end
+      end
+    end
+    if breach then
       G.tlLaps[i][car.lapCount] = true
       if G.exc[i] then G.exc[i].counted = true end
       local out = ST.trackLimits(d, ctx)
@@ -1745,11 +1783,17 @@ local function buildView()
 
   -- race info
   local sess = ac.getSession(sim.currentSessionIndex)
-  local r = { total = sim.carsCount }
+  -- the competitors in AC's race order, the Safety Car left out (AC counts it as a car)
+  local order = {}
+  for _, c in ac.iterateCars() do if not isSC(c.index) and (c.racePosition or 0) > 0 then order[#order + 1] = c end end
+  table.sort(order, function(a, b) return a.racePosition < b.racePosition end)
+  local myPlace
+  for k, c in ipairs(order) do if c.index == 0 then myPlace = k end end
+  local r = { total = #order > 0 and #order or sim.carsCount }
   local timed = not sess or sess.isTimedRace or G.kind ~= "race"
   if G.kind == "race" then
-    r.pos = me.racePosition
-    r.leader = me.racePosition == 1
+    r.pos = myPlace or me.racePosition
+    r.leader = r.pos == 1
     if not timed and sess.laps > 0 then
       local off = G.lapOffset or 0              -- the green-flag lap, which AC counts
       local total = sess.laps - off
@@ -1761,24 +1805,24 @@ local function buildView()
       r.subText = fmtTime(sim.sessionTimeLeft) .. " left"
     end
     -- interval timing to the cars either side in the race order
-    for _, c in ac.iterateCars() do
-      if c.racePosition == me.racePosition - 1 then
-        local g, down = GP.interval(G.gaps, c.index, 0)
-        r.aheadName, r.aheadNo, r.ahead = short(c.index), G.numbers[c.index], (g and { value = g }) or (down and { lapsDown = down }) or nil
-      elseif c.racePosition == me.racePosition + 1 then
-        local g, down = GP.interval(G.gaps, 0, c.index)
-        r.behindName, r.behindNo, r.behind = short(c.index), G.numbers[c.index], (g and { value = g }) or (down and { lapsDown = down }) or nil
-      end
+    local ca, cb = myPlace and order[myPlace - 1], myPlace and order[myPlace + 1]
+    if ca then
+      local g, down = GP.interval(G.gaps, ca.index, 0)
+      r.aheadName, r.aheadNo, r.ahead = short(ca.index), G.numbers[ca.index], (g and { value = g }) or (down and { lapsDown = down }) or nil
+    end
+    if cb then
+      local g, down = GP.interval(G.gaps, 0, cb.index)
+      r.behindName, r.behindNo, r.behind = short(cb.index), G.numbers[cb.index], (g and { value = g }) or (down and { lapsDown = down }) or nil
     end
   else
-    r.pos = (me.racePosition or 0) > 0 and me.racePosition or nil
+    r.pos = myPlace or ((me.racePosition or 0) > 0 and me.racePosition or nil)
     r.lapText = ("LAP %d"):format(me.lapCount + 1)
     r.subText = (G.kind == "qualifying" and "Qualifying · " or "Practice · ") .. fmtTime(sim.sessionTimeLeft) .. " left"
     -- physical neighbours on track (time ~ distance / my speed)
     local spd = math.max(me.speedKmh / 3.6, 10)
     local bestA, bestB
     for _, c in ac.iterateCars() do
-      if c.index ~= 0 and not c.isInPitlane then
+      if c.index ~= 0 and not c.isInPitlane and not isSC(c.index) then
         local da = S.ahead(me.splinePosition, c.splinePosition, L)
         local db = S.ahead(c.splinePosition, me.splinePosition, L)
         if da < L / 2 and (not bestA or da < bestA[1]) then bestA = { da, c.index } end

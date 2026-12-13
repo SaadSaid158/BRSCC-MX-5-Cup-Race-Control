@@ -50,6 +50,9 @@ R.trackLimitsLadder = {
   [6] = { action = "black" },                     -- DSQ via black flag
 }
 R.trackLimitsQualifying = "delete_lap"            -- NCR Ch.12 App.7 Art.1.11(a)
+-- Track-limit spots that are really a mod's racing line (tlzones.lua). OURS: the regs have no such case; three
+-- different cars breaching within ~75 m make it the line, not an offence, for everyone from then on.
+R.tlZones = { bucketM = 25, marginM = 10, carsToLearn = 3 }
 -- NCR Ch.12 App.6 Art.9.1(f): breaches on laps discounted by a red-flag roll-back don't count.
 -- Contact judgement (contact.lua): how the evidence maps to NCR Ch.12 App.7 1.5 / 1.8. All OURS:
 -- Motorsport UK publishes no formula for a clerk's judgement.

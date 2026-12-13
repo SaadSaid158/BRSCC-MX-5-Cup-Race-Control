@@ -723,6 +723,21 @@ do
   eq("relaunch ini: no stale keys in a replaced session", out.sections.SESSION_0.DURATION_MINUTES, nil)
 end
 
+-- track-limit spots that are a mod's racing line (tlzones.lua; Snetterton T2, 2026-12-13) ------------------
+do
+  local TZ = require("tlzones")
+  local z = TZ.new()
+  eq("tl spot: one car alone is an offence, not a spot", TZ.note(z, 1, 770), nil)
+  eq("tl spot: the same car again still isn't", TZ.note(z, 1, 772), nil)
+  eq("tl spot: a second car at the same corner isn't yet", TZ.note(z, 2, 790), nil)
+  local spot = TZ.note(z, 3, 760)
+  eq("tl spot: a third different car makes it the racing line", spot ~= nil, true)
+  eq("tl spot: exempt from then on, for everyone", TZ.exempt(z, 775), true)
+  eq("tl spot: elsewhere on the lap still counts", TZ.exempt(z, 2000), false)
+  local saved = TZ.new({ { from = 750, to = 825 } })
+  eq("tl spot: saved spots apply from the start", TZ.exempt(saved, 800), true)
+end
+
 -- timed races (BRSCC: 20-minute qualifying, 3 x 20-minute races) -------------------------------------------
 do
   local MT, RI = require("meeting"), require("raceini")
