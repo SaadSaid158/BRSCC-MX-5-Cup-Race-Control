@@ -5,7 +5,7 @@ local R = require("rules")
 
 local M = {}
 
--- m: the meeting (meeting.lua). opts: { trackName, pitboxes, neutralisation = "sc" | "code60" | "fcy" }
+-- m: the meeting (meeting.lua). opts: { trackName, pitboxes, neutralisation = "sc" | "code60" | "fcy", lightPanels }
 -- -> { title, sub, sections = { { heading, lines = { ... } } } }
 function M.build(m, opts)
   opts = opts or {}
@@ -44,6 +44,9 @@ function M.build(m, opts)
     or "Safety Car (REGS 2.12, NCR App.8 Art.2): no overtaking; close up behind it; overtaking again only after the line at the restart.")
   add("On track", {
     "Yellow: slow down, no overtaking until past the incident. Double yellow: be ready to stop (NCR App.8 1.7).",
+    opts.lightPanels and ("Light panels in use (NCR App.8 1.1): panel signals take priority; the Safety Car and red " ..
+      "are shown on every panel at once by Race Control (1.6, 2.4); marshals' yellow flags mark the incident (1.6).")
+      or "Flags only at this circuit: the Safety Car boards are shown post by post (NCR App.8 2.4).",
     neut,
     ("Track limits (NCR App.7 1.11): a warning, then the black and white flag, then time penalties. Corners the whole field " ..
       "takes as the racing line are treated as track."),

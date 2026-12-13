@@ -221,17 +221,20 @@ R.blue = {
 }
 -- 2026 calendar, REGS 1.5 (7 events, 20 rounds). track: AC folder/layout when the circuit is installed.
 -- races: REGS 2.3.3, qualifying + 3 races per event, Oulton Park 2. final: the last event (REGS 1.6.2).
+-- lightPanels: marshal light panels (NCR App.8 1.1, lightpanels.lua). Silverstone and Donington had them before
+-- 2022; Snetterton, Oulton Park and Croft were in the 2022 Motorsport UK / BMT rollout. Cadwell Park and Anglesey:
+-- not confirmed, so flags only (OURS until known).
 R.calendar = {
-  { name = "Snetterton 300", date = "18-19 Apr", races = 3, track = "snetterton2011_300", cm = "snetterton2011-300" },
-  { name = "Oulton Park International", date = "9 May", races = 2, track = "rt_oulton_park_international22",
+  { name = "Snetterton 300", date = "18-19 Apr", races = 3, track = "snetterton2011_300", lightPanels = true, cm = "snetterton2011-300" },
+  { name = "Oulton Park International", date = "9 May", races = 2, track = "rt_oulton_park_international22", lightPanels = true,
     cm = "rt_oulton_park-international22" },   -- the current International (no second chicane), not the older "Hislops"
-  { name = "Donington Park National", date = "6-7 Jun", races = 3, track = "doningtonpark2018_national",
+  { name = "Donington Park National", date = "6-7 Jun", races = 3, track = "doningtonpark2018_national", lightPanels = true,
     cm = "doningtonpark2018-national" },
-  { name = "Croft", date = "11-12 Jul", races = 3, track = "croft", cm = "croft" },
-  { name = "Cadwell Park", date = "8-9 Aug", races = 3, track = "cadwell_park_fullcircuit", cm = "cadwell_park-fullcircuit" },
-  { name = "Anglesey International", date = "12-13 Sep", races = 3, track = "angleseynew_angleseyinternational",
+  { name = "Croft", date = "11-12 Jul", races = 3, track = "croft", lightPanels = true, cm = "croft" },
+  { name = "Cadwell Park", date = "8-9 Aug", races = 3, track = "cadwell_park_fullcircuit", lightPanels = false, cm = "cadwell_park-fullcircuit" },
+  { name = "Anglesey International", date = "12-13 Sep", races = 3, track = "angleseynew_angleseyinternational", lightPanels = false,
     cm = "angleseynew-angleseyinternational" },
-  { name = "Silverstone International", date = "10-11 Oct", races = 3, final = true, track = "ks_silverstone_international",
+  { name = "Silverstone International", date = "10-11 Oct", races = 3, final = true, track = "ks_silverstone_international", lightPanels = true,
     cm = "ks_silverstone-international" },
 }
 -- cm: the round's track as Content Manager names it (track folder-layout), filled in as each circuit is installed.

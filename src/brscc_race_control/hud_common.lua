@@ -189,12 +189,40 @@ local function numberBoard(num, x, y, size)
   return size
 end
 
+-- A marshal light panel (NCR App.8 1.1, 1.7): a black LED face lit in the signal's colour, flashing for a waved
+-- signal (on/off at 2 Hz; steady with reduce motion). sc: "SC" in amber LEDs; oil: yellow and red stripes.
+local LED = { yellow = rgbm(1, 0.78, 0.05, 1), green = rgbm(0.15, 0.95, 0.35, 1), red = rgbm(1, 0.12, 0.1, 1),
+  purple = rgbm(0.68, 0.3, 1, 1), blue = rgbm(0.25, 0.55, 1, 1), white = rgbm(0.95, 0.95, 0.95, 1),
+  sc = rgbm(1, 0.7, 0.05, 1) }
+function M.lightPanel(kind, x, y, size, h, flashing, t)
+  M.rect(x, y, size, h, rgbm(0.04, 0.04, 0.05, 1))
+  M.frame(x, y, size, h, rgbm(0.35, 0.37, 0.42, 1))
+  local lit = not (flashing and M.motion) or (M.now * 2) % 1 < 0.6
+  local n, inset = 7, size * 0.1
+  local cell = (size - 2 * inset) / n
+  local dot = cell * 0.62
+  for r = 0, n - 1 do
+    for c = 0, n - 1 do
+      local dy = inset + r * cell
+      if dy + dot <= h then
+        local col
+        if kind == "sc" then col = nil
+        elseif kind == "oil" then col = (c % 2 == 0) and LED.yellow or LED.red
+        else col = LED[kind] or LED.white end
+        local on = lit and col
+        M.rect(x + inset + c * cell, y + dy, dot, dot, on and col or rgbm(0.14, 0.14, 0.16, 1))
+      end
+    end
+  end
+  if kind == "sc" and lit and h > size * 0.6 then M.text("SC", size * 0.5, x + size / 2, y + size * 0.2, LED.sc, M.F.num, 0.5) end
+end
+
 -- The flag panel. f = { lamps = {kinds}, title, line1, line2, number, post } -> w, h
 function M.flagStation(f, s, t, age)
   age = age or 1e9
   local fw, fh, gap, pad = 84 * s, 63 * s, 8 * s, 10 * s
   local kitW = 0
-  for _, k in ipairs(f.lamps) do kitW = kitW + (k == "number" and fh or fw) + gap end
+  for _, k in ipairs(f.lamps) do kitW = kitW + ((k == "number" or k:sub(1, 3) == "lp_") and fh or fw) + gap end
   if f.number and f.lamps[1] == "black" then kitW = kitW + fh * 0.7 + gap end
   local tw = math.max(M.measure(f.title, 24 * s, M.F.num), f.line1 and M.measure(f.line1, 15 * s) or 0,
     f.line2 and M.measure(f.line2, 13 * s) or 0)
@@ -207,6 +235,9 @@ function M.flagStation(f, s, t, age)
     local e = math.min(1.05, M.prog(age - (i - 1) * 0.07, 0.34, M.ease.back))
     local bh = fh * e
     if k == "number" then x = x + numberBoard(f.number or "?", x, pad, fh) + gap
+    elseif k:sub(1, 3) == "lp_" then
+      if bh > 1 then M.lightPanel(k:sub(4), x, pad, fh, bh, M.waved(k:sub(4), f) or k == "lp_sc", t) end
+      x = x + fh + gap
     else
       if k == "sc" then                           -- the SC board: black SC on white (NCR App.8 2.4; Ch.10 App.2 3.5f)
         if bh > 1 then M.rect(x, pad, fw, bh, C.white); M.frame(x, pad, fw, bh, rgbm(0, 0, 0, 0.5)) end

@@ -893,6 +893,20 @@ do
   if os.getenv("HUD_SNAPSHOTS") then drawsSVG(os.getenv("HUD_SNAPSHOTS") .. "/championship.svg", 900, 420) end
 end
 
+-- light panels: at a panel circuit the flag station shows the LED panel, with the marshal's flag beside it
+do
+  local H, LP = require("hud_common"), require("lightpanels")
+  clearDraws()
+  local okP, errP = pcall(function()
+    H.now = 0.1
+    H.flagStation(LP.signal({ lamps = { "yellow", "yellow" }, post = 4, title = "DOUBLE YELLOW",
+      line1 = "Slow · be ready to stop", line2 = "Post 4" }), 1, 0, 10)
+  end)
+  local d = table.concat(draws, " ")
+  check("light panels: drawn as a lit LED face (yellow dots) beside the flag", okP and d:find("rgba%(255,19%d,1%d") ~= nil, errP or d:match("rgba%(255,1%d%d,%d+,[%d.]+%)"))
+  if os.getenv("HUD_SNAPSHOTS") then drawsSVG(os.getenv("HUD_SNAPSHOTS") .. "/light_panels.svg", 900, 260) end
+end
+
 -- the season file is backed up on every save, and "Restore the previous save" puts the last one back
 do
   local DOCS = ac.getFolder(ac.FolderID.ACDocuments)

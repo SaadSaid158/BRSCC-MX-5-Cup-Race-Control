@@ -26,6 +26,7 @@ local CC = require("cmchamp")
 local CP = require("champpage")
 local TZ = require("tlzones")
 local BR = require("briefing")
+local LP = require("lightpanels")
 local RSC = require("rc_safetycar")
 local RRF = require("rc_redflag")
 local HC = require("hud_common")
@@ -43,7 +44,7 @@ local scnRelease      -- likewise
 local clerkPanel      -- the Race Control window's Clerk calls
 local clerkAct        -- voids the session (any Clerk call or test scenario)
 
-local VERSION = "0.6.2"
+local VERSION = "0.6.3"
 SET.load()
 local sim = ac.getSim()
 local G = nil
@@ -1907,6 +1908,7 @@ local function buildView()
 
   -- race mode extras: flag only at the post, boards at the line, pit board once a lap
   v.postFlag = course or (blue and v.flag) or nil
+  v.lightPanels = LP.at(G.trackId)
   local sinceLine = G.lineT and (now - G.lineT) or 1e9
   if personal and sinceLine < 8 then v.lineBoard = personal end
   if G.kind == "race" and sinceLine < 8 then
@@ -2627,7 +2629,8 @@ local function meetingUI()
     local ev = m.seasonEvent and R.calendar[m.seasonEvent]
     pits = ev and calendarPitboxes()[m.seasonEvent] or nil
   end)
-  local b = BR.build(m, { trackName = okName and trackName or nil, pitboxes = pits, neutralisation = SET.get("neutralisation") })
+  local b = BR.build(m, { trackName = okName and trackName or nil, pitboxes = pits, neutralisation = SET.get("neutralisation"),
+    lightPanels = LP.at(G.trackId) })
   ui.header("Final Instructions")
   if ui.button("Open the Final Instructions") then
     pcall(function()

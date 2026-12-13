@@ -260,7 +260,7 @@ Source: [the BRSCC 2026 MX-5 regs PDF](https://brscc.co.uk/wp-content/uploads/20
 Silverstone and Donington already had them; Snetterton, Oulton Park and Croft were in the first batch.
 **Cadwell Park and Anglesey are unconfirmed**, so they keep flags only until we know otherwise.
 
-**To build (M6):** the flag station shows a light panel (flashing LED face) at panel circuits. Race control's
+**Built 2026-12-13 (v0.6.3, lightpanels.lua):** the flag station shows a light panel (flashing LED face) at panel circuits. Race control's
 SC / red / Code 60 / FCY appear on every panel at once (2.4); a local yellow shows on the panel AND as a yellow
 flag at the incident post (1.6); green shows on the panels for one lap after the SC (2.12). Flag-only circuits
 stay as they are now.

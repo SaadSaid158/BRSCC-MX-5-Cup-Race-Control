@@ -117,6 +117,11 @@ reference: open it when the task needs it.
   2026-12-13: race control now presses Drive itself after its own relaunches (meetings/autostart.json marker,
   ac.tryToStart while sim.isInMainMenu; seen in-game: "menu true, tryToStart -> true", straight into the car).
   Setting "Straight to the car" (Display, default on); a driver's own launch keeps the setup screen.
+- **2026-12-13 light panels (v0.6.3):** `lightpanels.lua` + `H.lightPanel`. Calendar circuits carry
+  `lightPanels` (Snetterton, Oulton, Donington, Croft, Silverstone yes; Cadwell, Anglesey flags only, unconfirmed).
+  The flag station shows a flashing LED panel per signal, plus the marshal's yellow flag(s) at the incident post
+  (NCR App.8 1.1, 1.6, 2.4); boards at the line stay boards. The Final Instructions say which applies. Not yet
+  seen in-game.
 - **2026-12-12 BRSCC Race Weekend mode (in-game):** `src/new-modes/brscc_weekend` (shipped to
   `extension/lua/new-modes/` by package.sh) shows in CM Quick Drive > More > Custom modes. BASE_MODE=RACE,
   PENALTIES=0, ALLOW_PHYSICS_ALTERATIONS=1 (race control needs the physics API), DISABLE_FLAGS=YELLOW, BLUE.

@@ -1063,5 +1063,20 @@ do -- Clerk calls (Race Control panel) and voided races
   eq("test meeting: the season doesn't move on", s2.event, 1)
 end
 
+-- light panels (NCR App.8 1.1, 1.6, 2.4) -------------------------------------------------------------------------
+do
+  local LP = require("lightpanels")
+  eq("light panels: Croft has them", LP.at("croft"), true)
+  eq("light panels: Cadwell Park doesn't (not confirmed)", LP.at("cadwell_park_fullcircuit"), false)
+  eq("light panels: off the calendar, flags only", LP.at("ks_brands_hatch_gp"), false)
+  local d = LP.signal({ lamps = { "yellow", "yellow" }, post = 4, title = "DOUBLE YELLOW" })
+  eq("light panels: double yellow = one flashing panel + the marshal's two flags", table.concat(d.lamps, ","), "lp_yellow,yellow,yellow")
+  eq("light panels: the title is kept", d.title, "DOUBLE YELLOW")
+  local sc = LP.signal({ lamps = { "yellow", "sc" }, title = "SAFETY CAR" })
+  eq("light panels: SC from race control on the panels, no post flag", table.concat(sc.lamps, ","), "lp_yellow,lp_sc")
+  local bw = LP.signal({ lamps = { "bw", "number" }, title = "BLACK / WHITE" })
+  eq("light panels: boards at the line stay boards", table.concat(bw.lamps, ","), "bw,number")
+end
+
 print(("%d passed, %d failed"):format(pass, fail))
 os.exit(fail == 0 and 0 or 1)

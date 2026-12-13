@@ -6,6 +6,7 @@
 -- the flag at the post, boards at the line, a pit board once a lap. No live timing, no overview.
 -- `arrange` draws every panel with sample content so the driver can place them.
 local H = require("hud_common")
+local LP = require("lightpanels")
 local C, F = H.C, H.F
 
 local M = {}
@@ -37,6 +38,7 @@ function M.flags(v, arrange)
   local f
   if v.mode == "race" then f = v.postFlag or v.lineBoard or v.finish else f = v.finish or v.flag end
   if not f and arrange then f = DEMO.flag end
+  if f and v.lightPanels then f = LP.signal(f) end   -- NCR App.8 1.1: panels first, the marshal's flag marks the spot
   local fade = 1
   if f then last.f, last.goneAt = f, nil
   elseif last.f and H.motion then
