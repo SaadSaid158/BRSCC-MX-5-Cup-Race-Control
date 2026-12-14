@@ -44,7 +44,7 @@ local scnRelease      -- likewise
 local clerkPanel      -- the Race Control window's Clerk calls
 local clerkAct        -- voids the session (any Clerk call or test scenario)
 
-local VERSION = "0.6.4"
+local VERSION = "0.6.5"
 SET.load()
 local sim = ac.getSim()
 local G = nil
@@ -1493,6 +1493,24 @@ update = function(dt)
 
     local breach = running and not G.black[i] and not G.finished[i] and D.trackLimit(G.det, i, s, dt)
     if breach then
+      -- forced off (NCR App.7 1.6 "justifiable reason"): hit by another car just before, or avoiding a car ahead
+      local haz
+      for _, h in ipairs(G.hazards or {}) do
+        if h.id ~= i then
+          local dist = S.ahead(s.spline, h.spline, sim.trackLengthM)
+          if dist < 800 and (not haz or dist < haz) then haz = dist end
+        end
+      end
+      local why = D.justified(G.clock, G.hitAt and G.hitAt[i], haz)
+      if why then
+        breach = false
+        G.log[#G.log + 1] = "[" .. fmtTime(sim.currentSessionTime) .. "] " .. name(i) ..
+          ": off the track, " .. why .. " - justifiable, not a breach (NCR App.7 1.6)"
+        ac.log("BRSCC RC: " .. G.log[#G.log])
+        if not car.isAIControlled then say("Off the track: " .. why .. " - not counted as track limits (NCR App.7 1.6)", true) end
+      end
+    end
+    if breach then
       -- a spot several cars cross is the circuit's racing line, not an offence (tlzones.lua, OURS)
       local at = s.spline * sim.trackLengthM
       if not G.tlzLoaded then G.tlzLoaded, G.tlz = true, TZ.new(loadTlZones()) end
@@ -2734,6 +2752,9 @@ ac.onCarCollision(-1, function(i)
   if with == 0 then return end                       -- the track or a wall: damage only, not a stewards' matter
   local j = with - 1
   local other = ac.getCar(j)
+  -- both cars were hit: an excursion just after is justified (NCR App.7 1.6, D.justified), whoever was to blame
+  G.hitAt = G.hitAt or {}
+  G.hitAt[i], G.hitAt[j] = G.clock, G.clock
   if not other or isSC(i) or isSC(j) then return end
   -- not judged: cars in the pit lane, cars held on the grid or under the red flag
   local function parked(k, c) return c.isInPitlane or (G.held and G.held[k] and not G.startDone) or (G.red and G.red.held[k]) end

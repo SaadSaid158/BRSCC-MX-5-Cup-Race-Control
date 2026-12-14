@@ -125,6 +125,10 @@ reference: open it when the task needs it.
 - **2026-12-13 saved track-limit spots reload (in-game, Cadwell):** a fresh session logged "track-limit spots
   loaded: 9" at the first breach (shipped + saved files, duplicates dropped) and no strikes or new spots in the
   next two minutes at corners that had struck all session before.
+- **2026-12-14 track limits (v0.6.5):** NCR App.7 1.6 "without a justifiable reason". An excursion within 2 s of
+  being hit by another car, or with a hazard within 150 m ahead, is justified and not counted (D.justified, OURS);
+  a spin of your own still counts (no exemption in App.7; 1.8 treats lack of control as reportable). One incident
+  = one breach: no new breach within R.trackLimitIncidentS = 5 s (a spin crossing the line twice was 2-3 strikes).
 - **2026-12-12 BRSCC Race Weekend mode (in-game):** `src/new-modes/brscc_weekend` (shipped to
   `extension/lua/new-modes/` by package.sh) shows in CM Quick Drive > More > Custom modes. BASE_MODE=RACE,
   PENALTIES=0, ALLOW_PHYSICS_ALTERATIONS=1 (race control needs the physics API), DISABLE_FLAGS=YELLOW, BLUE.

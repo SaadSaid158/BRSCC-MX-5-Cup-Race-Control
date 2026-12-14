@@ -374,7 +374,7 @@ check("player black flag via AC BlackFlag", pens[2] == 4, pens[2])
 -- 6. AI drive-through: AI car 4 goes off once per lap, 5 times -> pit request
 for n = 1, 5 do
   cars[4].wheelsOutside = 1; tick(10); cars[4].wheelsOutside = 0; tick(30)
-  if n < 5 then waitLap(cars[4]) end
+  if n < 5 then waitLap(cars[4]); tick(math.ceil(require("rules").trackLimitIncidentS / dt)) end   -- a separate incident each time
 end
 check("AI sent to pits for drive-through", cars[4].wantsPit == true)
 cars[4].isInPitlane = true; tick(10); cars[4].isInPitlane = false; tick(10)
@@ -709,6 +709,19 @@ do
   check("contact: penalty applied by the stewards", log:find("Driver 4: %+%d+s time penalty %- causing a collision with Driver 3") ~= nil)
   local _, n = log:gsub("Incident Driver 3 / Driver 4 %(", "")
   check("contact: one incident, not two", n == 1, n)
+end
+
+-- 10d. pushed off (NCR App.7 1.6 "justifiable reason"): car 5 is hit and runs wide at once - not a breach
+do
+  tick(math.ceil(6 / dt))
+  local n0 = #logs
+  cars[6].collidedWith = 6; _G.COLLIDE(6)                 -- car 6 hit by car 5
+  cars[6].wheelsOutside = 2; tick(10); cars[6].wheelsOutside = 0; tick(10)
+  cars[6].collidedWith = 0
+  local log = table.concat(logs, " | ", n0 + 1)
+  check("pushed off: not a track-limits breach (justifiable, App.7 1.6)",
+    log:find("Driver 6: off the track, pushed off by contact", 1, true) ~= nil and not log:find("Driver 6: track limits", 1, true),
+    log:sub(1, 300))
 end
 
 -- developer mode: the testing tools (scenarios, Clerk calls) are hidden from a driver until it's switched on

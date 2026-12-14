@@ -49,7 +49,8 @@ function M.build(m, opts)
       or "Flags only at this circuit: the Safety Car boards are shown post by post (NCR App.8 2.4).",
     neut,
     ("Track limits (NCR App.7 1.11): a warning, then the black and white flag, then time penalties. Corners the whole field " ..
-      "takes as the racing line are treated as track."),
+      "takes as the racing line are treated as track. Forced off by contact or avoiding an incident is a justifiable " ..
+      "reason (1.6) and isn't counted; a spin of your own is. One incident counts once."),
     "Red flag (REGS 2.6): slow down, no overtaking, return to the grid. The race may be restarted, resumed or declared.",
   })
 

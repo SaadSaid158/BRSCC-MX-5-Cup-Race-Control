@@ -78,7 +78,17 @@ end
 
 function M.isHazard(st, id) return st.cars[id] ~= nil and st.cars[id].hazard > 0 end
 
--- Track limits (NCR Ch.12 App.7 Art.1.6b): one breach per excursion.
+-- NCR App.7 1.6 "justifiable reason" (R.trackLimitJustified, OURS). now: the session clock; hitAt: when another car
+-- last hit this one (nil = never); hazardAheadM: distance to the nearest other hazard ahead (nil = none).
+-- -> nil when the excursion counts, else the reason it doesn't
+function M.justified(now, hitAt, hazardAheadM)
+  local J = R.trackLimitJustified
+  if hitAt and now - hitAt <= J.contactS then return "pushed off by contact" end
+  if hazardAheadM and hazardAheadM <= J.hazardAheadM then return "avoiding an incident ahead" end
+  return nil
+end
+
+-- Track limits (NCR Ch.12 App.7 Art.1.6b): one breach per incident (R.trackLimitIncidentS, OURS).
 -- Returns true on the frame a new breach starts.
 function M.trackLimit(st, id, s, dt)
   local c = car(st, id)
@@ -86,18 +96,20 @@ function M.trackLimit(st, id, s, dt)
     c.tlOkT = 0
     return false
   end
+  c.tlSince = (c.tlSince or math.huge) + dt
   local beyond = s.beyond or s.wheelsOut      -- per-wheel surface count when available
   if beyond >= R.trackLimitWheels then
     c.tlOkT = 0
     c.tlOutT = (c.tlOutT or 0) + dt
     if c.tlArmed and c.tlOutT >= R.trackLimitMinS then
-      c.tlArmed = false
+      c.tlArmed, c.tlSince = false, 0
       return true
     end
   else
     c.tlOutT = 0
     c.tlOkT = c.tlOkT + dt
-    if c.tlOkT >= R.trackLimitRearmS then c.tlArmed = true end
+    -- re-armed once back on track, and not within the same incident (a spin crossing the line twice is one breach)
+    if c.tlOkT >= R.trackLimitRearmS and c.tlSince >= R.trackLimitIncidentS then c.tlArmed = true end
   end
   return false
 end

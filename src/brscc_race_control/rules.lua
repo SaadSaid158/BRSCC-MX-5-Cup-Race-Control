@@ -334,6 +334,13 @@ R.trackLimitWheels = 1        -- wheels beyond >= this = breach (NCR: any part o
 R.trackLimitMinS = 0.3        -- OURS: excursion must last this long (judge of fact can see it, App.7 1.10)
 R.trackLimitRearmS = 1.0      -- all wheels back on for this long before the next breach can count
 R.trackLimitMinKmh = 30
+-- OURS: one incident = one breach. A spin or a slide can cross the line several times; a Judge of Fact (App.7 1.10)
+-- reports it once. A new breach needs this long since the last one, as well as the re-arm above.
+R.trackLimitIncidentS = 5.0
+-- NCR App.7 1.6: a driver must not leave the track "without a justifiable reason". OURS, how we read that:
+-- an excursion is justified (not counted) if the car was hit by another car within contactS before it, or a
+-- stopped / spinning car (a hazard) was within hazardAheadM ahead. A spin of the driver's own still counts.
+R.trackLimitJustified = { contactS = 2.0, hazardAheadM = 150 }
 
 -- Red flag (REGS 2.6, NCR Ch.12 App.6 Art.9) ---------------------------------------------
 R.redFlag = {

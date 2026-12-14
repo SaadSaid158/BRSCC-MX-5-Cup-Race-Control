@@ -206,7 +206,16 @@ do
   eq("TL breach after 0.3 s", D.trackLimit(st2, 1, s, 0.25), true)
   eq("TL same excursion", D.trackLimit(st2, 1, s, 0.016), false)
   s.wheelsOut = 0; D.trackLimit(st2, 1, s, 0.5); eq("not rearmed yet", D.trackLimit(st2, 1, { speed = 150, wheelsOut = 1 }, 0.4), false)
-  s.wheelsOut = 0; D.trackLimit(st2, 1, s, 1.1); eq("rearmed", D.trackLimit(st2, 1, { speed = 150, wheelsOut = 1 }, 0.4), true)
+  s.wheelsOut = 0; D.trackLimit(st2, 1, s, 1.1)
+  eq("one incident: back off within 5 s of the breach (a spin crossing the line twice) is not a second breach",
+    D.trackLimit(st2, 1, { speed = 150, wheelsOut = 1 }, 0.4), false)
+  s.wheelsOut = 0; D.trackLimit(st2, 1, s, 5.0); eq("rearmed after the incident", D.trackLimit(st2, 1, { speed = 150, wheelsOut = 1 }, 0.4), true)
+  -- NCR App.7 1.6 "justifiable reason" (OURS: contact within 2 s, or a hazard within 150 m ahead)
+  eq("justified: hit by another car 1 s before", D.justified(100, 99, nil), "pushed off by contact")
+  eq("justified: a stopped car 80 m ahead", D.justified(100, nil, 80), "avoiding an incident ahead")
+  eq("not justified: contact 5 s ago", D.justified(100, 95, nil), nil)
+  eq("not justified: a spin of your own (no contact, nothing ahead)", D.justified(100, nil, nil), nil)
+  eq("not justified: a hazard far up the road", D.justified(100, nil, 600), nil)
   eq("kerb ignored (beyond=0)", D.trackLimit(D.new(), 1, { speed = 150, wheelsOut = 2, beyond = 0 }, 1), false)
   eq("pit lane ignored", D.trackLimit(D.new(), 1, { speed = 150, wheelsOut = 4, inPit = true }, 0.016), false)
 end
