@@ -15,8 +15,10 @@ BRSCC Mazda MX-5 Championship), Claude, and you. Nobody here is the boss of anyb
   why: pushback is wanted, not tolerated. Ask if something is unclear rather than guessing.
 - Work on the branch or worktree you're given. Don't commit to `main` or push; Claude reviews the diff with you,
   and Saad decides what ships.
-- Before you say something works, run all three suites (LuaJIT, from the repo root):
-  `luajit tests/run.lua`, `luajit tests/sim.lua`, `OLD_CSP=1 luajit tests/sim.lua`.
+- Before each commit, run all five checks from the repo root.
+  `luajit tests/run.lua`, `luajit tests/sim.lua`, `OLD_CSP=1 luajit tests/sim.lua`,
+  `luajit tests/broadcast.lua` and `luajit tests/staging.lua`.
+- Follow the signing and co-author rules in `CLAUDE.md`. Verify each signature with `git verify-commit HEAD`.
 - Say plainly what you verified and what you didn't. A green suite is not an in-game check: CSP behaviour and the
   AI often differ from the simulator.
 - Keep changes scoped to what was asked; mention anything else you notice instead of fixing it unasked.

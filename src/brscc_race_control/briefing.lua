@@ -80,14 +80,9 @@ function M.html(b)
   local function esc(s) return (tostring(s or ""):gsub("&", "&amp;"):gsub("<", "&lt;"):gsub(">", "&gt;")) end
   local out = { '<!doctype html><html lang="en-GB"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">',
     "<title>Final Instructions</title><style>",
-    ":root{--bg:#141925;--panel:#1c2438;--strip:#171c2b;--ink:#fff;--mute:#aeb4c2;--rule:#cc1229}",
-    "body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.55 'Segoe UI',system-ui,sans-serif}",
-    "main{max-width:820px;margin:0 auto;padding:24px 16px 48px}h1{font-size:24px;margin:0 0 4px;font-weight:600}",
-    ".sub{color:var(--mute);margin:0 0 22px}section{background:var(--panel);margin:0 0 16px}",
-    "h2{margin:0;background:var(--strip);font-size:13px;letter-spacing:.06em;text-transform:uppercase;color:#d1d6e0;",
-    "text-align:center;padding:5px;border-bottom:2px solid var(--rule)}ul{margin:0;padding:12px 16px 12px 34px}li{margin:4px 0}",
-    "</style></head><body><main>",
-    "<p class=sub>BRSCC Mazda MX-5 Championship · Final Instructions</p>",
+    require("report_style"),
+    "</style></head><body><main><header><b>BRSCC</b>Final Instructions</header>",
+    "<p class=sub>BRSCC Mazda MX-5 Championship</p>",
     "<h1>" .. esc(b.title) .. "</h1><p class=sub>" .. esc(b.sub) .. "</p>" }
   for _, s in ipairs(b.sections) do
     out[#out + 1] = "<section><h2>" .. esc(s.heading) .. "</h2><ul>"

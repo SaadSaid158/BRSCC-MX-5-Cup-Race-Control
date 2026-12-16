@@ -33,7 +33,14 @@ I'm using it to train for a real MX-5 Cup season, so the aim is realism over con
 6. Start any **offline** session. The app runs automatically. Its windows are in the CSP app bar on the right of the screen, all named **BRSCC …**.
 
 ## Using it
-**Panels.** Turn each BRSCC panel on from the app bar and drag it where you want it. CSP remembers the layout. On a fresh install they're placed for you. To place them by hand, tick **Settings → Display → Arrange panels**: every panel shows sample content, marked SAMPLE. Untick it before you race. **Reset panel layout** puts them back.
+**Panels.** Open the BRSCC windows you want from the CSP app bar. The app remembers your placements.
+To use the Broadcast A2 positions, choose **Settings → Display → Apply Broadcast A2 layout**.
+Reapply after changing HUD scale. **Arrange panels** shows sample content while you move the windows.
+Untick it before you drive. **Preview every signal** cycles through flags, boards and start lights.
+
+**Practice** shows position and gaps in Timing and your last and best times in Lap & sectors.
+**Race** keeps the marshal signals, line boards and pit board, with results after the session.
+Use **Reduce motion** for instant changes.
 
 **A race meeting.**
 1. Start any race at the track from Content Manager.

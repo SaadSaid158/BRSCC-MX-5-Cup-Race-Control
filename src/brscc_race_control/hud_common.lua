@@ -1,33 +1,27 @@
--- hud_common.lua: the HUD's drawing kit, in the plain Assetto Corsa app style, so the panels sit
--- coherently with AC's own apps (Track Description, G Meter, Tyres...): a dark blue-grey translucent
--- panel, square corners, a slim title strip with a small grey centred title, Segoe UI type.
--- Broadcast solid flags use geometry. Patterned flags retain the credited artwork in flags/.
--- Every panel draws from its own window's origin; the title strip is added here, and M.oy shifts the
--- panel's own content down below it.
+-- Broadcast A2 drawing primitives. All dimensions are logical pixels before HUD scale.
 local M = {}
 
 M.C = {
-  bg = rgbm(0.11, 0.14, 0.22, 0.78),          -- AC app panel
-  strip = rgbm(0.09, 0.11, 0.17, 0.9),        -- title strip
-  title = rgbm(0.82, 0.84, 0.88, 1),
+  bg = rgbm(0.019, 0.026, 0.055, 0.96),
+  strip = rgbm(0.082, 0.105, 0.16, 1),
+  title = rgbm(0.92, 0.94, 1, 1),
   ink = rgbm(1, 1, 1, 1),
-  mute = rgbm(0.68, 0.71, 0.77, 1),
+  mute = rgbm(0.76, 0.79, 0.85, 1),
   rule = rgbm(1, 1, 1, 0.12),
   row = rgbm(1, 1, 1, 0.05),
   accent = rgbm(1, 1, 1, 1),                  -- white: yellow only ever means a yellow flag
   timing = rgbm(1, 1, 1, 1),
   amber = rgbm(1, 0.62, 0.1, 1), red = rgbm(0.95, 0.22, 0.2, 1),
   yellow = rgbm(1, 0.84, 0, 1), green = rgbm(0.1, 0.7, 0.3, 1), black = rgbm(0, 0, 0, 1),
-  white = rgbm(1, 1, 1, 1), seg = rgbm(1, 1, 1, 0.18), car = rgbm(0.85, 0.87, 0.9, 1),
-  inset = rgbm(1, 1, 1, 0.05), plate = rgbm(1, 1, 1, 0.05),
-  stripe = rgbm(0.8, 0.07, 0.17, 1),          -- OURS: a thin championship-red rule under each title strip
+  white = rgbm(1, 1, 1, 1), seg = rgbm(0.30, 0.35, 0.41, 1), car = rgbm(0.85, 0.87, 0.9, 1),
+  inset = rgbm(1, 1, 1, 0.05), plate = rgbm(0.13, 0.16, 0.22, 1),
+  stripe = rgbm(0.8, 0.07, 0.17, 1), -- OURS: championship red
 }
 local C = M.C
 
-M.F = { num = "Segoe UI;Weight=SemiBold", label = "Segoe UI", body = "Segoe UI" }
-
+local condensed = "Barlow Condensed:fonts/BarlowCondensed-Bold.ttf;Weight=Bold"
+M.F = { num = condensed, label = condensed, mono = "DM Mono:fonts/DMMono-Regular.ttf", body = "Segoe UI" }
 M.ctx, M.oy = nil, 0
-local TITLE_H = 22
 
 local function S() return M.ctx and M.ctx.scale or 1 end
 
@@ -83,32 +77,42 @@ function M.text(text, size, x, y, col, font, align)
   ui.popDWriteFont()
 end
 
--- An AC-style panel: the title strip, then the body; content drawn after this sits below the strip.
--- Returns nothing; the window runner adds the strip's height (M.oy) to the window size.
-function M.panel(w, h, title)
-  local s = S()
-  local th = TITLE_H * s
-  M.oy = 0
-  ui.drawRectFilled(vec2(0, 0), vec2(w, th), fa(C.strip), 0)
-  ui.drawRectFilled(vec2(0, th), vec2(w, th + h), fa(C.bg), 0)
-  -- the red rule draws itself in from the centre as the panel appears
-  local grow = M.prog(M.since("rule:" .. (title or ""), true), 0.45)
-  ui.drawRectFilled(vec2(w / 2 * (1 - grow), th - 2 * s), vec2(w / 2 * (1 + grow), th), fa(C.stripe), 0)
-  if title then
-    ui.pushDWriteFont(M.F.label)
-    local tw = ui.measureDWriteText(title, 13 * s).x
-    ui.dwriteDrawText(title, 13 * s, vec2((w - tw) / 2, 3 * s), fa(C.title))
-    ui.popDWriteFont()
+-- Fit complete numbers and instructions. Only driver names are allowed to elide.
+function M.fit(text, size, x, y, width, col, font, align, name)
+  text = tostring(text or "")
+  if width <= 0 or text == "" then return end
+  local tw = M.measure(text, size, font)
+  if name and tw > width * 1.22 then
+    local edges = { 0 }
+    for after in text:gmatch("[%z\1-\127\194-\244][\128-\191]*()") do
+      edges[#edges + 1] = after - 1
+    end
+    local lo, hi = 1, #edges
+    while lo < hi do
+      local mid = math.ceil((lo + hi) / 2)
+      local candidate = text:sub(1, edges[mid]) .. "..."
+      if M.measure(candidate, size * 0.84, font) <= width then lo = mid else hi = mid - 1 end
+    end
+    text = text:sub(1, edges[lo]) .. "..."
+    tw = M.measure(text, size, font)
   end
-  M.oy = th
+  local actual = size * math.min(1, width / math.max(1, tw))
+  M.text(text, actual, x, y + (size - actual) * 0.58, col, font, align)
 end
 
--- small radius helpers kept for the panels' calls (AC panels are square)
-function M.inner() return 0 end
-function M.radius() return 0 end
+function M.panel(w, h)
+  M.oy = 0
+  ui.drawRectFilled(vec2(0, 0), vec2(w, h), fa(C.bg), 4 * S())
+end
 
-function M.sample(w, col)
-  M.text("SAMPLE", 11 * S(), w - 8 * S(), 3 * S(), col or C.mute, M.F.label, 1)
+function M.marks(x, y, h, s, colour)
+  for j = 0, 2 do M.blade(x + j * 8 * s, y, 4 * s, h, h * 0.23, colour or C.stripe) end
+end
+
+function M.sample()
+  -- The window runner labels arrange mode. A dot identifies synthetic content.
+  local s = S()
+  M.rect(0, 0, 6 * s, 6 * s, C.amber)
 end
 
 -- Flag images by kind (flags/*.png).
@@ -133,8 +137,13 @@ function M.blade(x, y, w, h, lean, col)
   if w <= 0 or h <= 0 then return end
   local a, b = { x + lean, y }, { x + lean + w, y }
   local c, d = { x + w, y + h }, { x, y + h }
-  M.tri(a, b, c, col)
-  M.tri(a, c, d, col)
+  if ui.drawQuadFilled then
+    ui.drawQuadFilled(vec2(a[1], a[2] + M.oy), vec2(b[1], b[2] + M.oy),
+      vec2(c[1], c[2] + M.oy), vec2(d[1], d[2] + M.oy), fa(col))
+  else
+    M.tri(a, b, c, col)
+    M.tri(a, c, d, col)
+  end
 end
 
 local solid = { yellow = C.yellow, green = C.green, red = C.red, blue = rgbm(0.18, 0.5, 1, 1) }
@@ -150,8 +159,15 @@ local function ribbon(kind, x, y, w, h, wave)
   local a, b = edge(0)
   for i = 1, 12 do
     local c, d = edge(i / 12)
-    M.tri(a, c, d, col)
-    M.tri(a, d, b, col)
+    if ui.drawQuadFilled then
+      -- Overlap neighbouring strips by a fraction of a pixel to avoid anti-aliased seams.
+      local bleed = i < 12 and w * 0.009 or 0
+      ui.drawQuadFilled(vec2(a[1], a[2] + M.oy), vec2(c[1] + bleed, c[2] + M.oy),
+        vec2(d[1] + bleed, d[2] + M.oy), vec2(b[1], b[2] + M.oy), fa(col))
+    else
+      M.tri(a, c, d, col)
+      M.tri(a, d, b, col)
+    end
     a, b = c, d
   end
 end
@@ -191,7 +207,7 @@ function M.roll(key, text, size, x, y, col, font, align)
   local p = M.motion and M.prog(M.now - r.at, 0.3) or 1
   if p >= 1 or not r.old or not ui.pushClipRect then M.text(text, size, x, y, col, font, align); return end
   local lh = size * 1.25
-  local wMax = math.max(M.measure(text, size, font), M.measure(r.old, size, font))
+  local wMax = math.max(M.measure(text, size, font), (M.measure(r.old, size, font)))
   local x0 = x - wMax * (align or 0)
   ui.pushClipRect(vec2(x0 - 2, y + M.oy), vec2(x0 + wMax + 4, y + M.oy + lh), true)
   local a0 = M.alpha
@@ -201,20 +217,11 @@ function M.roll(key, text, size, x, y, col, font, align)
   ui.popClipRect()
 end
 
--- A race-number plate as on the cars: white, black numerals -> width
-function M.plate(num, x, y, h)
-  local txt = tostring(num or "?")
-  local w = math.max(h * 1.25, M.measure(txt, h * 0.8, M.F.num) + h * 0.4)
-  M.rect(x, y, w, h, C.white)
-  M.text(txt, h * 0.72, x + w / 2, y + h * 0.04, C.black, M.F.num, 0.5)
-  return w
-end
-
 -- A car-number board (shown with the black flag, a drive-through or black/white): black, white numerals.
 local function numberBoard(num, x, y, size)
   M.rect(x, y, size, size, C.black)
   M.frame(x, y, size, size, C.white, 2)
-  M.text(tostring(num), size * 0.6, x + size / 2, y + size * 0.14, C.white, M.F.num, 0.5)
+  M.fit(num, size * 0.6, x + size / 2, y + size * 0.14, size * 0.94, C.white, M.F.num, 0.5)
   return size
 end
 
@@ -246,80 +253,80 @@ function M.lightPanel(kind, x, y, size, h, flashing, t)
   if kind == "sc" and lit and h > size * 0.6 then M.text("SC", size * 0.5, x + size / 2, y + size * 0.2, LED.sc, M.F.num, 0.5) end
 end
 
--- The flag panel. f = { lamps = {kinds}, title, line1, line2, number, post } -> w, h
-function M.flagStation(f, s, t, age)
-  age = age or 1e9
-  local fw, fh, gap, pad = 84 * s, 63 * s, 8 * s, 10 * s
-  local kitW = 0
-  for _, k in ipairs(f.lamps) do kitW = kitW + ((k == "number" or k:sub(1, 3) == "lp_") and fh or fw) + gap end
-  if f.number and f.lamps[1] == "black" then kitW = kitW + fh * 0.7 + gap end
-  local tw = math.max(M.measure(f.title, 24 * s, M.F.num), f.line1 and M.measure(f.line1, 15 * s) or 0,
-    f.line2 and M.measure(f.line2, 13 * s) or 0)
-  if f.post then tw = math.max(tw, M.measure(f.title, 24 * s, M.F.num) + M.measure("POST " .. f.post, 14 * s, M.F.label) + 18 * s) end
-  tw = math.max(tw, 330 * s)   -- a steady width: the panel doesn't jump sideways as signals change
-  local w, h = pad + kitW + tw + 7 * pad, fh + 2 * pad
-  -- Signals appear straight away. Only announcements get the full opening animation.
+-- Same footprint for every directive so that a change of signal stays centred.
+function M.flagStation(f, s, t)
+  local w, h = 620 * s, 108 * s
   local key = (f.lamps[1] or ""):gsub("^lp_", "")
-  local accent = solid[key] or (key == "sc" and C.yellow) or C.white
-  local lean = 18 * s
-  M.blade(0, 0, w - lean, h, lean, rgbm(0.045, 0.064, 0.105, 0.97))
-  M.blade(0, 0, 5 * s, h, lean, accent)
-  M.blade(0, h - 3 * s, w - lean, 3 * s, 0, accent)
-  for j = 1, 3 do M.blade(w - lean - j * 7 * s, 0, 4 * s, h, lean, accent) end
-  local x = 3 * pad
-  for i, k in ipairs(f.lamps) do
-    -- each board unfolds from its top edge with a little overshoot, the next one 70 ms behind
-    local e = math.min(1.05, M.prog(age - (i - 1) * 0.07, 0.34, M.ease.back))
-    local bh = fh * e
-    if k == "number" then x = x + numberBoard(f.number or "?", x, pad, fh) + gap
-    elseif k:sub(1, 3) == "lp_" then
-      if bh > 1 then M.lightPanel(k:sub(4), x, pad, fh, bh, M.waved(k:sub(4), f) or k == "lp_sc", t) end
-      x = x + fh + gap
+  local accent = solid[key] or (key == "purple" and rgbm(0.79, 0.53, 1, 1)) or C.white
+  local lamps, hasNumber, sc = {}, false, false
+  for _, k in ipairs(f.lamps) do
+    if k == "sc" then sc = true
     else
-      if k == "sc" then                           -- the SC board: black SC on white (NCR App.8 2.4; Ch.10 App.2 3.5f)
-        if bh > 1 then M.rect(x, pad, fw, bh, C.white); M.frame(x, pad, fw, bh, rgbm(0, 0, 0, 0.5)) end
-        if e > 0.6 then M.text("SC", fh * 0.55, x + fw / 2, pad + fh * 0.16, C.black, M.F.num, 0.5) end
-      -- waved signals get the full wave; held ones (red, black, BW, mechanical, stationary blue / oil) just stir
-      elseif bh > 1 then M.flag(k, x, pad, fw, bh, (M.waved(k, f) and 1 or 0.25) * math.min(1, e)) end
-      x = x + fw + gap
+      lamps[#lamps + 1] = k
+      if k == "number" then hasNumber = true end
     end
   end
-  if f.number and f.lamps[1] == "black" then x = x + numberBoard(f.number, x, pad + fh * 0.15, fh * 0.7) + gap end
-  -- the words follow the boards: each line slides in from the right and fades up, 60 ms apart
-  local a0 = M.alpha
-  local function line(k, text, size, y, col, font)
-    local p = M.prog(age - 0.12 - k * 0.06, 0.3)
-    M.alpha = a0 * p
-    M.text(text, size, x + (1 - p) * 14 * s, y, col, font)
+  if f.number and not hasNumber then lamps[#lamps + 1] = "number" end
+  local double = #lamps >= 2 and lamps[#lamps] == "yellow" and lamps[#lamps - 1] == "yellow"
+  local cells = #lamps - (double and 1 or 0)
+  local cell = cells == 1 and 110 or 78
+  local kit = cells > 0 and (cells * cell + 24) * s or 0
+  M.blade(0, 0, 596 * s, h, 24 * s, C.bg)
+  if cells > 0 then M.blade(0, 0, kit, h, 24 * s, C.strip) end
+  M.blade(0, 0, 5 * s, h, 24 * s, accent)
+  M.blade(0, 104 * s, 596 * s, 4 * s, 1 * s, accent)
+  M.marks(574 * s, 0, 104 * s, s, accent)
+  for i = 1, cells do
+    local k = lamps[i]
+    local cx = (24 + (i - 0.5) * cell) * s
+    if double and i == cells then
+      local a = math.min(cell - 12, 82) * s
+      M.flag("yellow", cx - a * 0.38, 44 * s, a, 55 * s, 1)
+      M.flag("yellow", cx - a * 0.60, 7 * s, a, 55 * s, 1)
+    elseif k == "number" then numberBoard(f.number or "?", cx - 32 * s, 20 * s, 64 * s)
+    elseif k:sub(1, 3) == "lp_" then
+      local kind = k:sub(4)
+      M.lightPanel(kind, cx - 32 * s, 20 * s, 64 * s, 64 * s, M.waved(kind, f) or (kind == "sc" and not f.inLap), t)
+    else
+      local a = math.min(cell - 10, 96) * s
+      M.flag(k, cx - a / 2, 52 * s - a * 0.36, a, a * 0.72, M.waved(k, f) and 1 or 0.25)
+    end
   end
-  line(0, f.title, 24 * s, pad - 4 * s, accent, M.F.num)
-  if f.post then M.text("POST " .. f.post, 14 * s, x + tw, pad + 3 * s, C.mute, M.F.label, 1) end
-  if f.line1 then line(1, f.line1, 15 * s, pad + 26 * s, C.ink) end
-  if f.line2 then line(2, f.line2, 13 * s, pad + 46 * s, C.mute) end
-  M.alpha = a0
-
+  if sc then
+    M.rect(498 * s, 30 * s, 64 * s, 50 * s, C.white)
+    M.text("SC", 39 * s, 530 * s, 30 * s, C.black, M.F.num, 0.5)
+    if not f.inLap then
+      local lamp = M.pulse(0.52) > 0.36 and C.amber or C.seg
+      for i = 0, 1 do M.rect((500 + i * 32) * s, 21 * s, 28 * s, 6 * s, lamp) end
+    end
+  end
+  local x = kit + 34 * s
+  local right = (sc and 485 or 566) * s
+  local post = f.post and ("POST " .. f.post)
+  local pw = post and (M.measure(post, 18 * s, M.F.label) + 14 * s) or 0
+  M.fit(f.title, 33 * s, x, (f.line2 and 5 or 14) * s, right - x - pw, accent, M.F.num)
+  if post then M.text(post, 18 * s, right, 16 * s, C.mute, M.F.label, 1) end
+  if f.line1 then M.fit(f.line1:upper(), 21 * s, x, (f.line2 and 44 or 56) * s, right - x, C.ink, M.F.label) end
+  if f.line2 then M.fit(f.line2, 15 * s, x, 74 * s, right - x, C.mute, M.F.body) end
   return w, h
 end
 
--- The pit board, as an AC-style panel with board lettering.
 function M.pitBoard(lines, s)
-  local pad = 12 * s
-  local wmax = 0
-  for _, l in ipairs(lines) do wmax = math.max(wmax, M.measure(l, 40 * s, M.F.num)) end
-  local w, h = math.max(120 * s, wmax + 2 * pad), #lines * 46 * s + 2 * pad - 6 * s
-  M.panel(w, h, "PIT BOARD")
-  local y = pad
-  -- a new board: the crew slots each line in, top to bottom, 90 ms apart
+  local w, h = 154 * s, (36 + #lines * 48) * s
+  M.panel(w, h)
+  M.blade(0, 0, w - 9 * s, 30 * s, 7 * s, C.stripe)
+  M.text("PIT BOARD", 19 * s, w / 2, 3 * s, C.white, M.F.label, 0.5)
   local age = M.since("pitBoard", table.concat(lines, "|"))
-  local a0 = M.alpha
-  for k, l in ipairs(lines) do
-    local p = M.prog(age - (k - 1) * 0.09, 0.28, M.ease.back)
-    M.alpha = a0 * math.min(1, p)
-    M.text(l, 40 * s, w / 2 + (1 - p) * 20 * s, y - 6 * s, C.ink, M.F.num, 0.5)
-    y = y + 46 * s
+  local a = M.alpha
+  for i, line in ipairs(lines) do
+    local y = (32 + (i - 1) * 48) * s
+    M.alpha = a * (0.65 + 0.35 * M.prog(age - (i - 1) * 0.05, 0.18))
+    if i > 1 then M.hline(12 * s, y, w - 24 * s) end
+    M.fit(line, 36 * s, w / 2, y, w - 16 * s, C.white, i == 1 and M.F.num or M.F.mono, 0.5)
   end
-  M.alpha = a0
+  M.alpha = a
   return w, h
 end
 
+function M.resetMotion() timers, rolled = {}, {} end
 return M

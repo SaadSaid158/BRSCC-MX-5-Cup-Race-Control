@@ -1,6 +1,19 @@
 # Handoff: BRSCC MX-5 Cup Race Control
 
-**Last updated:** 2026-12-16 (local v0.6.6-rc1).
+**Last updated:** 2026-12-16 (local v0.6.6-rc2).
+
+### 2026-12-16 | v0.6.6-rc2 | Broadcast A2 across Race Control
+
+- Eight driving panels and four control windows now share the A2 design. The meeting briefing
+  and championship HTML include fonts for offline use. Window IDs stay the same.
+- Practice puts position and intervals on the left and lap times and marshal posts on the right.
+  Race keeps timing and messages out of the way until the appropriate boards or signals appear.
+  The results panel waits for session results in Race mode. No changes to scoring or AI.
+- OURS. The layout uses the smaller of the selected scale, logical width / 1440 and logical height / 740.
+  Existing placements are preserved. Settings > Display > Apply Broadcast A2 layout explicitly moves
+  the eight driving panels. Use it after a scale change. Arrange panels shows sample data.
+- Before release, check the font loading, flag and ticker transitions, Reduce motion, pit board,
+  results and saved window positions in AC. The RC1 Safety Car race test is still outstanding.
 
 ### 2026-12-16 | v0.6.6-rc1 | race decisions and first Broadcast panels
 

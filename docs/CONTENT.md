@@ -43,10 +43,17 @@ one contains `.kn5` files and a `300` layout folder.
 Pit boxes, which cap the grid size at each round: Snetterton 30, Oulton Park 34, Donington 24, Croft 26,
 Cadwell Park 18, Anglesey 38.
 
+## Broadcast typography
+
+The app bundles [Barlow Condensed Bold](https://github.com/google/fonts/tree/main/ofl/barlowcondensed)
+and [DM Mono Regular](https://github.com/google/fonts/tree/main/ofl/dmmono) under the SIL Open Font
+License 1.1. Copyright notices and licences ship in `apps/lua/brscc_race_control/fonts/`.
+The briefing and championship pages embed WOFF copies with their licence so they work offline.
+
 ## After installing
 
 1. Start a race at Silverstone International with the MX-5 and the field you want for the whole season.
 2. In the BRSCC Race Control window: "Start the 2026 season". The championship appears in Content Manager under
    Drive > Championships > BRSCC Mazda MX-5 Championship 2026 (restart CM to see it).
 3. One-off meetings: Content Manager > Drive > Quick > More > BRSCC Race Weekend.
-4. For non-BRSCC racing, untick "Race control on" in BRSCC Settings.
+4. For non-BRSCC racing, untick "Enable Race Control for offline sessions" in BRSCC Settings.

@@ -6,6 +6,7 @@
 -- the flag at the post, boards at the line, a pit board once a lap. No live timing, no overview.
 -- `arrange` draws every panel with sample content so the driver can place them.
 local H = require("hud_common")
+local A2 = require("hud_broadcast")
 local LP = require("lightpanels")
 local C, F = H.C, H.F
 
@@ -32,70 +33,58 @@ local DEMO = {
 }
 
 -- ── flags ─────────────────────────────────────────────────────────────────────────────────
--- a new signal drops in (boards unfold, words follow, a short flash); a cleared one fades out over 0.3 s
-local last = { f = nil, goneAt = nil }
 function M.flags(v, arrange)
   local f
   if v.mode == "race" then f = v.postFlag or v.lineBoard or v.finish else f = v.finish or v.flag end
-  f = v.globalFlag or f
-  if not f and arrange then f = DEMO.flag end
-  if f and v.lightPanels then f = LP.signal(f) end   -- NCR App.8 1.1: panels first, the marshal's flag marks the spot
-  local fade = 1
-  if f then last.f, last.goneAt = f, nil
-  elseif last.f and H.motion then
-    last.goneAt = last.goneAt or H.now
-    fade = 1 - H.prog(H.now - last.goneAt, 0.3)
-    if fade <= 0 then last.f = nil; return end
-    f = last.f
-  else return end
-  local key = f.title .. "|" .. table.concat(f.lamps, ",")
-  local base = H.alpha
-  H.alpha = base * fade
-  local w, h = H.flagStation(f, v.scale, v.t, H.since("flag", key))
-  if f == DEMO.flag then H.sample(w) end
-  H.alpha = base
+  f = v.globalFlag or f or (arrange and DEMO.flag)
+  if not f then return end
+  local w, h = H.flagStation(v.lightPanels and LP.signal(f) or f, v.scale, v.t)
+  if f == DEMO.flag then H.sample() end
   return w, h
 end
 
--- ── the lap as a strip of marshal sectors ────────────────────────────────────────────────
+-- The lower right combines lap times with the actual marshal map, including its wrap.
 function M.strip(v, arrange)
   if v.mode == "race" and not arrange then return end
   local s, st = v.scale, v.strip
-  local w, pad = 640 * s, 12 * s
-  local h = 64 * s
-  H.panel(w, h, "LAP & SECTORS")
-  local bx, bw, by, bh = pad, w - 2 * pad, 26 * s, 10 * s
-  if st.postName then H.text(st.postName:upper(), 14 * s, pad, 6 * s, C.mute, F.label) end
-  H.text("S/F", 13 * s, w - pad, 6 * s, C.mute, F.label, 1)
-  local posts = st.posts
-  local function segCol(seg)
-    if seg.level > 0 then return C.yellow elseif seg.green then return C.green end
-    return C.seg      -- frosted glass swallows a 10% segment
-  end
-  for k = 1, #posts do
-    local a = posts[k].from
-    local b = (k < #posts) and posts[k + 1].from or 1
-    local seg = st.segs[k]
-    local x0, x1 = bx + a * bw + 1 * s, bx + b * bw - 1 * s
-    -- a sector that changes signal fills with the new colour from its start; waved yellows breathe gently
-    local col = segCol(seg)
-    local fill = H.prog(H.since("seg" .. k, seg.level * 2 + (seg.green and 1 or 0)), 0.3)
-    if fill < 1 then H.rect(x0, by, x1 - x0, bh, C.seg) end
-    if seg.level > 0 then col = rgbm(col.r, col.g, col.b, 0.72 + 0.28 * H.pulse(0.9)) end
-    H.rect(x0, by, (x1 - x0) * fill, bh, col, H.inner(3))
-    if seg.level == 2 then                        -- double yellow: cut with black hatching
-      local xx = x0
-      while xx < x1 do H.rect(xx, by, math.min(3 * s, x1 - xx), bh, C.black); xx = xx + 8 * s end
+  local r = v.race or DEMO.race
+  local w, h = 304 * s, 164 * s
+  H.panel(w, h)
+  H.rect(0, 0, w, 5 * s, C.stripe)
+  local function lap(key, value, y)
+    H.text(key, 21 * s, 18 * s, (y + 4) * s, C.mute, F.label)
+    local text = value or "--:--.---"
+    if H.measure(text, 26 * s, F.mono) > 198 * s then
+      H.fit(text, 26 * s, 286 * s, y * s, 198 * s, C.ink, F.mono, 1)
+    else
+      H.roll(key, text, 26 * s, 286 * s, y * s, C.ink, F.mono, 1)
     end
   end
-  if posts[1] and posts[1].from > 0 then          -- the last sector wraps over the line
-    H.rect(bx, by, posts[1].from * bw - 1 * s, bh, segCol(st.segs[#posts]), H.inner(3))
+  lap("LAST", r.last, 17)
+  H.hline(18 * s, 61 * s, 268 * s)
+  lap("BEST", r.best, 69)
+  local x, bw, y = 18 * s, 268 * s, 118 * s
+  local function segment(k, a, b)
+    if b <= a then return end
+    local seg = st.segs[k]
+    local width = (b - a) * bw
+    local c = seg.level > 0 and C.yellow or seg.green and C.green or C.seg
+    local left = x + a * bw
+    H.rect(left, y, width - math.min(width * 0.12, 2 * s), 8 * s, c)
+    if seg.level == 2 then
+      for dx = 0, width - 2 * s, 5 * s do H.rect(left + dx, y, 2 * s, 8 * s, C.black) end
+    end
   end
-  for _, c in ipairs(st.cars) do                  -- every other car: a tick under the bar
-    H.rect(bx + c.s * bw - 1 * s, by + bh + 4 * s, 2 * s, 8 * s, c.hazard and C.red or C.car, H.inner(1))
+  for k, post in ipairs(st.posts) do
+    segment(k, post.from, st.posts[k + 1] and st.posts[k + 1].from or 1)
   end
-  local mx = bx + st.me * bw                      -- you: a marker above the bar
-  H.tri({ mx - 6 * s, by - 9 * s }, { mx + 6 * s, by - 9 * s }, { mx, by - 1 * s }, C.timing)
+  if st.posts[1] then segment(#st.posts, 0, st.posts[1].from) end
+  for _, c in ipairs(st.cars) do
+    H.rect(x + c.s * bw - s, y + 10 * s, 2 * s, 6 * s, c.hazard and C.red or C.car)
+  end
+  H.rect(x + st.me * bw - 3 * s, y - 4 * s, 6 * s, 16 * s, C.white)
+  H.fit((st.postName or ""):upper(), 15 * s, x, 139 * s, 225 * s, C.mute, F.label, 0, true)
+  H.text("S/F", 15 * s, w - x, 139 * s, C.mute, F.label, 1)
   return w, h
 end
 
@@ -105,11 +94,9 @@ function M.messages(v, arrange)
   local tk = v.ticker or (arrange and DEMO.ticker)
   if not tk then return end
   local s, base = v.scale, H.alpha
-  local tag, size = "RACE CONTROL", 17 * s
-  local tw = H.measure(tk.text, size)
-  local tagW = H.measure(tag, 15 * s, F.num) + 32 * s
-  local h, lean = 42 * s, 10 * s
-  local span = tagW + tw + 62 * s
+  local tag, size = "RACE CONTROL", 24 * s
+  local tagW, h, lean = 190 * s, 88 * s, 20 * s
+  local span = 600 * s
   local w = span + lean
   -- Stable full-size window. UI time animates entry even while AC is paused.
   -- A new ticker timestamp also restarts identical consecutive announcements.
@@ -136,13 +123,31 @@ function M.messages(v, arrange)
     end
     -- Reveal intact text inside the opening edges, with no clipping API dependency.
     if dx <= 10 * s then
-      H.alpha = base * step(0.32, 0.22, 0.35, 0.14) * (1 - dx / (10 * s))
-      H.text(tag, 15 * s, (tagW + lean) / 2, 11 * s, tk.col and C.black or C.white, F.num, 0.5)
-      H.text(tk.text, size, tagW + 18 * s, 10 * s, C.ink)
+      H.alpha = base * step(0.29, 0.28, 0.235, 0.17) * (1 - dx / (10 * s))
+      H.fit(tag, 23 * s, 113 * s, 29 * s, 140 * s, tk.col and C.black or C.white, F.num, 0.5)
+      H.marks(8 * s, 0, h, s, rgbm(1, 1, 1, 0.16))
+      -- Split on words, retaining the original wording, numbers and units.
+      local room, x = 339 * s, 221 * s
+      if H.measure(tk.text, size, F.label) <= room then
+        H.text(tk.text, size, x, 28 * s, C.ink, F.label)
+      else
+        local lines, line = {}, ""
+        for word in tk.text:gmatch("%S+") do
+          local nextLine = line == "" and word or line .. " " .. word
+          if line ~= "" and #lines < 2 and H.measure(nextLine, 20 * s, F.label) > room then
+            lines[#lines + 1], line = line, word
+          else line = nextLine end
+        end
+        lines[#lines + 1] = line
+        local top = (84 - #lines * 25) * s / 2
+        for j, txt in ipairs(lines) do
+          H.fit(txt, 20 * s, x, top + (j - 1) * 25 * s, room, j == 1 and C.ink or C.title, F.label)
+        end
+      end
     end
   end
   H.alpha = base
-  if tk == DEMO.ticker then H.sample(w) end
+  if tk == DEMO.ticker then H.sample() end
   return w, h
 end
 
@@ -169,98 +174,78 @@ end
 local posPrev
 function M.timing(v, arrange)
   if v.mode == "race" and not arrange then return end
-  local r = (arrange and not v.race) and DEMO.race or v.race
+  local r = v.race or (arrange and DEMO.race)
   if not r then return end
   local s = v.scale
-  local w, pad, rowH = 300 * s, 14 * s, 30 * s
-  local headH = 62 * s
-  local rows = {
-    r.leader and { "AHEAD", "LEADER", "" } or { "AHEAD", (r.aheadName or ""):upper(), gapText(r.ahead, "-", "a", v.t), r.aheadNo },
-    { "BEHIND", (r.behindName or ""):upper(), gapText(r.behind, "+", "b", v.t), r.behindNo },
-    { "LAST", "", r.last or "-" },
-    { "BEST", "", r.best or "-" },
-  }
-  local h = headH + #rows * rowH + 8 * s
-  H.panel(w, h, "TIMING")
+  local w, h = 322 * s, 184 * s
+  H.panel(w, h)
+  H.rect(0, 0, w, 78 * s, C.stripe)
+  local position = "P" .. (r.pos or "-")
+  local labelX = math.min(110 * s, 27 * s + H.measure(position, 52 * s, F.num))
+  H.roll("pos", position, 52 * s, 16 * s, 4 * s, C.white, F.num)
+  H.fit("/ " .. (r.total or "-"), 25 * s, labelX, 31 * s, 47 * s, C.white, F.num)
+  H.fit(r.lapText, 25 * s, w - 16 * s, 6 * s, 144 * s, C.white, F.num, 1)
+  H.fit((r.subText or ""):upper(), 21 * s, w - 16 * s, 39 * s, 145 * s, C.white, F.label, 1)
   if r.pos then
-    local pw = H.measure("P" .. r.pos, 48 * s, F.num)
-    H.roll("pos", "P" .. r.pos, 48 * s, pad, 2 * s, C.timing, F.num)
-    H.text("/" .. (r.total or "-"), 20 * s, pad + pw + 3 * s, 26 * s, C.mute, F.label)
-    -- a place gained or lost: a small arrow beside the position for 2.5 s, fading out
-    posPrev = posPrev or { v = r.pos }
-    if r.pos ~= posPrev.v then posPrev.dir, posPrev.v = (r.pos < posPrev.v) and 1 or -1, r.pos end
-    local age = H.since("posDir", r.pos)
-    if posPrev.dir and age < 2.5 then
-      local a0 = H.alpha; H.alpha = a0 * (1 - H.prog(age - 1.8, 0.7))
-      local ax, ay, sz = pad + pw + 8 * s, 10 * s, 7 * s
-      if posPrev.dir > 0 then H.tri({ ax, ay + sz }, { ax + 2 * sz, ay + sz }, { ax + sz, ay }, C.green)
-      else H.tri({ ax, ay }, { ax + 2 * sz, ay }, { ax + sz, ay + sz }, C.red) end
-      H.alpha = a0
+    if posPrev and posPrev.pos ~= r.pos then
+      posPrev.up, posPrev.at = r.pos < posPrev.pos, H.now
+    end
+    posPrev = posPrev or {}
+    posPrev.pos = r.pos
+    if posPrev.at and H.motion and H.now - posPrev.at < 2.5 then
+      local y, d = 22 * s, posPrev.up and 6 * s or -6 * s
+      H.tri({ 112 * s, y + d }, { 126 * s, y + d }, { 119 * s, y - d }, C.white)
     end
   end
-  H.roll("lap", r.lapText or "", 24 * s, w - pad, 8 * s, C.ink, F.num, 1)
-  if r.subText then H.text(r.subText:upper(), 13 * s, w - pad, 36 * s, C.mute, F.label, 1) end
-  local y = headH
-  for k, row in ipairs(rows) do
-    if k % 2 == 1 then H.rect(0, y, w, rowH, C.row) end
-    if row[1] == "LAST" then                      -- a new lap time lights its row briefly
-      local glow = 1 - H.prog(H.since("lastLap", row[3]), 1.2)
-      if glow > 0 and row[3] ~= "-" then H.rect(0, y, w, rowH, rgbm(1, 1, 1, 0.14 * glow)) end
-    end
-    H.text(row[1], 13 * s, pad, y + 8 * s, C.mute, F.label)
-    local nx = pad + 58 * s
-    if row[4] then nx = nx + H.plate(row[4], nx, y + 6 * s, rowH - 12 * s) + 6 * s end
-    H.text(row[2], 17 * s, nx, y + 5 * s, C.ink)
-    if row[1] == "LAST" or row[1] == "BEST" then H.roll("t" .. row[1], row[3], 20 * s, w - pad, y + 3 * s, C.ink, F.num, 1)
-    else H.text(row[3], 20 * s, w - pad, y + 3 * s, C.ink, F.num, 1) end
-    y = y + rowH
+  H.hline(16 * s, 131 * s, w - 32 * s)
+  local function rival(y, no, name, gap, dir, key)
+    H.rect(16 * s, y + 10 * s, 44 * s, 32 * s, C.plate)
+    H.fit(no or "-", 20 * s, 38 * s, y + 13 * s, 39 * s, C.ink, F.mono, 0.5)
+    H.fit((name or "-"):upper(), 24 * s, 73 * s, y + 10 * s, 119 * s, C.ink, F.label, 0, true)
+    local identity = tostring(no or "") .. "/" .. (name or "")
+    if glide[key] and glide[key].identity ~= identity then glide[key] = nil end
+    local delta = gapText(gap, dir, key, v.t)
+    if glide[key] then glide[key].identity = identity end
+    H.fit(delta, 24 * s, w - 16 * s, y + 10 * s, 105 * s, C.ink, F.mono, 1)
   end
-  if r == DEMO.race then H.sample(w) end
+  rival(78 * s, r.aheadNo, r.leader and "LEADER" or r.aheadName, r.ahead, "-", "a")
+  rival(131 * s, r.behindNo, r.behindName, r.behind, "+", "b")
   return w, h
 end
 
--- ── the driver's record: track limits and penalties ──────────────────────────────────────
+-- The normal state is one small gauge. Expand for actual decisions and deadlines.
 function M.record(v, arrange)
   if v.mode == "race" and not arrange then return end
-  local rc = (arrange and (v.record.tl or 0) == 0 and (v.record.timePen or 0) == 0) and DEMO.record or v.record
-  local s = v.scale
-  local w, pad = 300 * s, 14 * s
+  local rc = v.record
+  if arrange and (not rc or ((rc.tl or 0) == 0 and (rc.timePen or 0) == 0 and not rc.dsq and not rc.dtLapsLeft)) then rc = DEMO.record end
+  if not rc then return end
+  local s, n = v.scale, rc.tl or 0
   local lines = {}
-  if (rc.timePen or 0) > 0 then lines[#lines + 1] = { ("+%d S TIME PENALTY"):format(rc.timePen), C.amber } end
-  if rc.dtLapsLeft then
-    lines[#lines + 1] = { ("DRIVE-THROUGH · %d LAP%s TO SERVE"):format(rc.dtLapsLeft, rc.dtLapsLeft == 1 and "" or "S"), C.red }
-  end
   if rc.dsq then lines[#lines + 1] = { "DISQUALIFIED", C.red } end
-  if #lines == 0 then lines[1] = { "NONE", C.mute } end
-  local h = (96 + 24 * #lines) * s
-  H.panel(w, h, "TRACK LIMITS & PENALTIES")
-  H.text("TRACK LIMITS", 13 * s, pad, 10 * s, C.mute, F.label)
-  local pipW = (w - 2 * pad - 5 * 4 * s) / 6
+  if rc.dtLapsLeft and not rc.dsq then
+    lines[#lines + 1] = { ("%s / %d LAP%s LEFT"):format(rc.stopGo and "STOP-GO" or "DRIVE-THROUGH", rc.dtLapsLeft, rc.dtLapsLeft == 1 and "" or "S"), C.amber }
+  end
+  if (rc.timePen or 0) > 0 then lines[#lines + 1] = { ("+%d S TIME PENALTY"):format(rc.timePen), C.amber } end
+  if rc.tlText and (n > 0 or rc.tlText:match("^[1-9]")) then
+    lines[#lines + 1] = { rc.tlText:upper(), rc.tlSevere and C.red or C.title }
+  end
+  local w, h = 290 * s, (55 + 26 * #lines) * s
+  H.panel(w, h)
+  H.blade(16 * s, 15 * s, 3 * s, 25 * s, 9 * s, C.white)
+  H.blade(41 * s, 15 * s, 3 * s, 25 * s, -9 * s, C.white)
+  for i = 0, 2 do H.rect(29 * s, (16 + 9 * i) * s, 2 * s, 5 * s, C.white) end
+  H.text("LIMITS", 22 * s, 57 * s, 13 * s, C.white, F.label)
   for k = 1, 6 do
-    local col = C.seg
-    if k <= (rc.tl or 0) then col = (k >= 5) and C.red or C.amber end
-    local px = pad + (k - 1) * (pipW + 4 * s)
-    H.rect(px, 30 * s, pipW, 6 * s, C.seg)
-    if k <= (rc.tl or 0) then
-      -- a new strike fills its pip and flares once
-      local age = H.since("tlPip" .. k, true)
-      H.rect(px, 30 * s, pipW * H.prog(age, 0.25), 6 * s, col, H.inner(3))
-      local flare = 1 - H.prog(age, 0.6)
-      if flare > 0 then H.rect(px - 2 * s, 28 * s, pipW + 4 * s, 10 * s, rgbm(col.r, col.g, col.b, 0.35 * flare)) end
-    else H.forget("tlPip" .. k) end
+    local x = (137 + (k - 1) * 23) * s
+    local c = k > n and C.seg or (k >= 5 and C.red or k > 1 and C.amber or C.white)
+    H.rect(x, 23 * s, 19 * s, 10 * s, c)
+    if k <= n then
+      local flare = 1 - H.prog(H.since("limit" .. k, true), 0.45)
+      if flare > 0 then H.rect(x, 36 * s, 19 * s * flare, 2 * s, c) end
+    else H.forget("limit" .. k) end
   end
-  H.text(rc.tlText or "", 16 * s, pad, 42 * s, rc.tlSevere and C.red or ((rc.tl or 0) > 0 and C.amber or C.ink))
-  H.hline(pad, 68 * s, w - 2 * pad)
-  H.text("PENALTIES", 13 * s, pad, 74 * s, C.mute, F.label)
-  local y = 92 * s
-  for k, l in ipairs(lines) do
-    local p = H.prog(H.since("pen" .. k, l[1]), 0.3)
-    local a0 = H.alpha; H.alpha = a0 * p
-    H.text(l[1], 17 * s, pad + (1 - p) * 12 * s, y, l[2], F.label)
-    H.alpha = a0
-    y = y + 24 * s
-  end
-  if rc == DEMO.record then H.sample(w) end
+  if #lines > 0 then H.hline(16 * s, 50 * s, 258 * s) end
+  for i, l in ipairs(lines) do H.fit(l[1], 18 * s, 16 * s, (54 + 26 * (i - 1)) * s, 258 * s, l[2], F.label) end
   return w, h
 end
 
@@ -268,11 +253,16 @@ end
 function M.pitBoard(v, arrange)
   local pb = v.mode == "race" and v.pitBoard
   local lines
-  if pb then lines = {} for _, l in ipairs({ pb.l1, pb.l2, pb.l3 }) do if l then lines[#lines + 1] = l end end
+  if pb then
+    lines = {}
+    for i = 1, 3 do
+      local l = pb["l" .. i]
+      if l then lines[#lines + 1] = l end
+    end
   elseif arrange then lines = DEMO.pit end
   if not lines then return end
   local w, h = H.pitBoard(lines, v.scale)
-  if lines == DEMO.pit then H.sample(w, C.black) end
+  if lines == DEMO.pit then H.sample() end
   return w, h
 end
 
@@ -286,27 +276,28 @@ function M.start(v, arrange)
   local w = pad * 2 + n * lamp + (n - 1) * gap
   local boardH = 26 * s
   local h = pad + boardH + 10 * s + lamp + pad
-  H.panel(w, h, "START")
+  H.panel(w, h)
+  H.blade(0, 0, w - s, 4 * s, s, C.stripe)
   local label = st.lights == "out" and "GO" or (st.greenLap and "GREEN FLAG LAP") or st.board
   if label then
     -- each new board is turned to face the grid (a quick flip), GO pops in
     local age = H.since("startBoard", label)
     local p = label == "GO" and H.prog(age, 0.35, H.ease.back) or H.prog(age, 0.28, H.ease.out)
-    local bw = math.max(80 * s, H.measure(label, 18 * s, F.num) + 20 * s)
+    local bw = math.min(w - 10 * s, math.max(80 * s, H.measure(label, 18 * s, F.num) + 20 * s))
     local onBoard = st.board and st.lights ~= "out"           -- a board held up (OURS: drawn white, black letters)
     local bh = boardH * math.max(0.02, math.min(1.08, p))
     local by = pad + (boardH - bh) / 2
-    H.rect((w - bw) / 2, by, bw, bh, onBoard and C.white or C.row)
+    H.blade((w - bw) / 2 - 3 * s, by, bw, bh, 6 * s, onBoard and C.white or C.strip)
     if p > 0.5 then
       local a0 = H.alpha; H.alpha = a0 * math.min(1, (p - 0.5) * 2)
-      H.text(label, 18 * s, w / 2, pad + 1 * s, onBoard and C.black or (st.lights == "out" and C.green or C.ink), F.num, 0.5)
+      H.fit(label, 18 * s, w / 2, pad + s, bw - 6 * s, onBoard and C.black or (st.lights == "out" and C.green or C.ink), F.num, 0.5)
       H.alpha = a0
     end
   end
   local y = pad + boardH + 10 * s
   H.rect(pad - 6 * s, y - 6 * s, w - 2 * pad + 12 * s, lamp + 12 * s, C.black)
-  -- the reds come up together over ~0.1 s with a soft glow; lights out is instant, as it is at the track
-  local on = st.lights == "red" and H.prog(H.since("startRed", true), 0.1) or 0
+  -- the reds come up immediately together with a soft glow; lights out is instant, as it is at the track
+  local on = st.lights == "red" and (0.8 + 0.2 * H.prog(H.since("startRed", true), 0.1)) or 0
   if st.lights ~= "red" then H.forget("startRed") end
   for k = 0, n - 1 do
     local cx, cy = pad + k * (lamp + gap) + lamp / 2, y + lamp / 2
@@ -317,7 +308,7 @@ function M.start(v, arrange)
       H.circle(cx - lamp * 0.14, cy - lamp * 0.14, lamp * 0.14, rgbm(1, 0.7, 0.65, 0.35 * on))
     end
   end
-  if st == DEMO_START then H.sample(w) end
+  if st == DEMO_START then H.sample() end
   return w, h
 end
 
@@ -325,18 +316,23 @@ end
 function M.results(v, arrange)
   local rs = v.results or (arrange and DEMO.results)
   if not rs then return end
+  local nRows = math.max(#rs.rows, rs.standings and #rs.standings or 0)
   local s = v.scale
+  -- Keep long classifications inside the space below the two instruction windows.
+  if v.H then s = math.min(s, (v.H * 0.93 - A2.resultsOffset * s) / (94 + 22 * nRows)) end
   local pad, rowH = 14 * s, 22 * s
   local cols = { { "POS", 34 }, { "NO", 36 }, { "DRIVER", 160 }, { "LAPS", 40, 1 }, { "TIME / GAP", 92, 1 }, { "PEN", 52, 1 }, { "PTS", 40, 1 } }
   local tableW = 0
   for _, c in ipairs(cols) do tableW = tableW + c[2] * s end
   local standW = rs.standings and 190 * s or 0
   local w = pad + tableW + (rs.standings and (18 * s + standW) or 0) + pad
-  local nRows = math.max(#rs.rows, rs.standings and #rs.standings or 0)
-  local h = 40 * s + (nRows + 1) * rowH + (rs.note and 24 * s or 8 * s) + 8 * s
-  H.panel(w, h, "RESULTS")
-  H.text(rs.title, 22 * s, pad, 6 * s, C.ink, F.num)
-  if rs.sub then H.text(rs.sub, 12 * s, pad + tableW, 14 * s, C.mute, F.label, 1) end
+  local h = 40 * s + (nRows + 1) * rowH + ((rs.note or rs.standingsNote) and 32 or 16) * s
+  H.panel(w, h)
+  H.rect(0, 0, w, 38 * s, C.strip)
+  H.blade(0, 0, 155 * s, 38 * s, 9 * s, C.stripe)
+  H.marks(w - 35 * s, 0, 38 * s, s)
+  H.fit(rs.title, 22 * s, pad, 5 * s, 136 * s, C.ink, F.num)
+  if rs.sub then H.fit(rs.sub, 16 * s, pad + tableW - 26 * s, 9 * s, tableW - 185 * s, C.title, F.label, 1) end
   local y = 40 * s
   local x = pad
   for _, c in ipairs(cols) do
@@ -350,22 +346,28 @@ function M.results(v, arrange)
   for k, r in ipairs(rs.rows) do
     local rp = H.prog(rage - (k - 1) * 0.035, 0.3)
     H.alpha = a0 * rp
-    if k % 2 == 1 then H.rect(pad, y, tableW, rowH, C.row, H.inner(7)) end
+    if k % 2 == 1 then H.rect(pad, y, tableW, rowH, C.row) end
+    if r.me then H.rect(0, y, pad + tableW, rowH, C.plate); H.rect(0, y, 5 * s, rowH, C.stripe) end
     local vals = { r.pos, r.no or "", r.name, tostring(r.laps), r.time, r.pen, r.pts }
     x = pad
     for i, c in ipairs(cols) do
       local col = r.muted and C.mute or C.ink
       if i == 1 and r.dsq then col = C.red end
       if i == 6 and r.pen ~= "" then col = r.dsq and C.red or C.amber end
-      local font = (i == 1 or i == 2 or i == 5 or i == 7) and F.num or F.body
-      if i == 2 and r.no then H.plate(r.no, x + 4 * s, y + 3 * s, rowH - 6 * s)
-      else H.text(vals[i] or "", 15 * s, c[3] and (x + c[2] * s - 6 * s) or (x + 6 * s), y + 2 * s, col, font, c[3] and 1 or 0) end
-      x = x + c[2] * s
+      local font = i == 3 and F.label or F.mono
+      local cw = c[2] * s
+      if i == 2 and r.no then
+        H.rect(x + 2 * s, y + 2 * s, cw - 5 * s, rowH - 4 * s, C.plate)
+        H.fit(r.no, 14 * s, x + cw / 2, y + 2 * s, cw - 6 * s, C.ink, F.mono, 0.5)
+      else
+        H.fit(vals[i], i == 3 and 16 * s or 14 * s, c[3] and x + cw - 4 * s or x + 4 * s, y + 2 * s, cw - 8 * s, col, font, c[3] and 1 or 0, i == 3)
+      end
+      x = x + cw
     end
     y = y + rowH
   end
   H.alpha = a0
-  if rs.note then H.text(rs.note, 11 * s, pad, y + 8 * s, C.mute, F.label) end
+  if rs.note then H.fit(rs.note, 14 * s, pad, y + 6 * s, tableW, C.mute, F.label) end
   if rs.standings then
     local sx = pad + tableW + 18 * s
     H.rect(sx - 9 * s, 10 * s, 1, h - 20 * s, C.rule)
@@ -373,15 +375,15 @@ function M.results(v, arrange)
     local sy = 40 * s + rowH
     H.text("PTS", 11 * s, sx + standW - 6 * s, 40 * s + 5 * s, C.mute, F.label, 1)
     for k, st in ipairs(rs.standings) do
-      if k % 2 == 1 then H.rect(sx, sy, standW, rowH, C.row, H.inner(7)) end
+      if k % 2 == 1 then H.rect(sx, sy, standW, rowH, C.row) end
       H.text(tostring(k), 15 * s, sx + 6 * s, sy + 2 * s, C.ink, F.num)
-      H.text(st[1], 15 * s, sx + 28 * s, sy + 2 * s, C.ink)
+      H.fit(st[1], 16 * s, sx + 28 * s, sy + 2 * s, 110 * s, C.ink, F.label, 0, true)
       H.text(tostring(st[2]), 15 * s, sx + standW - 6 * s, sy + 2 * s, C.ink, F.num, 1)
       sy = sy + rowH
     end
-    if rs.standingsNote then H.text(rs.standingsNote, 11 * s, sx, h - 24 * s, C.mute, F.label) end
+    if rs.standingsNote then H.fit(rs.standingsNote, 13 * s, sx, h - 24 * s, standW, C.mute, F.label) end
   end
-  if rs == DEMO.results then H.sample(w) end
+  if rs == DEMO.results then H.sample() end
   return w, h
 end
 
@@ -393,7 +395,12 @@ function M.standings(rows, heads, s, y0, width)
   local cols = { { 40, 1 }, { 0, 0 }, { 72, 1 }, { 66, 1 }, { 76, 1 }, { 54, 1 }, { 60, 0.5 } }
   local fixed = 0
   for k, c in ipairs(cols) do if k ~= 2 then fixed = fixed + c[1] * s end end
-  local w = math.max(width or 0, 560 * s)
+  local w = math.max(width or 0, 420 * s)
+  if w < 560 * s then
+    local ratio = (w - 2 * pad - 137 * s) / fixed
+    for k, c in ipairs(cols) do if k ~= 2 then c[1] = c[1] * ratio end end
+    fixed = fixed * ratio
+  end
   cols[2][1] = (w - 2 * pad - fixed) / s
   local h = 28 * s + #rows * rowH + 8 * s
   H.oy = y0
@@ -404,23 +411,23 @@ function M.standings(rows, heads, s, y0, width)
   for k, c in ipairs(cols) do
     local cw = c[1] * s
     local ax = c[2] == 1 and (x + cw - 6 * s) or (c[2] == 0.5 and (x + cw / 2) or (x + 6 * s))
-    H.text(heads[k] or "", 12 * s, ax, 6 * s, C.title, F.label, c[2])
+    H.fit(heads[k], 14 * s, ax, 4 * s, cw - 9 * s, C.title, F.label, c[2])
     x = x + cw
   end
   local y = 28 * s
   for i, r in ipairs(rows) do
     if i % 2 == 1 then H.rect(0, y, w, rowH, C.row) end
-    if r.me then H.rect(0, y, 3 * s, rowH, C.stripe) end
+    if r.me then H.rect(0, y, w, rowH, C.plate); H.rect(0, y, 5 * s, rowH, C.stripe) end
     x = pad
     local vals = { tostring(r.pos), r.name, tostring(r.points), tostring(r.net), tostring(r.pp or ""), tostring(r.wins or "") }
     for k = 1, 6 do
       local cw, al = cols[k][1] * s, cols[k][2]
       local ax = al == 1 and (x + cw - 6 * s) or (x + 6 * s)
-      local font = (k == 1 or k == 3) and F.num or F.body
-      H.text(vals[k], 15 * s, ax, y + 3 * s, r.me and rgbm(0.55, 0.8, 1, 1) or C.ink, font, al)
-      if k == 2 and r.tags and r.tags ~= "" then
-        H.text(r.tags, 11 * s, x + 6 * s + H.measure(r.name, 15 * s) + 8 * s, y + 6 * s, C.mute, F.label)
-      end
+      local font = k == 2 and F.label or F.mono
+      local tags = k == 2 and r.tags and r.tags ~= "" and r.tags or nil
+      local tagW = tags and math.min(0.45 * cw, H.measure(tags, 11 * s, F.label) + 8 * s) or 0
+      H.fit(vals[k], k == 2 and 16 * s or 14 * s, ax, y + 3 * s, cw - tagW - 10 * s, r.me and C.white or C.title, font, al, k == 2)
+      if tags then H.fit(tags, 11 * s, x + cw - 4 * s, y + 6 * s, tagW - 5 * s, C.mute, F.label, 1) end
       x = x + cw
     end
     -- places gained or lost since the round before: a small arrow and the number
@@ -437,4 +444,5 @@ function M.standings(rows, heads, s, y0, width)
   return w, h
 end
 
+function M.resetMotion() glide, posPrev = {}, nil end
 return M

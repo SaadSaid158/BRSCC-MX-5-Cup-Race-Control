@@ -10,20 +10,7 @@ local function esc(s)
   return (tostring(s or ""):gsub("&", "&amp;"):gsub("<", "&lt;"):gsub(">", "&gt;"):gsub('"', "&quot;"))
 end
 
-local CSS = [[
-:root{--bg:#141925;--panel:#1c2438;--strip:#171c2b;--ink:#fff;--mute:#aeb4c2;--rule:#cc1229;--row:rgba(255,255,255,.04);--me:#8cc8ff;--amber:#ff9e1a;--red:#f2554b}
-*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 "Segoe UI",system-ui,sans-serif}
-main{max-width:1060px;margin:0 auto;padding:24px 16px 48px}
-h1{font-size:26px;margin:0 0 4px;font-weight:600}.sub{color:var(--mute);margin:0 0 24px}
-section{background:var(--panel);margin:0 0 20px}h2{margin:0;background:var(--strip);font-size:13px;letter-spacing:.06em;
-text-transform:uppercase;color:#d1d6e0;text-align:center;padding:5px;border-bottom:2px solid var(--rule)}
-.in{padding:12px 16px;overflow-x:auto}table{border-collapse:collapse;width:100%}th{color:var(--mute);font-weight:400;font-size:12px;
-text-align:left;padding:4px 8px}td{padding:6px 8px;font-variant-numeric:tabular-nums}tbody tr:nth-child(odd){background:var(--row)}
-td.n,th.n{text-align:right}tr.me td{color:var(--me)}.tag{font-size:11px;color:var(--mute);margin-left:6px}
-.done{color:var(--mute)}.next{color:var(--amber)}.red{color:var(--red)}.amber{color:var(--amber)}
-.note{color:var(--mute);font-size:13px;margin:8px 0 0}
-]]
-
+local CSS = require("report_style")
 -- season -> HTML text. generated: a date/time string for the footer.
 function M.html(season, generated)
   local out = {}
@@ -34,7 +21,7 @@ function M.html(season, generated)
   local me
   for _, e in ipairs(season.entries) do if e.isPlayer then me = e.name end end
   w('<!doctype html><html lang="en-GB"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">')
-  w("<title>" .. esc(R.championship.name) .. "</title><style>" .. CSS .. "</style></head><body><main>")
+  w("<title>" .. esc(R.championship.name) .. "</title><style>" .. CSS .. "</style></head><body><main><header><b>BRSCC</b>Championship</header>")
   w("<h1>" .. esc(R.championship.name) .. "</h1>")
   w(('<p class="sub">%s · %d of 20 rounds%s</p>'):format(final and "Final standings" or "Standings", #held,
     ev and (" · next: " .. esc(ev.name) .. ", " .. esc(ev.date)) or ""))

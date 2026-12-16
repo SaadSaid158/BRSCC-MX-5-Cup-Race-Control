@@ -159,8 +159,9 @@ _G.ui = setmetatable({
   end,
   dwriteDrawText = function(t, size, p, c)
     local bold = (fontStack[#fontStack] or ""):find("Bold")
+    local family = (fontStack[#fontStack] or ""):match("^[^:;]+") or "Segoe UI"
     t = t:gsub("&", "&amp;"):gsub("<", "&lt;")
-    draws[#draws + 1] = ('<text x="%.1f" y="%.1f" font-size="%.1f" font-family="Segoe UI,Arial" font-weight="%s" fill="%s" dominant-baseline="hanging">%s</text>'):format(p.x, p.y, size, bold and 700 or 400, col(c), t)
+    draws[#draws + 1] = ('<text x="%.1f" y="%.1f" font-size="%.1f" font-family="%s,Arial" font-weight="%s" fill="%s" dominant-baseline="hanging">%s</text>'):format(p.x, p.y, size, family, bold and 700 or 400, col(c), t)
   end,
   drawQuadFilled = function(a, b, c, d, k) draws[#draws + 1] = ('<polygon points="%.1f,%.1f %.1f,%.1f %.1f,%.1f %.1f,%.1f" fill="%s"/>'):format(a.x, a.y, b.x, b.y, c.x, c.y, d.x, d.y, col(k)) end,
   drawLine = function(a, b, k, t) draws[#draws + 1] = ('<line x1="%.1f" y1="%.1f" x2="%.1f" y2="%.1f" stroke="%s" stroke-width="%.1f"/>'):format(a.x, a.y, b.x, b.y, col(k), t or 1) end,
@@ -197,7 +198,7 @@ _G.drawsSVG = function(path, W, H)
   f:write(('<svg xmlns="http://www.w3.org/2000/svg" width="%d" height="%d"><defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#6d88a3"/><stop offset=".45" stop-color="#9fb3c4"/><stop offset=".46" stop-color="#4c5a48"/><stop offset=".62" stop-color="#2c2f33"/><stop offset="1" stop-color="#111"/></linearGradient></defs><rect width="100%%" height="100%%" fill="url(#g)"/>'):format(W, H))
   local fonts = os.getenv("HUD_FONTS")   -- folder URL holding the bundled TTFs, for a faithful preview
   if fonts then
-    f:write(('<style>@font-face{font-family:"Barlow Condensed";font-weight:400;src:url("%s/BarlowCondensed-Medium.ttf")}' ..
+    f:write(('<style>@font-face{font-family:"DM Mono";font-weight:400;src:url("%s/DMMono-Regular.ttf")}' ..
       '@font-face{font-family:"Barlow Condensed";font-weight:700;src:url("%s/BarlowCondensed-Bold.ttf")}</style>'):format(fonts, fonts))
   end
   f:write(table.concat(draws, "\n"))
@@ -219,9 +220,12 @@ for _, k in ipairs({ "drawRectFilled", "drawRect", "drawTriangleFilled", "drawCi
     return f(unpack(a, 1, select("#", ...)))
   end)
 end
--- a default layout, as a driver might place the panels on a 1920x1080 screen
-local WINDOWS = { { "rcWinFlags", 560, 24 }, { "rcWinStrip", 640, 180 }, { "rcWinMessages", 600, 258 },
-  { "rcWinTiming", 36, 640 }, { "rcWinRecord", 1584, 640 }, { "rcWinPitBoard", 1680, 340 }, { "rcWinResults", 640, 320 }, { "rcWinStart", 900, 300 } }
+-- Match the logical 1920x1080 A2 reset layout for snapshot review.
+local WINDOWS = {
+  { "rcWinFlags", 650, 37 }, { "rcWinStrip", 1576, 879 }, { "rcWinMessages", 650, 169 },
+  { "rcWinTiming", 40, 859 }, { "rcWinRecord", 1590, 37 }, { "rcWinPitBoard", 1726, 217 },
+  { "rcWinResults", 615, 283 }, { "rcWinStart", 40, 49 }
+}
 _G.drawWindows = function()
   FRAME = (FRAME or 0) + 1
   for _, w in ipairs(WINDOWS) do
@@ -1004,6 +1008,28 @@ do
   check("mode: a race in the BRSCC Race Weekend mode goes to qualifying", text ~= nil and text:find("NAME=Qualifying", 1, true) ~= nil,
     text and text:sub(1, 120))
   _G.STORE, sim.isSessionStarted = {}, true
+end
+
+-- Both right and left information panels respect the same mode, even while paused.
+do
+  local cfg = require("settings")
+  local mode = cfg.get("hudMode")
+  cfg.set("hudMode", "practice")
+  clearDraws()
+  script.rcWinTiming()
+  local left = table.concat(draws)
+  clearDraws()
+  script.rcWinStrip()
+  local right = table.concat(draws)
+  check("A2: lap times live in the sector window", right:find(">LAST<") and right:find(">BEST<") and not left:find(">LAST<"))
+  cfg.set("hudMode", "race")
+  clearDraws()
+  script.rcWinTiming()
+  script.rcWinStrip()
+  script.rcWinRecord()
+  script.rcWinMessages()
+  check("A2: changing to Race hides full information immediately", #draws == 0)
+  cfg.set("hudMode", mode)
 end
 
 -- HUD preview: every panel in Arrange mode (sample content), as laid out on a 1920x1080 screen

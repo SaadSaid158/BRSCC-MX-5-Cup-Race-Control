@@ -30,6 +30,7 @@ local LP = require("lightpanels")
 local RSC = require("rc_safetycar")
 local RRF = require("rc_redflag")
 local HC = require("hud_common")
+local A2 = require("hud_broadcast")
 local SET = require("settings")
 local AP = require("autoposts")
 local GP = require("gaps")
@@ -44,7 +45,7 @@ local scnRelease      -- likewise
 local clerkPanel      -- the Race Control window's Clerk calls
 local clerkAct        -- voids the session (any Clerk call or test scenario)
 
-local VERSION = "0.6.6-rc1"
+local VERSION = "0.6.6-rc2"
 SET.load()
 local sim = ac.getSim()
 local G = nil
@@ -808,7 +809,7 @@ local function resultsView()
     if not anyFinished then
       table.sort(rows, function(a, b) return ac.getCar(a.i).racePosition < ac.getCar(b.i).racePosition end)
       for k, r in ipairs(rows) do
-        rs.rows[k] = { pos = r.dsq and "DSQ" or tostring(k), no = G.numbers[r.i], name = r.name:upper(), laps = r.laps, time = "-",
+        rs.rows[k] = { me = r.i == 0, pos = r.dsq and "DSQ" or tostring(k), no = G.numbers[r.i], name = r.name:upper(), laps = r.laps, time = "-",
           pen = (r.penaltyS or 0) > 0 and ("+" .. r.penaltyS .. " s") or "", pts = "-", dsq = r.dsq }
       end
     else
@@ -823,7 +824,7 @@ local function resultsView()
           elseif r.laps < lead.laps then t = ("%d LAP%s"):format(lead.laps - r.laps, lead.laps - r.laps > 1 and "S" or "")
           elseif leadT then t = ("+%.3f"):format((fin - leadT) / 1000) end
         end
-        rs.rows[k] = { pos = r.dsq and "DSQ" or (r.classified and tostring(r.place) or ((r.finishMs or G.redDeclared) and "NC" or tostring(k))),
+        rs.rows[k] = { me = r.i == 0, pos = r.dsq and "DSQ" or (r.classified and tostring(r.place) or ((r.finishMs or G.redDeclared) and "NC" or tostring(k))),
           no = G.numbers[r.i], name = r.name:upper(), laps = r.laps, time = t,
           pen = r.dsq and "BLACK" or ((r.penaltyS or 0) > 0 and ("+" .. r.penaltyS .. " s") or ""),
           pts = tostring(r.points), muted = r.finishMs ~= nil and not r.classified, dsq = r.dsq }
@@ -845,7 +846,7 @@ local function resultsView()
     rs.title = (cur and cur.name or "Qualifying"):upper()
     rs.sub = "BEST VALID LAP"
     for k, r in ipairs(rows) do
-      rs.rows[k] = { pos = G.black[r.i] and "DSQ" or tostring(k), dsq = G.black[r.i], no = G.numbers[r.i], name = r.name:upper(), laps = r.laps,
+      rs.rows[k] = { me = r.i == 0, pos = G.black[r.i] and "DSQ" or tostring(k), dsq = G.black[r.i], no = G.numbers[r.i], name = r.name:upper(), laps = r.laps,
         time = r.best and (k == 1 and fmtLap(r.best) or ("+%.3f"):format((r.best - rows[1].best) / 1000)) or "-",
         pen = "", pts = "", muted = r.laps < R.minQualifyingLaps }
     end
@@ -1864,6 +1865,7 @@ local function buildView()
   local v = { scale = s, W = CX.get(sim, "windowWidth", 1920) / ui_, H = CX.get(sim, "windowHeight", 1080) / ui_,
     mode = SET.get("hudMode"), t = now }
 
+  v.scale = A2.scale(s, v.W, v.H)
   -- course flag at the player's position (same logic the AI obeys)
   local lvl, k = F.levelFor(G.flags, me.splinePosition, L)
   if G.playerLevel ~= nil then lvl = G.playerLevel end
@@ -1900,7 +1902,7 @@ local function buildView()
   end
   v.flag = course or personal          -- course flags are safety-critical: they take the big panel
   if G.scState and NT.scActive(G.scState) and not G.red then
-    v.flag = { lamps = { "yellow", "sc" }, title = G.scState.phase == "in_lap" and "SAFETY CAR IN THIS LAP" or "SAFETY CAR",
+    v.flag = { lamps = { "yellow", "sc" }, inLap = G.scState.phase == "in_lap", title = G.scState.phase == "in_lap" and "SAFETY CAR IN THIS LAP" or "SAFETY CAR",
       line1 = "No overtaking · close up behind the Safety Car", line2 = "NCR App.8 Art.2" }
   end
   local nv = G.neutralView
@@ -2024,9 +2026,12 @@ local function buildView()
   -- driver's record
   local tlText, severe = trackLimitsText(d, me)
   if not G.resultsAt or now - G.resultsAt > 0.5 then G.resultsCache, G.resultsAt = resultsView(), now end   -- 2 Hz
-  v.results = G.resultsCache
+  if v.mode ~= "race" or G.reportWritten or G.meetingRecorded then v.results = G.resultsCache end
   v.record = { tl = d.trackLimits, tlText = tlText, tlSevere = severe, timePen = d.timePenaltyS, dsq = d.dsq or G.black[0] }
-  if pend then v.record.dtLapsLeft = math.max(0, R.serveWithinLaps - (me.lapCount - pend.notifiedLap)) end
+  if pend then
+    v.record.stopGo = pend.kind == "stop_go"
+    v.record.dtLapsLeft = math.max(0, R.serveWithinLaps - (me.lapCount - pend.notifiedLap))
+  end
 
   -- race mode extras: flag only at the post, boards at the line, pit board once a lap
   v.postFlag = course or (blue and v.flag) or nil
@@ -2074,29 +2079,37 @@ end
 -- it, hide it from the app bar and keep it clear of their other apps. The view is built once per
 -- frame and shared.
 local arrange = false            -- show every panel with sample content, to place them (not saved)
-local viewCache, viewAt = nil, nil
+local viewCache, viewAt, viewSession
 local panelState = {}   -- per HUD panel: shown last frame, its last view (for the fade-out)
 local function hudWindow(draw)
   if not G or not G.kind or sim.isOnlineRace or sim.isReplayActive or not ac.getCar(0) then return end
   local ok, err = pcall(function()
-    if viewAt ~= G.clock or not viewCache then viewCache, viewAt = buildView(), G.clock end
+    if viewSession ~= G then
+      viewSession, viewCache, panelState = G, nil, {}
+      HC.resetMotion()
+      HP.resetMotion()
+    end
+    if viewAt ~= G.clock or not viewCache or viewCache.mode ~= SET.get("hudMode") then
+      viewCache, viewAt = buildView(), G.clock
+    end
     HC.ctx, HC.oy, HC.alpha = viewCache, 0, 1
     -- the UI clock for animations (display only); the session clock where ui.time is missing
     -- a clock that keeps running while the sim is paused (AC's setup screen before Drive): the session clock stops
     -- there, which froze a message's animation at its first frame (an empty "RACE CONTROL" box, seen 2026-12-13)
     local okT, uiT = pcall(function() return ui.time() end)
     if not (okT and type(uiT) == "number") then okT, uiT = pcall(function() return os.preciseClock() end) end
-    HC.now = (okT and type(uiT) == "number") and uiT or os.clock()
+    HC.now = (okT and type(uiT) == "number") and uiT or G.clock
     HC.motion = not SET.get("reduceMotion")
-    -- every panel fades in (0.25 s) when it appears and fades out (0.3 s) on its last content when it goes
+    -- Never fade or replay stale instructions. Messages own their opening and closing.
+    local instant = draw == HP.flags or draw == HP.start or draw == HP.messages or draw == HP.record
     local st = panelState[draw] or {}
     panelState[draw] = st
     if not st.shown then st.inAt = HC.now end
-    HC.alpha = HC.prog(HC.now - (st.inAt or HC.now), 0.25)
+    HC.alpha = (instant or not HC.motion) and 1 or HC.prog(HC.now - (st.inAt or HC.now), 0.25)
     local w, h = draw(viewCache, arrange)
     if w then
-      st.shown, st.view, st.goneAt = true, viewCache, nil
-    elseif st.shown and st.view and HC.motion then
+      st.shown, st.view, st.goneAt, st.arranged = true, viewCache, nil, arrange
+    elseif not instant and st.shown and st.view and HC.motion and st.view.mode == viewCache.mode and not st.arranged then
       st.goneAt = st.goneAt or HC.now
       local fade = 1 - HC.prog(HC.now - st.goneAt, 0.3)
       if fade > 0 then
@@ -2107,27 +2120,25 @@ local function hudWindow(draw)
     else
       st.shown = false
     end
-    if w then ui.dummy(vec2(w, h + HC.oy)) end   -- + the AC-style title strip
+    if w then
+      if arrange then h = A2.arrangeTag(h, viewCache.scale) end
+      ui.dummy(vec2(w, h + HC.oy))
+    end
     HC.oy, HC.alpha = 0, 1
   end)
   if not ok then
+    HC.oy, HC.alpha = 0, 1
     G.hudErr = tostring(err)
     if not G.hudErrLogged then G.hudErrLogged = true; ac.log("BRSCC RC HUD error: " .. G.hudErr) end
   end
 end
--- Default layout, placed once on first launch (and from Settings > Display): the flag station top
--- centre, the strip and messages under it, timing left, record right, pit board right of centre,
--- results in the middle. Fractions of the screen; CSP then remembers wherever the driver drags them.
-local LAYOUT = {
-  ["BRSCC Flags"] = { 0.5, 0.03, true }, ["BRSCC Lap & sectors"] = { 0.5, 0.17, true },
-  ["BRSCC Messages"] = { 0.5, 0.24, true }, ["BRSCC Timing"] = { 0.02, 0.60 },
-  ["BRSCC Track limits & penalties"] = { 0.84, 0.60 }, ["BRSCC Pit board"] = { 0.86, 0.28 },
-  ["BRSCC Results"] = { 0.5, 0.46, true }, ["BRSCC Start lights"] = { 0.5, 0.30, true },
-}
+-- Place new windows and explicit resets only. CSP retains individual placements.
 applyLayout = function(force)
   local ui_ = 1
   pcall(function() ui_ = ac.getUI().uiScale or 1 end)
+  if ui_ <= 0 then ui_ = 1 end
   local W, H = CX.get(sim, "windowWidth", 1920) / ui_, CX.get(sim, "windowHeight", 1080) / ui_
+  local LAYOUT = A2.layout(W,H,SET.get("hudScale"))
   local ours = {}
   for _, win in ipairs(ac.getAppWindows() or {}) do if LAYOUT[win.title] then ours[#ours + 1] = win end end
   -- untouched = every panel still stacked where CSP spawned them; a layout the driver made is left alone
@@ -2140,8 +2151,7 @@ applyLayout = function(force)
   for _, win in ipairs(ours) do
     local spot, acc = LAYOUT[win.title], ac.accessAppWindow(win.name)
     if acc and acc:valid() then
-      local w = win.size and win.size.x or 0
-      acc:move(vec2(spot[1] * W - (spot[3] and w / 2 or 0), spot[2] * H))
+      acc:move(vec2(spot[1],spot[2]))
     end
   end
   return #ours
@@ -2168,10 +2178,9 @@ local function check(label, key)
   if ui.checkbox(label, SET.get(key)) then SET.set(key, not SET.get(key)) end
 end
 
-function script.rcSettings(dt)
+script.rcSettings = A2.window("Settings", VERSION, function(dt)
   if sim.isOnlineRace then ui.text("BRSCC Race Control is offline-only."); return end
-  ui.text(("BRSCC Race Control v%s"):format(VERSION))
-  if ui.checkbox("Race control on (off = a plain AC session: no HUD, stewards, flags or Safety Car)", SET.get("raceControl")) then
+  if ui.checkbox("Enable Race Control for offline sessions", SET.get("raceControl")) then
     SET.set("raceControl", not SET.get("raceControl"))
   end
   if G and (G.off and true or false) == SET.get("raceControl") then
@@ -2188,45 +2197,50 @@ function script.rcSettings(dt)
   end
   ui.tabBar("rcTabs", nil, function()
     ui.tabItem("Display", nil, function()
-      ui.header("HUD mode")
-      radio("Practice: full information (positions, gaps, track overview)", "hudMode", "practice")
-      radio("Race: realistic (flags at the post, boards at the line, pit board) [basic]", "hudMode", "race")
-      ui.header("Size")
+      A2.section("HUD mode")
+      radio("Practice  /  Full timing, intervals and marshal sectors", "hudMode", "practice")
+      radio("Race  /  Marshal signals, line boards and pit board", "hudMode", "race")
+      A2.section("Size")
+      local previousScale = SET.get("hudScale")
       slider("HUD scale", "hudScale", 0.6, 1.5, "%.2f")
-      ui.header("Look")
+      if previousScale ~= SET.get("hudScale") then viewCache = nil end
+      A2.section("Broadcast A2")
       if ui.button(previewAt and "Previewing every signal..." or "Preview every signal (flags, boards, start lights; ~50 s)") then
         previewAt = G and G.clock or 0
       end
-      ui.header("Layout")
+      if ui.button("Apply Broadcast A2 layout") then
+        viewCache = nil
+        CX.guard("layout", applyLayout, true)
+      end
+      ui.textWrapped("Repositions your BRSCC windows. Timing shows position and gaps on the left. Lap & sectors shows lap times and marshal posts on the right.")
       if ui.checkbox("Arrange panels: show every panel with sample content", arrange) then arrange = not arrange end
       check("Reduce motion (no animations: boards, flags and numbers change instantly)", "reduceMotion")
-      ui.header("Between sessions")
+      A2.section("Between sessions")
       check("Straight to the car after race control relaunches AC (off: AC's setup screen, press Drive yourself)", "autoStart")
-      ui.header("Sound")
+      A2.section("Sound")
       check("Chime with race control messages to me", "sounds")
       ui.textWrapped("Each panel is its own app window: drag it where you want it, and switch it on or off " ..
         "from the app bar like any other app. CSP remembers where you put them.")
-      if ui.button("Reset panel layout") then CX.guard("layout", applyLayout, true) end
-      ui.header("Developer")
+      A2.section("Developer")
       if ui.checkbox("Developer mode (testing tools: test driver, test scenarios, Clerk of the Course calls, AI tuning)", SET.get("developer")) then
         SET.set("developer", not SET.get("developer"))
         if not SET.get("developer") and testDriver then testDriver = false; SET.set("testDriver", false) end   -- never left on, hidden
       end
     end)
     ui.tabItem("Rules", nil, function()
-      ui.header("You, for the championship trophies (REGS 1.4.1; set before starting a season)")
+      A2.section("You, for the championship trophies (REGS 1.4.1; set before starting a season)")
       check("Masters Trophy: I'm 45 or over by the end of the season", "playerMasters")
       check("Rookie Trophy: fewer than 4 circuit races since my first race licence", "playerRookie")
-      ui.header("Neutralisation (what the event's Final Instructions allow)")
+      A2.section("Neutralisation (what the event's Final Instructions allow)")
       radio("Safety Car (REGS 2.12, NCR App.8 Art.2): every BRSCC event", "neutralisation", "sc")
       radio("Code 60 (NCR App.8 Art.3): only if the event names it", "neutralisation", "code60")
       radio("Full Course Yellow (NCR App.8 Art.4): only if the event names it; escalates to the SC", "neutralisation", "fcy")
       ui.textWrapped("Select before starting a meeting. Code 60 meetings omit the physical Safety Car.")
-      ui.header("Track limits (NCR Ch.12 App.7 1.6 / 1.11)")
+      A2.section("Track limits (NCR Ch.12 App.7 1.6 / 1.11)")
       slider("Wheels beyond the kerb for a breach", "trackLimitWheels", 1, 4, "%.0f", true)
       ui.textWrapped("NCR: any part of any tyre beyond the kerb's outer edge = 1. Kerbs never count.")
       slider("Minimum excursion (s)", "trackLimitMinS", 0.1, 1.0, "%.2f")
-      ui.header("Fixed by the regulations (not adjustable)")
+      A2.section("Fixed by the regulations (not adjustable)")
       ui.textWrapped(("Pit limit %d km/h · drive-through within %d laps · track-limits ladder: noted, " ..
         "warning, +5 s, +10 s, drive-through, black flag · lights out 2-7 s after red."):format(R.pitLimitKmh, R.serveWithinLaps))
     end)
@@ -2246,14 +2260,14 @@ function script.rcSettings(dt)
       end
       local miss = CX.missingList()
       if #miss > 0 then ui.text("CSP " .. CX.cspVersion() .. ": fields not in this version (handled): " .. table.concat(miss, ", ")) end
-      ui.header("Test scenarios")
+      A2.section("Test scenarios")
       ui.textWrapped("Make the incidents a clean race never has. Race control judges what happens like any " ..
         "other incident. Races only; AI cars near mid-field are chosen. Any scenario voids the session.")
       testScenarios()
     end)
     ui.tabItem("AI", nil, function()
       check("Pit guard: in races AI pit only when race control sends them", "aiPitGuard")
-      ui.header("Yellow-flag behaviour")
+      A2.section("Yellow-flag behaviour")
       slider("Single yellow: share of entry speed", "aiSingleFactor", 0.6, 1.0, "%.2f")
       slider("Double yellow: max km/h", "aiDoubleMaxKmh", 50, 140, "%.0f")
     end)
@@ -2267,7 +2281,7 @@ function script.rcSettings(dt)
         G.map, G.mapSource, G.flags = map, src, F.new(map)
         say(("Marshal posts rebuilt: %d (%s)"):format(#map, src))
       end
-      ui.header("Record the real posts (overrides automatic)")
+      A2.section("Record the real posts (overrides automatic)")
       G.edit = G.edit or { posts = {}, name = "" }
       local me = ac.getCar(0)
       if me then
@@ -2291,7 +2305,7 @@ function script.rcSettings(dt)
         end
         ui.text(("%d marked · you are at %.4f (need 3+)"):format(#G.edit.posts, me.splinePosition))
       end
-      ui.header("Current posts")
+      A2.section("Current posts")
       for k, sct in ipairs(G.map) do
         local l = G.flags.level[k]
         local txt = ("%2d  %5.0f m  %s  %s"):format(k, sct.from * sim.trackLengthM, sct.name,
@@ -2300,7 +2314,7 @@ function script.rcSettings(dt)
       end
     end)
   end)
-end
+end)
 
 -- Test scenarios (Settings > Testing; testscn.lua) ------------------------------------------------
 local V3 = vec3 or function(x, y, z) return { x = x, y = y, z = z } end
@@ -2414,7 +2428,7 @@ clerkAct = function(what)
   end
 end
 clerkPanel = function()
-  ui.header("Race Control panel")
+  A2.section("Race Control panel")
   if G.voided then
     ui.textColored("This session is VOID: " .. G.voided, rgbm(1, 0.62, 0.1, 1))
   else
@@ -2442,7 +2456,6 @@ clerkPanel = function()
   if ui.button(canIn and "Safety Car in this lap" or "Safety Car in this lap (n/a)") and canIn then
     clerkAct("Safety Car called in by the Clerk"); G.clerkSC = "in"
   end
-  ui.sameLine()
   local redOut = G.red or SR.isRed(G.sred)
   if ui.button(redOut and "Red flag (out)" or "Red flag") and not redOut then
     clerkAct("red flag by the Clerk"); G.redRequest = "stopped by the Clerk of the Course"
@@ -2469,7 +2482,7 @@ local function championshipUI()
   if not s or not next(s.rounds) then return end
   local held = 0
   for _ in pairs(s.rounds) do held = held + 1 end
-  ui.header(("2026 championship - after %d round%s"):format(held, held == 1 and "" or "s"))
+  A2.section(("2026 championship - after %d round%s"):format(held, held == 1 and "" or "s"))
   local final = SN.finished(s)
   for k, r in ipairs(SN.standings(s)) do
     if k > 12 then break end
@@ -2494,7 +2507,7 @@ local function champSeason()
   if os.time() - champ.at >= 2 then champ.s, champ.at = loadSeason(), os.time() end   -- the file, every 2 s at most
   return champ.s
 end
-local MUTE, ME = rgbm(0.68, 0.71, 0.77, 1), rgbm(0.55, 0.8, 1, 1)
+local MUTE, ME = HC.C.mute, HC.C.white
 local function isMe(s, name)
   for _, e in ipairs(s.entries) do if e.name == name then return e.isPlayer end end
   return false
@@ -2540,9 +2553,9 @@ local function champStandings(s, rows, final)
   local w, h = HP.standings(out, { "POS", "DRIVER", final and "NET" or "POINTS", final and "GROSS" or "NET", "PEN PTS", "WINS", "MOVE" },
     1, cur.y, okW and avail or 600)
   ui.dummy(vec2(w, h))
-  ui.textColored(final and "Final standings: best rounds less the 3 lowest (REGS 1.6.2), penalty points x3 off (REGS 4.2.4)."
+  ui.textWrapped(final and "Final standings: best rounds less the 3 lowest (REGS 1.6.2), penalty points x3 off (REGS 4.2.4)."
     or "During the season: points less penalty points x3 (REGS 4.2.4); Net = with the 3 lowest dropped (REGS 1.6.2), " ..
-    "the final score (ranking OURS). Masters and Rookie: REGS 1.4.1.", MUTE)
+    "the final score (ranking OURS). Masters and Rookie: REGS 1.4.1.")
 end
 
 local function champRounds(s)
@@ -2605,7 +2618,7 @@ end
 
 local function champTrophies(s)
   for _, t in ipairs({ { "masters", "Masters Trophy (45 or over, REGS 1.4.1 / 1.7.3)" }, { "rookie", "Rookie Trophy (REGS 1.4.1 / 1.7.3)" } }) do
-    ui.header(t[2])
+    A2.section(t[2])
     local rows = {}
     for k, r in ipairs(SN.trophy(s, t[1])) do
       rows[#rows + 1] = { k, r.name, SN.finished(s) and r.total or r.gross, me = isMe(s, r.name) }
@@ -2615,7 +2628,7 @@ local function champTrophies(s)
   end
 end
 
-function script.rcChampionship(dt)
+script.rcChampionship = A2.window("Championship", VERSION, function(dt)
   if sim.isOnlineRace then ui.text("BRSCC Race Control is offline-only."); return end
   local s = champSeason()
   if not s then
@@ -2626,11 +2639,10 @@ function script.rcChampionship(dt)
     writeChampPage(s)
     os.openURL("file:///" .. champPageFile():gsub("\\", "/"))
   end
-  ui.sameLine()
-  ui.textColored("standings, calendar, trophies and penalties as a page", MUTE)
+
   local held = #SN.held(s)
   local ev = SN.currentEvent(s)
-  ui.text(("2026 BRSCC Mazda MX-5 Championship · %d of 20 rounds%s"):format(held,
+  ui.textWrapped(("2026 BRSCC Mazda MX-5 Championship · %d of 20 rounds%s"):format(held,
     ev and (" · next: " .. ev.name .. " (" .. ev.date .. ")") or " · season complete"))
   local ex = SN.excluded(s)
   if #ex > 0 then ui.textColored("Not eligible for the next event: " .. table.concat(ex, ", "), rgbm(0.95, 0.3, 0.25, 1)) end
@@ -2650,11 +2662,11 @@ function script.rcChampionship(dt)
     ui.tabItem("Drivers", nil, function() champDriver(s) end)
     ui.tabItem("Trophies", nil, function() champTrophies(s) end)
   end)
-end
+end)
 
 local function meetingUI()
   local m = meetingNow()
-  ui.header("BRSCC meeting")
+  A2.section("BRSCC meeting")
   if not m then
     local q, qc = ui.slider("##qmin", meetQualiMin, 5, 30, "Qualifying: %.0f min", true)
     if qc then meetQualiMin = q end
@@ -2671,7 +2683,7 @@ local function meetingUI()
     end
     -- the championship: the next calendar event, with the season's own field of drivers
     local season = loadSeason()
-    ui.header("2026 championship")
+    A2.section("2026 championship")
     if not season then
       if ui.button("Start the 2026 season (this field of drivers, all year)") then
         local ini = RI.parse(io.load(raceIniPath()))
@@ -2718,7 +2730,7 @@ local function meetingUI()
         ui.textWrapped("This circuit isn't in AC yet: the event runs at the track loaded now (OURS).")
       end
     end
-    ui.header("One-off meeting")
+    A2.section("One-off meeting")
     if ui.button("Start meeting: go to qualifying") then start(false) end
     if SET.get("developer") and ui.button("Start test meeting (3 min qualifying, 3-lap races, never counted)") then start(true) end
     ui.textWrapped("Qualifying, then races 1, 2 and 3 (REGS 2.3.3). The app sets each grid and relaunches AC " ..
@@ -2760,7 +2772,7 @@ local function meetingUI()
   end)
   local b = BR.build(m, { trackName = okName and trackName or nil, pitboxes = pits, neutralisation = SET.get("neutralisation"),
     lightPanels = LP.at(G.trackId) })
-  ui.header("Final Instructions")
+  A2.section("Final Instructions")
   if ui.button("Open the Final Instructions") then
     pcall(function()
       local path = ac.getFolder(ac.FolderID.ACDocuments) .. "/brscc-race-control/final-instructions.html"
@@ -2772,7 +2784,7 @@ local function meetingUI()
     if sec.heading == "Timetable" then for _, l in ipairs(sec.lines) do ui.textWrapped(l) end end
   end
   if m.results.race1 then
-    ui.header("Meeting standings")
+    A2.section("Meeting standings")
     for k, st in ipairs(MT.standings(m)) do
       ui.text(("%2d  %-24s %3d pts%s"):format(k, st.name, st.points,
         st.penaltyPoints > 0 and ("  (" .. st.penaltyPoints .. " penalty pts)") or ""))
@@ -2781,7 +2793,7 @@ local function meetingUI()
 end
 
 -- Clerk of the Course window: race control's own calls, for testing and overriding (they void the session)
-function script.rcClerk(dt)
+script.rcClerk = A2.window("Clerk of the Course", VERSION, function(dt)
   if sim.isOnlineRace then ui.text("BRSCC Race Control is offline-only."); return end
   if not G then ui.text("Waiting for session..."); return end
   if not SET.get("developer") then
@@ -2790,9 +2802,9 @@ function script.rcClerk(dt)
     return
   end
   CX.guard("clerkPanel", clerkPanel)
-end
+end)
 
-function script.rcWindow(dt)
+script.rcWindow = A2.window("Race Control", VERSION, function(dt)
   if sim.isOnlineRace then ui.text("BRSCC Race Control is offline-only."); return end
   if not G then ui.text("Waiting for session..."); return end
   local dev = SET.get("developer")
@@ -2807,20 +2819,20 @@ function script.rcWindow(dt)
     ui.textWrapped("Clerk of the Course calls (Safety Car, red flag): the BRSCC Clerk of the Course window.")
     if ui.button("Write report now") then writeReport(true) end
   end
-  ui.header("Stewards")
+  A2.section("Stewards")
   local any = false
   for i = 0, sim.carsCount - 1 do
     local d = G.drivers[i]
     if d and (d.trackLimits > 0 or d.timePenaltyS > 0 or d.penaltyPoints > 0 or d.dsq or #d.pending > 0) then
       any = true
-      ui.text(("%-24s TL %d  +%ds  PP %d%s%s"):format(name(i), d.trackLimits, d.timePenaltyS, d.penaltyPoints,
+      ui.textWrapped(("%-24s TL %d  +%ds  PP %d%s%s"):format(name(i), d.trackLimits, d.timePenaltyS, d.penaltyPoints,
         #d.pending > 0 and "  DT pending" or "", d.dsq and "  DSQ" or ""))
     end
   end
-  if not any then ui.text("No decisions yet.") end
-  ui.header("Log")
-  for n = #G.log, math.max(1, #G.log - (dev and 40 or 12)), -1 do ui.text(G.log[n]) end
-end
+  if not any then ui.textColored("No decisions yet.", HC.C.mute) end
+  A2.section("Log")
+  for n = #G.log, math.max(1, #G.log - (dev and 40 or 12)), -1 do ui.textWrapped(G.log[n]) end
+end)
 
 -- events --------------------------------------------------------------------------------------
 -- CSP can raise a session-start event in the middle of a race (seen in-game, with the field held on the
