@@ -1,6 +1,18 @@
 # Handoff: BRSCC MX-5 Cup Race Control
 
-**Last updated:** 2026-12-16 (local v0.6.6-rc2).
+**Last updated:** 2026-12-16 (local v0.6.6-rc3).
+
+### 2026-12-16 | v0.6.6-rc3 | Safety Car can be deployed before it's ready
+
+- The lap-1 gap: the BMW does a staging lap before it's held in the pit lane, and until then a deploy was refused
+  (Clerk button greyed out, auto-deploy waited). Now the Clerk or the auto-deploy can send it at any time (NCR
+  App.8 2.3). The SC boards and the board-speed cap go out at once. The car joins from the pit lane once it's held
+  there, by the usual wait for the leader. Its laps out (2.9, `R.sc.minLaps`) count from that release.
+- It counts as "out" only after the release from the pit lane, never while it's still circulating behind the field
+  on its staging lap. The same path covers a redeploy while it's still on its way back in after a green.
+- OURS: the delay between the boards and the car is longer than at a real round (up to about a staging lap),
+  because AC can't start it at pit exit. It's still a real car, not a virtual SC. Test: `tests/staging.lua`
+  "deploy before ready". Not yet seen in-game.
 
 ### 2026-12-16 | v0.6.6-rc2 | Broadcast A2 across Race Control
 

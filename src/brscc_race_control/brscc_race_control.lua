@@ -45,7 +45,7 @@ local scnRelease      -- likewise
 local clerkPanel      -- the Race Control window's Clerk calls
 local clerkAct        -- voids the session (any Clerk call or test scenario)
 
-local VERSION = "0.6.6-rc2"
+local VERSION = "0.6.6-rc3"
 SET.load()
 local sim = ac.getSim()
 local G = nil
@@ -2446,7 +2446,7 @@ clerkPanel = function()
   -- doesn't apply right now says so and does nothing
   local scOn = SET.get("neutralisation") == "sc" and G.scIndex ~= nil
   local scOut = G.scState and NT.scActive(G.scState)
-  local canDeploy = scOn and G.scParked and not G.scOut and not scOut and not G.red
+  local canDeploy = scOn and not G.scOut and not scOut and not G.red
     and (not SET.get("standingStart") or G.startDone) and next(G.finished) == nil
   local canIn = scOut and G.scOut and G.scState.phase == "deployed"
   if ui.button(canDeploy and "Deploy the Safety Car" or "Deploy the Safety Car (n/a)") and canDeploy then
@@ -2469,7 +2469,7 @@ clerkPanel = function()
     clerkAct(nLabel .. " by the Clerk"); G.clerkNeutral = true
   end
   if scOn and not G.scParked and not scOut then
-    ui.textWrapped("Safety Car unavailable until it is waiting in the pit lane.")
+    ui.textWrapped("Safety Car on its way to the pit lane: deploying now puts the boards out at once, and it joins as soon as it's ready.")
   elseif not scOn then ui.textWrapped("Safety Car unavailable in this mode or missing from the grid.") end
 end
 

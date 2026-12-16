@@ -89,7 +89,9 @@ function M.update(E, dt, snap, L, running)
           if G.scHoldT > R.sc.holdS / 2 then G.scHoldT = 0; physics.setAIStopCounter(sc, R.sc.holdS) end
         end
         -- the Safety Car has come out onto the track: from then until the green the field runs behind it
-        if scCar and NT.scActive(G.scState) and not scCar.isInPitlane and scCar.speedKmh > 20 then G.scOut = true end
+        -- (only once released from the pit lane: on its staging lap it's on track too, but behind the field)
+        if scCar and G.scParked and not G.scWait and NT.scActive(G.scState) and not scCar.isInPitlane
+          and scCar.speedKmh > 20 then G.scOut = true end
         G.scOnTrack = G.scOut and NT.scActive(G.scState) or false
         -- where the Safety Car is for the field: on the track only (in the pit lane on its in-lap, the
         -- leader sets the pace, NCR App.8 2.11); and which car is first in the queue behind it
@@ -174,8 +176,10 @@ function M.update(E, dt, snap, L, running)
           end
         end
         -- no Safety Car once the chequered flag is out (cars stopping on the cool-down lap aren't an incident)
-        -- the Safety Car must be ready in the pit lane before it can be sent (on lap 1 it's still on its way)
-        local ev = NT.updateSC(G.scState, dt, { started = next(G.finished) == nil and G.scParked == true and not G.scOut,
+        -- The Clerk can deploy at any time (NCR App.8 2.3: on the CoC's order, regardless of where the leader is).
+        -- Before the car is ready (lap 1: still on its staging lap; or on its way back in), the boards go out
+        -- at once and the car joins as soon as it's held in the pit lane (OURS: AC can't start it at pit exit).
+        local ev = NT.updateSC(G.scState, dt, { started = next(G.finished) == nil and not G.scOut,
           stoppedOnTrack = neut == "sc" and stopped, hazards = any,
           leaderLap = leadLap, leaderSpline = leadS, leaderCrossed = crossed,
           clerkDeploy = G.clerkSC == "deploy" or (G.escalateSC and stopped), clerkIn = G.clerkSC == "in",
@@ -187,11 +191,20 @@ function M.update(E, dt, snap, L, running)
           -- The boards go out at once (no overtaking, slow down); the Safety Car itself waits in the pit lane
           -- until the race leader is about to come past, so it joins just ahead of the leader and picks it up,
           -- as a real Clerk times it (seen in-game: released at once, it joined mid-pack)
-          G.scWait = { t = 0, park = scCar and scCar.splinePosition or 0 }
+          local ready = G.scParked == true
+          G.scWait = { t = 0, park = scCar and scCar.splinePosition or 0, preReady = not ready }
           say("SAFETY CAR deployed - no overtaking, close up behind it (NCR App.8 Art.2.6)", true)
+          if not ready then ac.log("BRSCC RC: Safety Car deployed before it was ready - boards out, it joins from the pit lane once it's there") end
         end
         local w = G.scWait
-        if w and NT.scActive(G.scState) then
+        if w and w.preReady and G.scParked then
+          -- now held in the pit lane: the normal wait for the leader starts here, and so does its time out
+          w.preReady, w.t, w.park, w.rebase = false, 0, scCar and scCar.splinePosition or 0, true
+          ac.log("BRSCC RC: Safety Car ready in the pit lane - waiting to join ahead of the leader")
+        end
+        if w and w.preReady and NT.scActive(G.scState) then
+          w.t = w.t + dt                                -- still on its way: nothing to release yet
+        elseif w and NT.scActive(G.scState) then
           w.t = w.t + dt
           -- metres the leader still has to cover to reach the Safety Car's place alongside the track
           local toSC = leadI and S.ahead(leadS, w.park, L) or 0
@@ -201,6 +214,8 @@ function M.update(E, dt, snap, L, running)
             physics.setAINoInput(sc, false); physics.setAIPitStopRequest(sc, false)
             physics.awakeCar(sc); physics.setAIStopCounter(sc, 0)
             physics.setAITopSpeed(sc, R.sc.paceKmh)
+            -- deployed before it was ready: count its laps out from now (2.9: until the field is behind it)
+            if w.rebase then G.scState.deployLap, G.scState.deploySpline = leadLap or 0, leadS or 0 end
             G.scParked, G.scWait = true, nil        -- out on track now; only a new pit request parks it again
             G.scDiag = { t = 0, next = 0, placed = false }
             ac.log(("BRSCC RC: Safety Car released %s (%s, %.0f m away, waited %.0f s)")
