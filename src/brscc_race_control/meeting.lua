@@ -70,9 +70,10 @@ end
 -- Qualifying. rows: { name=, bestMs= (best valid lap or nil), laps= (laps completed) }
 -- REGS 2.3.2: fewer than R.minQualifyingLaps laps -> start from the back (in best-time order).
 function M.recordQualifying(m, rows)
-  local ok, short = {}, {}
+  local ok, short, dsq = {}, {}, {}
   for _, r in ipairs(rows) do
-    if (r.laps or 0) >= R.minQualifyingLaps then ok[#ok + 1] = r else short[#short + 1] = r end
+    if r.dsq then dsq[#dsq + 1] = r
+    elseif (r.laps or 0) >= R.minQualifyingLaps then ok[#ok + 1] = r else short[#short + 1] = r end
   end
   local function byBest(a, b)
     if (a.bestMs ~= nil) ~= (b.bestMs ~= nil) then return a.bestMs ~= nil end
@@ -83,6 +84,8 @@ function M.recordQualifying(m, rows)
   local order = {}
   for _, r in ipairs(ok) do order[#order + 1] = r.name end
   for _, r in ipairs(short) do order[#order + 1] = r.name end
+  -- OURS: retain disqualified qualifiers at the back with no qualifying position.
+  for _, r in ipairs(dsq) do order[#order + 1] = r.name end
   m.results.qualifying = { order = order, rows = rows }
   return order
 end
@@ -119,7 +122,15 @@ function M.classifyRace(rows)
   local res = {}
   for _, r in ipairs(out) do res[#res + 1] = { id = r.name, classified = r.classified, dsq = r.dsq } end
   local pts = P.race(res, fastest and { id = fastest.name, valid = true } or nil)
-  for _, r in ipairs(out) do r.points = pts[r.name] or 0 end
+  local place = 0
+  for _, r in ipairs(out) do
+    r.points, r.place, r.bonus = pts[r.name] or 0, nil, nil
+    if r.classified then
+      place = place + 1
+      r.place = place
+      r.bonus = r.points > P.forPosition(place)
+    end
+  end
   return out, fastest and fastest.name or nil
 end
 

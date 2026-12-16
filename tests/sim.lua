@@ -583,6 +583,10 @@ do
   relaunchInto(ac.SessionType.Race)
   cars[0].previousLapTimeMs = 60000
   tick(400)
+  require("settings").set("developer", true)
+  _G.press = "Write report now"; tick(2)
+  require("settings").set("developer", false)
+  check("diagnostic export keeps Race 1 live", active().results.race1 == nil and #RESTARTS == 2)
   cars[0].isRaceFinished = true; sim.isSessionFinished = true; tick(20)   -- the player finishes first
   check("meeting: race not called when only the player has finished", active().results.race1 == nil)
   for i = 1, N - 1 do cars[i].isRaceFinished = true end   -- then the rest take the flag
@@ -602,6 +606,19 @@ do
   check("results window: race 1, provisional, with meeting standings",
     txt:find(">RACE 1<") ~= nil and txt:find("PROVISIONAL") ~= nil and txt:find(">MEETING<") ~= nil, txt:sub(1, 300))
   check("results window drew without errors", _G.hudError == nil, _G.hudError)
+  local first = r.rows[1]
+  local who = cars[first.i]
+  who.lapCount = who.lapCount + 1
+  tick(2)
+  local amended = active()
+  local corrected
+  for _, row in ipairs(amended.results.race1.rows) do
+    if row.i == first.i then corrected = row end
+    check("cooldown rescore does not duplicate points " .. row.i, amended.drivers[row.name].points == row.points)
+  end
+  check("cooldown crossing cannot add distance", corrected.laps == first.laps)
+  check("cooldown penalty reaches the meeting", corrected.penaltyS == first.penaltyS + 5)
+  r = amended.results.race1
   _G.press = "Continue to Race 2"; tick(1)
   check("meeting: race 2 relaunch from race 1's result", #RESTARTS == 3 and
     RI.parse(RESTARTS[3]).sections.CAR_1.DRIVER_NAME == (r and r.order[1] ~= "Driver 0" and r.order[1] or r and r.order[2]),
@@ -938,7 +955,12 @@ do
   FILES[HD .. "/20260101_000000.json"] = "OLD"
   _G.press = "Restore the previous save"; pcall(script.rcChampionship, 0)
   _G.press = "Click again: restore the previous save"; pcall(script.rcChampionship, 0)
-  check("season restore: the newest backup becomes the season", FILES[SF] == "OLD" and FILES[HD .. "/20260101_000000.json"] == nil)
+  check("season restore: reject malformed backup without deleting it", FILES[SF] == before and FILES[HD .. "/20260101_000000.json"] == "OLD")
+  local previous = JSON.stringify(require("season").new("earlier", {}))
+  FILES[HD .. "/20260101_000000.json"] = previous
+  _G.press = "Restore the previous save"; pcall(script.rcChampionship, 0)
+  _G.press = "Click again: restore the previous save"; pcall(script.rcChampionship, 0)
+  check("season restore: the newest backup becomes the season", FILES[SF] == previous and FILES[HD .. "/20260101_000000.json"] == nil)
   FILES[SF] = nil
 end
 
@@ -990,6 +1012,64 @@ if SNAP then
   tick(80)                                    -- let the boards finish dropping in
   FRAME = 19; clearDraws(); drawWindows(); drawsSVG(SNAP .. "/arrange_all.svg", 1920, 1080)
   _G.tickBox = "Arrange panels"; script.rcSettings(0)
+end
+
+-- Run the actual app with a named SC, including the gap between release and pit exit.
+do
+  local set = require("settings")
+  local docs = ac.getFolder(ac.FolderID.ACDocuments)
+  local root = docs .. "/brscc-race-control/"
+  FILES[root .. "meetings/active.json"] = nil
+  FILES[root .. "seasons/active.json"] = nil
+  local function reset()
+    set.set("developer", true); set.set("hudMode", "race"); set.set("neutralisation", "sc")
+    sim.isSessionStarted, sim.isSessionFinished, sim.raceSessionType = true, false, 3
+    session.type, session.laps, session.isTimedRace = 3, 10, false
+    T0 = t
+    for i=0,N-1 do
+      local c = cars[i]
+      c.lapCount, c.splinePosition, c.baseKmh, c.topCap = 0, .5 - .03 * i, 140, math.huge
+      c.isInPit, c.isInPitlane, c.isRetired, c.isRaceFinished = false, false, false, false
+      c.stopped, c.gentle, c.parked, c.wheelsOutside = false, false, false, 0
+    end
+    SESSION_START(); tick(2)
+  end
+  local oldName = ac.getDriverName
+  ac.getDriverName = function(i) return i == N-1 and "Safety Car" or oldName(i) end
+  reset()
+  local sc = cars[N-1]
+  check("SC controller requests staging pit stop", sc.wantsPit)
+  sc.isInPit, sc.isInPitlane, sc.stopped = true, true, true
+  tick(2)
+  sc.isInPit, sc.stopped, sc.baseKmh = false, false, 25
+  tick(2)
+  sc.splinePosition = cars[0].splinePosition + .025
+  _G.press = "Deploy the Safety Car"; tick(2)
+  check("SC approach: AI protected before pit exit", cars[1].topCap <= require("rules").sc.boardKmh)
+  tick(20)
+  clearDraws(); script.rcWinFlags()
+  check("SC board in live Race HUD", table.concat(draws):find("SAFETY CAR",1,true) ~= nil)
+  sc.isInPitlane, sc.baseKmh = false, 95
+  tick(5)
+  _G.press = "Safety Car in this lap"; tick(2)
+  check("moving SC accepts pit request", sc.wantsPit)
+  ac.getDriverName = oldName
+  reset()
+  for lap=1,8 do
+    for i=0,N-1 do cars[i].lapCount = lap end
+    tick(1)
+  end
+  local start = #calls
+  _G.press = "Red flag"; tick(30)
+  local report
+  for k=start+1,#calls do
+    local c = calls[k]
+    if c[1]=="save" and c[2]:match("%.txt$") then report=c[3] end
+  end
+  check("Case C uses lap 7 without a normal finisher",report and report:find("Driver 0%s+7%s+%d+:%d+") ~= nil, report and report:sub(1,350))
+  clearDraws(); script.rcWinFlags()
+  check("red flag in live Race HUD",table.concat(draws):find("RED FLAG",1,true) ~= nil)
+  check("no guarded failures in controller runs", #require("compat").errorOrder == 0, table.concat(require("compat").errorOrder, " | "))
 end
 
 print(("%d passed, %d failed"):format(pass, fail))

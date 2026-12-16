@@ -1087,5 +1087,43 @@ do
   eq("light panels: boards at the line stay boards", table.concat(bw.lamps, ","), "bw,number")
 end
 
+do
+  local MT, NT, YP = require("meeting"), require("neutral"), require("yellowpass")
+  local m = MT.new("q", "track", {})
+  local grid = MT.recordQualifying(m, {{name="A", dsq=true, bestMs=5, laps=8}, {name="B",bestMs=10,laps=4}})
+  eq("qualifying DSQ cannot take pole", grid[1], "B")
+  local result = MT.classifyRace({{name="A", laps=10, finishMs=10}, {name="B", laps=10, finishMs=500000, bestMs=5},
+    {name="C", laps=9, finishMs=20}})
+  eq("non-classified car earns no bonus", result[2].bonus, nil)
+  eq("places skip non-classified cars", result[3].place, 2)
+  local n, time = redflag.countedCrossing({[7]=1020,[8]=1150},8)
+  eq("counted distance", n, 7); eq("counted finish", time, 1020)
+  local d = { pending={{notifiedLap=3}}, tlHoldUntilLap=5 }
+  stewards.rebase(d, 5)
+  eq("two laps already used before red", d.pending[1].notifiedLap, -2)
+  eq("prior signal expired", d.tlHoldUntilLap, 0)
+  local f = NT.newFCY()
+  NT.callFCY(f)
+  NT.updateFCY(f, 62, {hazards=true,stoppedOnTrack=true})
+  eq("FCY holds for SC acknowledgement", f.phase, "active")
+  NT.updateFCY(f, 12, {})
+  NT.updateFCY(f, 32, {hazards=true})
+  eq("new hazard aborts FCY green", f.phase, "active")
+  local y = YP.new()
+  local function places(a,b,c)
+    return YP.update(y,{{spline=a,lap=1,level=1},{spline=b,lap=1,level=1},{spline=c,lap=1,level=1}},1000,1)
+  end
+  places(.1,.11,.12)
+  eq("two separate passes", #places(.13,.11,.12), 2)
+  local e = places(.115,.11,.12)
+  eq("second driver can take the place back", e[1].type, "given_back")
+  eq("first driver still owed", YP.target(y,1), 2)
+  places(.1,.11,.12)
+  eq("both returned", YP.target(y,1), nil)
+  local D = require("detect")
+  local st, sn = D.new(), {speed=100,wheelsOut=2}
+  D.trackLimit(st,1,sn,.16); sn.speed=0; D.trackLimit(st,1,sn,.5); sn.speed=100
+  eq("split excursions do not combine", D.trackLimit(st,1,sn,.16),false)
+end
 print(("%d passed, %d failed"):format(pass, fail))
 os.exit(fail == 0 and 0 or 1)

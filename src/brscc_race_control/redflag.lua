@@ -17,13 +17,18 @@ end
 -- running[id]   = true if the car was moving under its own power at the red (NCR App.8 1.7 j)
 -- Returns an array of ids. Cars on lap L first, by crossing time; then cars short of L, by laps
 -- desc then by their last crossing time. Non-running cars are left out (not classified).
+function M.countedCrossing(laps, leaderLaps)
+  local limit, n = math.max(leaderLaps - 1, 0), 0
+  for lap in pairs(laps or {}) do if lap <= limit and lap > n then n = lap end end
+  return n, n > 0 and laps[n] or nil
+end
+
 function M.order(crossings, leaderLaps, running)
   local L = math.max(leaderLaps - 1, 0)
   local rows = {}
   for id, laps in pairs(crossings) do
     if running[id] then
-      local n = 0
-      for lap in pairs(laps) do if lap <= L and lap > n then n = lap end end
+      local n = M.countedCrossing(laps, leaderLaps)
       rows[#rows + 1] = { id = id, laps = n, t = laps[n] or math.huge }
     end
   end

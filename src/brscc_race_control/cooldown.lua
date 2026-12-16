@@ -15,7 +15,30 @@ end
 -- progress: id -> absolute track progress (laps completed + lap fraction). Leave out (nil) a car that
 -- has entered the pit lane: passing a car going into the pits is not an offence.
 -- Returns { {passer=, passed=} } for new passes of a car that finished ahead (REGS 2.8 II), each once.
-function M.check(st, progress)
+function M.check(st, progress, lengthM)
+  -- A lapped finisher can be ahead on the road. Require a physical change of order.
+  if lengthM then
+    local out = {}
+    local previous = st.prev or {}
+    st.prev = progress
+    local function gap(a, b) return ((a - b + 0.5) % 1 - 0.5) * lengthM end
+    local window = require("rules").yellow.passWindowM
+    for i, a in pairs(progress) do
+      for j, b in pairs(progress) do
+        if i ~= j and previous[i] and previous[j] then
+          local before, after = gap(previous[i], previous[j]), gap(a, b)
+          if before < 0 and before > -window and after >= 0 and after < window then
+            local key = tostring(i) .. ">" .. tostring(j)
+            if not st.reported[key] then
+              st.reported[key] = true
+              out[#out + 1] = { passer = i, passed = j }
+            end
+          end
+        end
+      end
+    end
+    return out
+  end
   local out = {}
   for i = 1, #st.order do
     for j = i + 1, #st.order do

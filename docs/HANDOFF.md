@@ -1,6 +1,18 @@
 # Handoff: BRSCC MX-5 Cup Race Control
 
-**Last updated:** 2026-12-13 (v0.6.0 released; v1.0 prep on `main`).
+**Last updated:** 2026-12-16 (local v0.6.6-rc1).
+
+### 2026-12-16 | v0.6.6-rc1 | race decisions and first Broadcast panels
+
+- Diagnostic exports leave the session running. Wait for investigations, count back Case C crossings,
+  rebase Case B penalty deadlines and rescore late decisions from the pre-session points.
+- Keep global instructions ahead of local indications. Protect pit exit and individual restart lines.
+  Track yellow passes per opponent and separate successive track-limit excursions.
+- OURS. The BMW waits six seconds and aims for a 60 m gap behind moving traffic on its initial pit trip.
+  It still drives a staging lap. Early incidents, return and redeployment need a physical race test.
+- Broadcast A2 flags and ticker are in place. LuaJIT passed 408 unit checks, 150 normal and 150 older-CSP
+  simulation checks, plus staging and broadcast. Spa reached qualifying in AC. Race behaviour and HUD
+  motion remain unverified in game. Historical entries below describe older builds.
 **For:** the next Claude Code session on the user's Windows PC (desktop app, `windows-mcp` and `telemetrist` MCPs,
 GitHub plugin and `gh` available).
 

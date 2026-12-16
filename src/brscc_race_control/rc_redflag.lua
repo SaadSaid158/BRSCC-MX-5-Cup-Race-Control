@@ -34,7 +34,7 @@ function M.race(E, dt, snap, L, running)
             local lead = 0
             for _, sn in pairs(snap) do lead = math.max(lead, sn.lap - (G.lapOffset or 0)) end
             G.red = { leaderLaps = lead, held = {}, t = 0, running = {}, timeLeftS = (sim.sessionTimeLeft or 0) / 1000 }
-            for i, sn in pairs(snap) do G.red.running[i] = not sn.retired and sn.speed > 5 end
+            for i, sn in pairs(snap) do G.red.running[i] = not sn.retired and not (G.out and G.out[i]) and sn.speed > 5 end
             G.nst, G.neutralKmh, G.nStopT = nil, nil, 0      -- a red flag ends any Code 60 / FCY (seen in-game: it ran on into the restart)
             say("RED FLAG - " .. G.redRequest .. ". Slow down, no overtaking, return to the grid (REGS 2.6.1)", true)
             G.redRequest = nil
@@ -72,7 +72,7 @@ function M.race(E, dt, snap, L, running)
         if red.case == "C" then
           say(("Case C: results declared at the end of lap %d (REGS 2.6.4)"):format(math.max(0, red.leaderLaps - 1)), true)
           G.redDeclared = true
-          writeReport()
+          -- The main loop applies countback before committing results.
           return
         end
         -- Case A (REGS 2.6.2): no contest, restart from the original grid. AC's own session restart does

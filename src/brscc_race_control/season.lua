@@ -46,9 +46,10 @@ function M.addMeeting(s, m)
     local res = m.results["race" .. k]
     if res and res.void then goto nextRace end         -- a voided (Clerk-panel test) race isn't a round at all
     local round = { event = s.event, final = ev.final or false, points = {}, dsq = {}, entrants = {}, pos = {} }
-    for k2, row in ipairs(res and res.rows or {}) do
+    local place = 0
+    for _, row in ipairs(res and res.rows or {}) do
       round.points[row.name] = row.points or 0
-      if row.classified and not row.dsq then round.pos[row.name] = k2 end   -- finishing place (tie-breaks)
+      if row.classified and not row.dsq then place = place + 1; round.pos[row.name] = place end   -- finishing place (tie-breaks)
       round.dsq[row.name] = row.dsq or false
       round.entrants[row.name] = true
       if ev.final then s.finalEntrants[row.name] = true end
@@ -166,6 +167,7 @@ function M.standingsAfter(s, r)
       if e <= ev then for name, n in pairs(pp) do sub.penaltyPoints[name] = (sub.penaltyPoints[name] or 0) + n end end
     end
   elseif r == held[#held] then sub.penaltyPoints = s.penaltyPoints end
+  if M.finished(s) and r == held[#held] then sub.event = s.event end
   return M.standings(sub)
 end
 

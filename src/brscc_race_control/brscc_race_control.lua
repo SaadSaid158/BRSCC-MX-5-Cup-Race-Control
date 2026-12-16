@@ -44,7 +44,7 @@ local scnRelease      -- likewise
 local clerkPanel      -- the Race Control window's Clerk calls
 local clerkAct        -- voids the session (any Clerk call or test scenario)
 
-local VERSION = "0.6.5"
+local VERSION = "0.6.6-rc1"
 SET.load()
 local sim = ac.getSim()
 local G = nil
@@ -185,11 +185,13 @@ local function loadNumbers()
   return RN.assign(found, sim.carsCount)
 end
 
+local previewAt
 local function init()
+  previewAt = nil
   holdPitTeleports(false)
   if G then
     AI.releaseAll()
-    physics.overrideRacingFlag(ac.FlagType.None)
+    -- The app owns its own HUD only.
   end
   local map, trackId, mapSource = loadMap()
   G = {
@@ -237,6 +239,10 @@ end
 -- act on a stewards' decision ----------------------------------------------------------
 local function apply(i, car, dec, label)
   if not dec then return end
+  if G.reportWritten and not G.relaunching and (dec.kind == "time" or dec.kind == "dsq_session"
+      or dec.kind == "grid" or (dec.penaltyPoints or 0) > 0) then
+    G.amend = true
+  end
   local me = not car.isAIControlled
   local who, k = name(i), dec.kind
   if k == "time" then
@@ -276,7 +282,10 @@ local function onPassEvent(ev, cars)
   local car = ac.getCar(i)
   if not car then return end
   local d, ctx = G.drivers[i], ctxFor(car)
-  if ev.type == "pass" then
+  if ev.type == "code60" then
+    apply(i, car, ST.penalise(d, "time", ctx, { seconds = R.code60OvertakeTimeS,
+      reason = "overtaking under Code 60", ref = "NCR Ch.12 App.8 3.9" }), "overtaking under Code 60")
+  elseif ev.type == "pass" then
     local post = G.map[S.at(G.map, car.splinePosition)].name
     if G.kind == "race" then
       say(("%s passed %s under yellow (%s) - give the place back"):format(name(i), name(ev.victim), post), not car.isAIControlled, true)
@@ -302,7 +311,8 @@ end
 -- Between sessions the app writes race.ini and relaunches AC (verified in-game, docs/API_NOTES.md).
 local function bestValid(i)
   local best
-  for _, l in ipairs(G.laps[i] or {}) do if l.valid and (not best or l.ms < best) then best = l.ms end end
+  if G.kind == "qualifying" and G.black[i] then return nil end
+  for _, l in ipairs(G.laps[i] or {}) do if l.valid and l.ms and l.ms > 0 and (not G.countback or l.lap < G.countback[i].lap) and (not best or l.ms < best) then best = l.ms end end
   return best
 end
 local function raceRows()
@@ -310,7 +320,12 @@ local function raceRows()
   for i = 0, sim.carsCount - 1 do
     local car, d = ac.getCar(i), G.drivers[i]
     if car and d and not isSC(i) then
-      rows[#rows + 1] = { i = i, name = name(i), laps = math.max(0, car.lapCount - (G.lapOffset or 0)), finishMs = G.finished[i],
+      local cb = G.countback and G.countback[i]
+      local laps = (G.finishLap and G.finishLap[i]) or car.lapCount
+      local finish = G.finished[i]
+      if cb then laps, finish = cb.lap, cb.time end
+      if G.out and G.out[i] and not cb then finish = nil end
+      rows[#rows + 1] = { i = i, name = name(i), laps = math.max(0, laps - (G.lapOffset or 0)), finishMs = finish,
         penaltyS = d.timePenaltyS, dsq = d.dsq or G.black[i], bestMs = bestValid(i) }
     end
   end
@@ -328,10 +343,10 @@ local function seasonFile()
   io.createDir(dir)
   return dir .. "/active.json"
 end
-local function loadSeason()
+local function loadSeason(raw)
   local s
   pcall(function()
-    local data = JSON.parse(io.load(seasonFile()))
+    local data = JSON.parse(raw or io.load(seasonFile()))
     if type(data) == "table" and data.entries and data.rounds then s = data end
   end)
   -- JSON can bring numbered tables back with text keys (a voided round leaves a gap): numbers again
@@ -353,6 +368,10 @@ local function seasonHistoryDir()
   io.createDir(dir)
   return dir
 end
+local function saveChecked(path, text)
+  assert(io.save(path, text) ~= false and io.load(path) == text, "Could not verify " .. path)
+end
+
 local function saveSeason(s)
   pcall(function()
     local old = io.load(seasonFile())
@@ -363,7 +382,7 @@ local function saveSeason(s)
       for k = 1, #list - 20 do io.deleteFile(seasonHistoryDir() .. "/" .. list[k]) end
     end
   end)
-  io.save(seasonFile(), JSON.stringify(s))
+  saveChecked(seasonFile(), JSON.stringify(s))
 end
 -- Put the newest backup back as the season (and drop that backup). -> true if there was one
 local function restoreSeason()
@@ -372,7 +391,12 @@ local function restoreSeason()
   local last = list[#list]
   if not last then return false end
   local path = seasonHistoryDir() .. "/" .. last
-  io.save(seasonFile(), io.load(path))
+  local raw = io.load(path)
+  local earlier = raw and loadSeason(raw)
+  if not earlier or type(earlier.event) ~= "number" or type(earlier.entries) ~= "table"
+      or type(earlier.rounds) ~= "table" or type(earlier.penaltyPoints) ~= "table"
+      or not pcall(SN.standings, earlier) then return false end
+  saveChecked(seasonFile(), raw)
   io.deleteFile(path)
   return true
 end
@@ -394,8 +418,8 @@ local function calendarPitboxes()
 end
 local function saveMeeting(m)
   local dir, text = meetingDir(), JSON.stringify(m)
-  io.save(dir .. "/" .. m.id .. ".json", text)
-  io.save(dir .. "/active.json", text)
+  saveChecked(dir .. "/" .. m.id .. ".json", text)
+  saveChecked(dir .. "/active.json", text)
 end
 -- The active meeting, if this session is the one it expects (same track, session named as it wrote).
 local function attachMeeting(trackId)
@@ -464,7 +488,7 @@ local function relaunch(m, grid)
   -- competitors only: the Safety Car is never an entrant (race.ini may still carry one from a race)
   local entries = {}
   for _, e in ipairs(m.entries) do if e.name ~= SC_NAME then entries[#entries + 1] = e end end
-  if spec and spec.type == 3 then
+  if spec and spec.type == 3 and SET.get("neutralisation") ~= "code60" then
     entries[#entries + 1] = { name = SC_NAME, keys = { MODEL = SET.get("scCarModel"), DRIVER_NAME = SC_NAME,
       SKIN = "", AI_LEVEL = 100, AI_AGGRESSION = 0, NATION_CODE = "GBR", NATIONALITY = "United Kingdom" } }
   end
@@ -554,10 +578,17 @@ end
 -- qualifying. Session lengths from R.championship; drivers excluded from this event left out.
 local function startChampEvent(season)
   local ev = SN.currentEvent(season)
+  if not ev or (ev.track and ev.track ~= G.trackId) then
+    say("Load the correct circuit for " .. (ev and ev.name or "this event") .. " before starting.", true, true)
+    return
+  end
   local excl = {}
   for _, n in ipairs(SN.excluded(season)) do excl[n] = true end
   local entries = {}
   for _, e in ipairs(season.entries) do if not excl[e.name] then entries[#entries + 1] = e end end
+  local player = false
+  for _, e in ipairs(entries) do if e.isPlayer then player = true end end
+  if not player then say("Championship event unavailable while the driver is excluded.", true, true); return end
   local nm = MT.new(os.date("%Y%m%d_%H%M%S") .. "_" .. G.trackId .. "_r" .. season.event, G.trackId, entries,
     { qualiMinutes = R.championship.qualiMinutes, raceMinutes = R.championship.raceMinutes, raceLaps = R.championship.raceLaps,
       races = ev.races })
@@ -646,7 +677,10 @@ local function caseBRelaunch(red)
       -- classified crossing, at most one lap less than the leader's)
       local n, L = 0, math.max(red.leaderLaps - 1, 0)
       for lap in pairs((G.cross or {})[i] or {}) do if lap <= L and lap > n then n = lap end end
-      ST.rollBackTrackLimits(d, n + (G.lapOffset or 0))
+      local retained = n + (G.lapOffset or 0)
+      d = JSON.parse(JSON.stringify(d))
+      ST.rollBackTrackLimits(d, retained)
+      ST.rebase(d, retained)
       carry[names[i]] = d
     end
   end
@@ -658,7 +692,7 @@ local function caseBRelaunch(red)
   for _, e in ipairs(m and m.entries or RI.entries(ini)) do
     if e.name ~= SC_NAME and not out[e.name] then entries[#entries + 1] = e end
   end
-  if G.scIndex then
+  if G.scIndex and SET.get("neutralisation") ~= "code60" then
     entries[#entries + 1] = { name = SC_NAME, keys = { MODEL = SET.get("scCarModel"), DRIVER_NAME = SC_NAME,
       SKIN = "", AI_LEVEL = 100, AI_AGGRESSION = 0, NATION_CODE = "GBR", NATIONALITY = "United Kingdom" } }
   end
@@ -688,6 +722,7 @@ local function caseBPickUp()
     local d = data.drivers[name(i)]
     if d and G.drivers[i] then
       for k, v in pairs(d) do if k ~= "id" then G.drivers[i][k] = v end end
+      if d.dsq then G.black[i] = true end
     end
   end
   if data.voided then G.voided = data.voided end
@@ -698,15 +733,17 @@ end
 -- Record the finished session into the meeting (once).
 local function recordMeeting()
   local m = meetingNow()
-  if not m or G.meetingRecorded then return end
-  G.meetingRecorded = true
+  if not m or (G.meetingRecorded and not G.amend) then return end
+  -- Recompute from the same pre-session scores for retries and late cooldown penalties.
+  G.meetingBefore = G.meetingBefore or JSON.stringify(m)
+  m = assert(JSON.parse(G.meetingBefore))
   local ledger = {}
   for i, d in pairs(G.drivers) do ledger[name(i)] = { penaltyPoints = d.penaltyPoints, gridDrop = d.gridDrop,
     contactPenalties = d.contactPenalties or 0, contactDsq = d.contactDsq or false } end
   if G.kind == "qualifying" then
     local rows = {}
     for i = 0, sim.carsCount - 1 do
-      if ac.getCar(i) then rows[#rows + 1] = { name = name(i), bestMs = bestValid(i), laps = #(G.laps[i] or {}) } end
+      if ac.getCar(i) then rows[#rows + 1] = { name = name(i), dsq = G.black[i], bestMs = bestValid(i), laps = #(G.laps[i] or {}) } end
     end
     MT.recordQualifying(m, rows)
   elseif G.kind == "race" then
@@ -731,15 +768,24 @@ local function recordMeeting()
       say(("Driving standards: %s - %s Warning due (%s)"):format(r.name, r.outcome == "red" and "Red" or "Yellow", r.reason), false, true)
     end
     -- a championship event: its races become the season's rounds (REGS 1.5-1.6)
-    local s = m.seasonEvent and loadSeason()
+    local s
+    if m.seasonEvent then
+      local current = io.load(seasonFile())
+      if not G.seasonBefore then G.seasonBefore = current end
+      assert(current == G.seasonBefore or current == G.seasonWritten, "Season changed during results update")
+      s = loadSeason(G.seasonBefore)
+      assert(s and s.event == m.seasonEvent, "Season event mismatch")
+    end
     if s and s.event == m.seasonEvent and SN.addMeeting(s, m) then
       saveSeason(s)
+      G.seasonWritten = io.load(seasonFile())
       writeChampPage(s)
       say(("Championship: %s added (rounds %d-%d)"):format(m.eventName or "event", SN.firstRound(m.seasonEvent),
         SN.firstRound(m.seasonEvent) + m.opts.races - 1), true)
     end
   end
   saveMeeting(m)
+  G.meeting, G.meetingRecorded, G.resultsAt = m, true, nil
 end
 
 -- Results window view: live order, then the provisional classification; qualifying by best valid lap.
@@ -754,7 +800,7 @@ local function resultsView()
   local rs = { rows = {} }
   if G.kind == "race" then
     local rows = raceRows()
-    local anyFinished = false
+    local anyFinished = G.redDeclared or false
     for _, r in ipairs(rows) do if r.finishMs then anyFinished = true end end
     local sess = ac.getSession(sim.currentSessionIndex)
     rs.title = (cur and cur.name or "Race"):upper()
@@ -777,11 +823,11 @@ local function resultsView()
           elseif r.laps < lead.laps then t = ("%d LAP%s"):format(lead.laps - r.laps, lead.laps - r.laps > 1 and "S" or "")
           elseif leadT then t = ("+%.3f"):format((fin - leadT) / 1000) end
         end
-        rs.rows[k] = { pos = r.dsq and "DSQ" or (r.classified and tostring(k) or (r.finishMs and "NC" or tostring(k))),
+        rs.rows[k] = { pos = r.dsq and "DSQ" or (r.classified and tostring(r.place) or ((r.finishMs or G.redDeclared) and "NC" or tostring(k))),
           no = G.numbers[r.i], name = r.name:upper(), laps = r.laps, time = t,
           pen = r.dsq and "BLACK" or ((r.penaltyS or 0) > 0 and ("+" .. r.penaltyS .. " s") or ""),
           pts = tostring(r.points), muted = r.finishMs ~= nil and not r.classified, dsq = r.dsq }
-        if r.name == fastest and r.bestMs then
+        if r.name == fastest and r.bestMs and r.bonus then
           rs.note = ("FASTEST VALID LAP · %s %s (+1)"):format(shortName(r.name), fmtLap(r.bestMs))
         end
       end
@@ -799,7 +845,7 @@ local function resultsView()
     rs.title = (cur and cur.name or "Qualifying"):upper()
     rs.sub = "BEST VALID LAP"
     for k, r in ipairs(rows) do
-      rs.rows[k] = { pos = tostring(k), no = G.numbers[r.i], name = r.name:upper(), laps = r.laps,
+      rs.rows[k] = { pos = G.black[r.i] and "DSQ" or tostring(k), dsq = G.black[r.i], no = G.numbers[r.i], name = r.name:upper(), laps = r.laps,
         time = r.best and (k == 1 and fmtLap(r.best) or ("+%.3f"):format((r.best - rows[1].best) / 1000)) or "-",
         pen = "", pts = "", muted = r.laps < R.minQualifyingLaps }
     end
@@ -815,8 +861,7 @@ end
 
 -- report ---------------------------------------------------------------------------------
 local function writeReport(force)
-  if (G.reportWritten and not force) or not G.kind then return end
-  G.reportWritten = true
+  if (G.reportWritten and not force and not G.amend) or not G.kind then return end
   local out = {}
   local function w(s) out[#out + 1] = s end
   w(("BRSCC MAZDA MX-5 CHAMPIONSHIP - RACE CONTROL REPORT (PROVISIONAL)  v%s"):format(VERSION))
@@ -829,8 +874,7 @@ local function writeReport(force)
     local car = ac.getCar(i)
     if car then
       local d = G.drivers[i]
-      local best = nil
-      for _, l in ipairs(G.laps[i]) do if l.valid and (not best or l.ms < best) then best = l.ms end end
+      local best = bestValid(i)
       rows[#rows + 1] = { i = i, car = car, d = d, best = best,
         fin = G.finished[i] and (G.finished[i] + d.timePenaltyS * 1000) or nil }
     end
@@ -844,11 +888,11 @@ local function writeReport(force)
     for pos, r in ipairs(cls) do
       local d = G.drivers[r.i]
       local fin = r.finishMs and fmtTime(r.finishMs + (r.penaltyS or 0) * 1000) or "-"
-      w(("%-4s %s %4d  %-12s %4ds %3d %3d  %d"):format(r.dsq and "DSQ" or (r.classified and tostring(pos) or "NC"),
+      w(("%-4s %s %4d  %-12s %4ds %3d %3d  %d"):format(r.dsq and "DSQ" or (r.classified and tostring(r.place) or "NC"),
         pad("#" .. (G.numbers[r.i] or "?"), 4) .. " " .. pad(r.name, 27), r.laps, r.classified and fin or ("NC " .. fin), r.penaltyS or 0, d.trackLimits, d.penaltyPoints, r.points))
     end
     local fl
-    for _, r in ipairs(cls) do if r.name == fastestName then fl = { id = r.i, ms = r.bestMs } end end
+    for _, r in ipairs(cls) do if r.name == fastestName and r.bonus then fl = { id = r.i, ms = r.bestMs } end end
     if fl then w(("Fastest valid lap: %s %s (+1 point)"):format(name(fl.id), fmtLap(fl.ms))) end
   else
     table.sort(rows, function(a, b)
@@ -863,6 +907,7 @@ local function writeReport(force)
       if G.kind == "qualifying" and #G.laps[r.i] < R.minQualifyingLaps then
         note = "fewer than 3 laps (REGS 2.3.2): start from the back"
       end
+      if r.d.dsq then note = "DSQ" end
       w(("%-4d %s %-12s %4d  %7d  %s"):format(pos, pad(name(r.i), 27), fmtLap(r.best), #G.laps[r.i], del, note))
     end
   end
@@ -885,6 +930,8 @@ local function writeReport(force)
   io.createDir(dir)
   io.createDir(dir .. "/reports")
   local base = dir .. "/reports/" .. os.date("%Y-%m-%d_%H%M%S") .. "_" .. G.trackId .. "_" .. G.kind
+  if force then base = base .. "_snapshot"
+  else G.reportBase = G.reportBase or base; base = G.reportBase end
   io.save(base .. ".txt", table.concat(out, "\r\n"))
   io.save(base .. "_trace.csv", table.concat(G.trace, "\r\n"))
   io.save(base .. "_excursions.csv", table.concat(G.excursions, "\r\n"))
@@ -895,7 +942,10 @@ local function writeReport(force)
   end
   io.save(base .. ".json", JSON.stringify({ version = VERSION, track = G.trackId, session = G.kind, drivers = ledger }))
   say("Provisional report written: Documents/Assetto Corsa/brscc-race-control/reports", true)
-  CX.guard("meeting", recordMeeting)
+  if not force then
+    recordMeeting()
+    G.reportWritten, G.amend = true, nil
+  end
 end
 
 -- A race is over for race control once every running car has taken the flag, or 4 minutes after the
@@ -944,6 +994,7 @@ local testDriver, testDriverApplied = SET.get("testDriver") or false, false
 local applyLayout   -- defined with the HUD windows below
 local layoutTried = false
 function script.rcUpdate(dt)
+  if sim.isOnlineRace or sim.isReplayActive then return end
   -- first launch: place the panels once, a couple of seconds in (the app windows exist by then); one try
   -- per session, so a CSP that lists the windows differently costs nothing
   if not SET.get("layoutApplied") and not layoutTried and G and G.clock > 2 then
@@ -957,7 +1008,6 @@ function script.rcUpdate(dt)
       CX.guard("fieldPace", function() for i, lvl in pairs(fieldOrig) do physics.setAILevel(i, lvl) end end)
       fieldOrig = nil
     end
-    CX.guard("update", update, dt)
     return
   end
   if testDriver ~= testDriverApplied then
@@ -993,14 +1043,16 @@ function script.rcUpdate(dt)
   end
   CX.guard("update", update, dt)
   CX.guard("autoContinue", function()
-    local m = G and G.meetingRecorded and not G.stayHere and G.meeting
+    local m = G and G.meetingRecorded and not G.amend and not G.stayHere and not G.relaunching
+      and not (G.incidents and #G.incidents > 0) and G.meeting
     if not m or not MT.nextSession(m) then return end
     G.autoAt = G.autoAt or (os.time() + R.meetingAutoContinueS)
     if os.time() >= G.autoAt and not G.relaunching then
+      local nextMeeting = JSON.parse(JSON.stringify(m))
+      local grid = MT.advance(nextMeeting)
+      saveMeeting(nextMeeting)
       G.relaunching = true
-      local grid = MT.advance(m)
-      saveMeeting(m)
-      relaunch(m, grid)
+      relaunch(nextMeeting, grid)
     end
   end)
 end
@@ -1069,8 +1121,11 @@ update = function(dt)
   -- one instead of the Safety Car: a car stopped on track for R.sc.deployAfterS calls it (or the Clerk);
   -- the whole field to 60 / 80 km/h, no overtaking; ended with a prepare-to-go-green countdown. An FCY
   -- whose stopped car is still there after R.fcy.escalateAfterS becomes a Safety Car (4.12).
-  G.neutralKmh = nil
-  if G.kind == "race" and running and (neut == "code60" or neut == "fcy") and G.startDone and not G.red then
+  G.neutralKmh, G.neutralActive = nil, nil
+  G.scRestricted = G.scState and NT.scActive(G.scState) and not G.red
+  if G.scRestricted or G.red then G.nst, G.nStopT, G.escalateSC, G.clerkNeutral = nil, 0, nil, nil end
+  if G.kind == "race" and running and (neut == "code60" or neut == "fcy") and not G.scRestricted
+      and (G.startDone or not SET.get("standingStart")) and not G.red then
     CX.guard("neutral", function()
       local c60 = neut == "code60"
       if G.nst and G.nst.kind ~= neut then G.nst = nil end    -- switched in Settings mid-race: start afresh
@@ -1092,18 +1147,22 @@ update = function(dt)
       local ev
       if c60 then ev = NT.updateC60(G.nst, dt, { hazards = any, leaderLap = leadLap })
       else ev = NT.updateFCY(G.nst, dt, { hazards = any, stoppedOnTrack = stopped }) end
-      if ev == "active" then say("CODE 60 - 60 km/h, no overtaking (NCR App.8 3.5)", true)
+      if ev == "remain" then say("Green postponed. Remain under " .. (c60 and "Code 60" or "Full Course Yellow"), true)
+      elseif ev == "active" then say("CODE 60 - 60 km/h, no overtaking (NCR App.8 3.5)", true)
       elseif ev == "prepare_green" then say("Prepare to go green - racing resumes in less than 30 s (NCR App.8 3.7)", true)
       elseif ev == "green" then say("Green flag - racing resumes (NCR App.8 3.8)", true)
       elseif ev == "escalate_sc" then
-        say("Full Course Yellow becomes a SAFETY CAR (NCR App.8 4.12)", true); G.escalateSC = true
+        say("Safety Car requested. Full Course Yellow remains in force until deployment.", true)
+        G.escalateSC = true
       end
       local on = G.nst.phase == "active" or G.nst.phase == "ending"
       -- the AI starts slowing on the 5-4-3-2-1 boards (3.2), as a driver would: AC's AI brakes gently to a new
       -- top speed and, capped only at the board, the whole field was still over 65 km/h 8 s later (in-game)
       local boards = c60 and G.nst.phase == "countdown" and G.nst.t >= R.code60.countdownS - R.code60.aiSlowBeforeS
       if boards then G.neutralKmh = R.code60Kmh end
+      if not stopped or c60 then G.escalateSC = nil end
       if on then
+        G.neutralActive = neut
         G.neutralKmh = c60 and R.code60Kmh or R.fcyKmh
         for i, sn in pairs(snap) do
           if not sn.inPit and not G.finished[i] then
@@ -1185,7 +1244,7 @@ update = function(dt)
   end
 
   -- 1c. blue flags (NCR App.8 1.7 b/c, App.7 1.5) and the cool-down lap (REGS 2.8), races only
-  if G.kind == "race" and running and (not SET.get("standingStart") or G.startDone) then
+  if G.kind == "race" and running and not G.red and (not SET.get("standingStart") or G.startDone) then
     CX.guard("blue", function()
       G.bf, G.blue, G.cd = G.bf or BF.new(), G.blue or {}, G.cd or CDN.new()
       for i, si in pairs(snap) do
@@ -1212,7 +1271,7 @@ update = function(dt)
       for i, si in pairs(snap) do
         if G.finished[i] and not si.inPit and si.speed >= R.cooldownStoppedKmh then prog[i] = si.lap + si.spline end
       end
-      for _, ps in ipairs(CDN.check(G.cd, prog)) do
+      for _, ps in ipairs(CDN.check(G.cd, prog, L)) do
         decide(ps.passer, "cooldownPass", ("passing %s after the chequered flag"):format(name(ps.passed)), "REGS 2.8 II")
       end
     end)
@@ -1397,7 +1456,7 @@ update = function(dt)
     local post = G.map[S.at(G.map, h.spline)].name
     say(("Incident: %s stopped/off at %s - yellow flags"):format(name(id), post))
   end
-  if changed and not F.any(G.flags) then say("All sectors clear - green") end
+  if changed and not F.any(G.flags) and not (G.red or SR.isRed(G.sred) or G.scRestricted or G.neutralActive or (G.restartLine and G.restartLine[0])) then say("All sectors clear - green") end
 
   -- 3. per-car flag level, yellow passes
   local ycars = {}
@@ -1420,14 +1479,17 @@ update = function(dt)
     s.level = lvl
     if i == 0 then G.playerLevel, G.playerGreen = lvl, s.pastHazard or G.flags.green[k] == 1 end
     if G.kind == "qualifying" and lvl == 2 then G.doubleLap[i] = true end
-    if not G.finished[i] and not G.black[i] then
+    if not G.black[i] and not G.finished[i] then
       -- under the Safety Car there's no overtaking anywhere on the circuit (NCR App.8 2.6), not just in the
       -- yellow sectors: for the pass check every car is under a yellow
-      local passLvl = (G.scOnTrack or G.scWait or G.neutralKmh) and math.max(lvl, 1) or lvl
-      ycars[i] = { spline = s.spline, lap = s.lap, inPit = s.inPit, hazard = D.isHazard(G.det, i), level = passLvl }
+      local restart = G.restartLine and G.restartLine[i]
+      if restart and (s.inPit or s.lap > restart) then G.restartLine[i], restart = nil, nil end
+      local passLvl = (G.scRestricted or G.neutralActive) and math.max(lvl, 1) or lvl
+      ycars[i] = { spline = s.spline, lap = s.lap, inPit = s.inPit, hazard = D.isHazard(G.det, i), level = passLvl,
+        restart = restart, code60 = G.neutralActive == "code60", finished = s.finished }
     end
   end
-  if running then
+  if running and not G.red then
     for _, ev in ipairs(YP.update(G.yp, ycars, L, sim.currentSessionTime / 1000)) do onPassEvent(ev, snap) end
   end
 
@@ -1451,16 +1513,20 @@ update = function(dt)
         local fwd = c.velocity.x * c.look.x + c.velocity.y * c.look.y + c.velocity.z * c.look.z
         local eligible = not sn.inPit and not sn.retired and not G.finished[i] and not G.black[i]
           and not (G.out and G.out[i]) and not (G.scn and G.scn.stopped[i])
-        local calm = eligible and (sn.level or 0) == 0 and not D.isHazard(G.det, i) and not G.scOnTrack
+        local calm = eligible and (sn.level or 0) == 0 and not D.isHazard(G.det, i) and not G.scRestricted
           and not G.neutralKmh and AI.capOf(i) == nil
         cars[i] = { spline = sn.spline, lap = sn.lap, kmh = sn.speed, fwdMs = fwd, lat = lat, yawDegS = yaw,
           off = sn.wheelsOut >= R.yellow.offTrackWheels, eligible = eligible, calm = calm }
-        if calm and sn.lap >= 1 then CD.learn(G.cd2, i, sn.spline, sn.speed) end
+        -- Judge against earlier clean samples before learning this frame.
       end
-      for _, e in ipairs(CD.update(G.cd2, cars, dt, { now = G.clock, L = L, scLead = G.scQueueLead, waved = G.waving,
+      local events = CD.update(G.cd2, cars, dt, { now = G.clock, L = L, scLead = G.scQueueLead, waved = G.waving,
         -- the 5 car lengths apply while the SC leads (App.8 2.6); with its lights off the leader sets the pace and
         -- the queue opens up behind it (2.11), so nobody is judged on the gap then (seen in-game: warnings on the in-lap)
-        sc = G.scOnTrack and G.scState and G.scState.phase == "deployed" })) do
+        sc = G.scOnTrack and G.scState and G.scState.phase == "deployed" })
+      for i, sample in pairs(cars) do
+        if sample.calm and sample.lap >= 1 and not sample.off then CD.learn(G.cd2, i, sample.spline, sample.kmh) end
+      end
+      for _, e in ipairs(events) do
         local i, car, d = e.car, ac.getCar(e.car), G.drivers[e.car]
         local other = e.other and name(e.other) or nil
         if e.giveBack then
@@ -1491,8 +1557,8 @@ update = function(dt)
     if not d then d = ST.newDriver(i); G.drivers[i] = d; G.laps[i] = {}; G.tlLaps[i] = {} end
     local ctx = ctxFor(car)
 
-    local breach = running and not G.black[i] and not G.finished[i] and D.trackLimit(G.det, i, s, dt)
-    if breach then
+    local det = G.det.cars[i]
+    if det and (det.tlOutT or 0) == 0 and (s.beyond or s.wheelsOut) >= R.trackLimitWheels then
       -- forced off (NCR App.7 1.6 "justifiable reason"): hit by another car just before, or avoiding a car ahead
       local haz
       for _, h in ipairs(G.hazards or {}) do
@@ -1501,7 +1567,11 @@ update = function(dt)
           if dist < 800 and (not haz or dist < haz) then haz = dist end
         end
       end
-      local why = D.justified(G.clock, G.hitAt and G.hitAt[i], haz)
+      det.entryReason = D.justified(G.clock, G.hitAt and G.hitAt[i], haz)
+    end
+    local breach = running and not G.red and not G.black[i] and not G.finished[i] and D.trackLimit(G.det, i, s, dt)
+    if breach then
+      local why = det and det.entryReason
       if why then
         breach = false
         G.log[#G.log + 1] = "[" .. fmtTime(sim.currentSessionTime) .. "] " .. name(i) ..
@@ -1542,7 +1612,7 @@ update = function(dt)
     end
 
     if pv then
-      if car.lapCount > pv.lap then                        -- lap completed
+      if car.lapCount > pv.lap and not G.finished[i] and not G.red then                        -- lap completed
         local lapIdx = pv.lap
         local deleted = d.deletedLaps[lapIdx]
         if G.kind == "qualifying" and G.doubleLap[i] and not deleted then
@@ -1567,7 +1637,7 @@ update = function(dt)
           valid = car.isLastLapValid and not deleted and not G.tlLaps[i][lapIdx] }
         apply(i, car, ST.onLap(d, ctx), "drive-through not served within 3 laps (NCR App.10 2.1)")
       end
-      if pv.inPit and not car.isInPitlane and #d.pending > 0 and not G.black[i] then   -- left the pit lane
+      if not G.red and pv.inPit and not car.isInPitlane and #d.pending > 0 and not G.black[i] then   -- left the pit lane
         local p = ST.served(d, d.pending[1].kind)
         if p then
           say(("%s: %s served"):format(name(i), p.kind == "stop_go" and "stop-go" or "drive-through"), not car.isAIControlled)
@@ -1576,7 +1646,7 @@ update = function(dt)
       end
     end
 
-    if G.kind == "race" and car.isRaceFinished and not G.finished[i] then
+    if G.kind == "race" and car.isRaceFinished and not G.finished[i] and not (G.out and G.out[i]) and not G.red then
       G.finished[i] = sim.currentSessionTime
       if i == 0 then G.finishedAt = G.clock end
       G.finishLap = G.finishLap or {}
@@ -1586,7 +1656,7 @@ update = function(dt)
     -- REGS 2.3.5 / 2.4.3: after the flag, cross the finish line only once. Races: no lap after the one that
     -- took the flag; qualifying: one crossing after the clock ran out (G.qualiEndLaps, set in qualiOver).
     G.crossedOnce = G.crossedOnce or {}
-    if not G.crossedOnce[i] and not s.inPit then
+    if not G.crossedOnce[i] and not s.inPit and not G.red then
       local limit = (G.kind == "race" and G.finishLap and G.finishLap[i])
         or (G.kind == "qualifying" and G.qualiEndLaps and G.qualiEndLaps[i] and G.qualiEndLaps[i] + 1) or nil
       if limit and car.lapCount > limit then
@@ -1645,8 +1715,8 @@ update = function(dt)
           physics.setAIStopCounter(i, 0); physics.awakeCar(i); G.pitHeld[i] = nil
         end
         local gb = nil
-        local o = G.yp.open[i]
-        if o and G.kind == "race" and snap[o.victim] then gb = snap[o.victim].speed end
+        local victim = YP.target(G.yp, i)
+        if victim and G.kind == "race" and snap[victim] then gb = snap[victim].speed end
         if #d.pending > 0 then AI.requestPit(i) end
         local heldByRC = (G.held and G.held[i] and not G.startDone) or (G.red and G.red.held[i])
         if G.kind == "race" and R.aiPitGuard and not G.finished[i] and not heldByRC then
@@ -1677,7 +1747,7 @@ update = function(dt)
             -- (the SC for the first in the queue). Capped at the SC's own pace, the first car never closed
             -- the gap (seen in-game)
             or (underSC and R.sc.catchUpKmh)
-            or (G.scWait and not s.inPit and not G.finished[i] and R.sc.boardKmh)     -- SC boards out, SC not yet out
+            or (G.scRestricted and not G.scOnTrack and not s.inPit and not G.finished[i] and R.sc.boardKmh)     -- SC boards out, SC not yet out
             or (G.neutralKmh and not s.inPit and not G.finished[i] and G.neutralKmh)   -- Code 60 / FCY
             or (G.finished[i] and R.start.cooldownKmh)                        -- cool-down lap (REGS 2.8)
             or ((G.blue and G.blue[i] == "waved") and math.max(40, car.speedKmh * R.blue.yieldFactor))   -- App.7 1.5
@@ -1730,7 +1800,27 @@ update = function(dt)
   if G.kind == "race" then over = raceOver() or (sim.isSessionFinished and next(G.finished) == nil)
   elseif G.kind == "qualifying" then over = sim.isSessionFinished or qualiOver()
   else over = sim.isSessionFinished end
-  if over then writeReport() end
+  if G.redDeclared and not G.countback then
+    G.countback = {}
+    for i in pairs(snap) do
+      local n, time = RF.countedCrossing((G.cross or {})[i], G.red.leaderLaps)
+      local lap, d = n + (G.lapOffset or 0), G.drivers[i]
+      ST.rollBackTrackLimits(d, lap)
+      G.black[i] = d.dsq or nil
+      if not G.red.running[i] then time = nil end
+      if time then ST.onFinish(d, ctxFor(ac.getCar(i))) end
+      G.countback[i] = { lap = lap, time = time }
+    end
+    G.resultsAt = nil
+  end
+  if ((over and not G.red) or G.redDeclared or G.amend) and not (G.incidents and #G.incidents > 0) then
+    if not G.retryAt or G.clock >= G.retryAt then
+      if not CX.guard("saveResults", writeReport) then
+        G.retryAt = G.clock + R.saveRetryS
+        say("Results save failed. Holding the session and retrying.", true, true)
+      end
+    end
+  end
 end
 
 -- HUD view model -------------------------------------------------------------------------
@@ -1761,7 +1851,7 @@ local function trackLimitsText(d, car)
     nx.action == "drive_through" or nx.action == "black"
 end
 
-local previewAt   -- Settings > Display > "Preview every signal": when it started (session clock)
+-- Settings > Display > "Preview every signal": when it started (session clock)
 local function buildView()
   local me = ac.getCar(0)
   local L = sim.trackLengthM
@@ -1824,10 +1914,19 @@ local function buildView()
         line1 = "80 km/h · no overtaking · single file", line2 = "NCR App.8 Art.4" }
     end
   end
+  if G.restartLine and G.restartLine[0] and not nv and not G.scRestricted and lvl == 0 then
+    v.flag = { lamps = { "green" }, title = "RESTART", line1 = "No overtaking until you cross the control line" }
+  end
   if G.red then v.flag = { lamps = { "red" }, title = "RED FLAG", line1 = "Slow down · no overtaking · return to the grid",
     line2 = "REGS 2.6.1 · the grid is parc ferme" } end
   if SR.isRed(G.sred) then v.flag = { lamps = { "red" }, title = "RED FLAG", line1 = "Slow down · no overtaking · return to the pit lane",
     line2 = G.sred.phase == "ended" and "Session not resumed (REGS 2.3.1)" or "REGS 2.6.1 · laps under the red don't count" } end
+  if G.red or SR.isRed(G.sred) or nv or G.scRestricted or (G.restartLine and G.restartLine[0]) then
+    v.globalFlag = v.flag
+    if lvl > 0 and not G.red and not SR.isRed(G.sred) then
+      v.globalFlag.line2 = (lvl == 2 and "Double yellow · " or "Yellow · ") .. where
+    end
+  end
   local blue = G.blue and G.blue[0]
   if not v.flag and blue then
     v.flag = { lamps = { "blue" }, title = blue == "waved" and "BLUE FLAG · WAVED" or "BLUE FLAG",
@@ -1853,7 +1952,7 @@ local function buildView()
   v.strip = { posts = G.map, segs = segs, cars = cars, me = me.splinePosition, postName = post }
 
   -- race control line (latest message, 8 s)
-  if G.ticker and now - (G.ticker.t or 0) < 8 then v.ticker = { text = G.ticker.text, col = G.ticker.col, age = now - (G.ticker.t or 0) } end
+  if G.ticker and now - (G.ticker.t or 0) < 8 then v.ticker = { id = G.ticker.t, text = G.ticker.text, col = G.ticker.col, age = now - (G.ticker.t or 0) } end
 
   -- race info
   local sess = ac.getSession(sim.currentSessionIndex)
@@ -1978,7 +2077,7 @@ local arrange = false            -- show every panel with sample content, to pla
 local viewCache, viewAt = nil, nil
 local panelState = {}   -- per HUD panel: shown last frame, its last view (for the fade-out)
 local function hudWindow(draw)
-  if not G or not G.kind or sim.isOnlineRace or not ac.getCar(0) then return end
+  if not G or not G.kind or sim.isOnlineRace or sim.isReplayActive or not ac.getCar(0) then return end
   local ok, err = pcall(function()
     if viewAt ~= G.clock or not viewCache then viewCache, viewAt = buildView(), G.clock end
     HC.ctx, HC.oy, HC.alpha = viewCache, 0, 1
@@ -2122,7 +2221,7 @@ function script.rcSettings(dt)
       radio("Safety Car (REGS 2.12, NCR App.8 Art.2): every BRSCC event", "neutralisation", "sc")
       radio("Code 60 (NCR App.8 Art.3): only if the event names it", "neutralisation", "code60")
       radio("Full Course Yellow (NCR App.8 Art.4): only if the event names it; escalates to the SC", "neutralisation", "fcy")
-      ui.textWrapped("Built and tested as rules; not yet active on track (needs in-game tuning of the AI queue).")
+      ui.textWrapped("Select before starting a meeting. Code 60 meetings omit the physical Safety Car.")
       ui.header("Track limits (NCR Ch.12 App.7 1.6 / 1.11)")
       slider("Wheels beyond the kerb for a breach", "trackLimitWheels", 1, 4, "%.0f", true)
       ui.textWrapped("NCR: any part of any tyre beyond the kerb's outer edge = 1. Kerbs never count.")
@@ -2333,8 +2432,9 @@ clerkPanel = function()
   -- doesn't apply right now says so and does nothing
   local scOn = SET.get("neutralisation") == "sc" and G.scIndex ~= nil
   local scOut = G.scState and NT.scActive(G.scState)
-  local canDeploy = scOn and not scOut and not G.red and next(G.finished) == nil
-  local canIn = scOut and G.scState.phase == "deployed"
+  local canDeploy = scOn and G.scParked and not G.scOut and not scOut and not G.red
+    and (not SET.get("standingStart") or G.startDone) and next(G.finished) == nil
+  local canIn = scOut and G.scOut and G.scState.phase == "deployed"
   if ui.button(canDeploy and "Deploy the Safety Car" or "Deploy the Safety Car (n/a)") and canDeploy then
     clerkAct("Safety Car deployed by the Clerk"); G.clerkSC = "deploy"
   end
@@ -2350,12 +2450,14 @@ clerkPanel = function()
   -- Code 60 / FCY, when the event uses one (Settings > Rules)
   local neut = SET.get("neutralisation")
   local nLabel = neut == "code60" and "Code 60" or (neut == "fcy" and "Full Course Yellow" or nil)
-  local canN = nLabel and not G.red and (not G.nst or G.nst.phase == "none") and next(G.finished) == nil
+  local canN = nLabel and not G.scRestricted and not G.red and (not G.nst or G.nst.phase == "none") and next(G.finished) == nil
   ui.sameLine()
   if ui.button(canN and nLabel or ((nLabel or "Code 60 / FCY") .. " (n/a)")) and canN then
     clerkAct(nLabel .. " by the Clerk"); G.clerkNeutral = true
   end
-  if not scOn then ui.textWrapped("No Safety Car in this race (the meeting enters one for races).") end
+  if scOn and not G.scParked and not scOut then
+    ui.textWrapped("Safety Car unavailable until it is waiting in the pit lane.")
+  elseif not scOn then ui.textWrapped("Safety Car unavailable in this mode or missing from the grid.") end
 end
 
 -- Race Control window: stewards' ledger + log ----------------------------------------------------
@@ -2625,17 +2727,21 @@ local function meetingUI()
   end
   local cur = MT.current(m)
   ui.text(("%s  ·  %d drivers"):format(cur and cur.name or "Complete", #m.entries))
-  if G.meetingRecorded then
+  if G.amend or (G.meetingRecorded and G.incidents and #G.incidents > 0) then
+    ui.text("Awaiting a stewards' decision or a results update.")
+  elseif G.meetingRecorded then
     local nxt = MT.nextSession(m)
     if nxt then
       if G.autoAt and not G.stayHere then
         ui.text(("Continuing to %s in %d s"):format(nxt.name, math.max(0, G.autoAt - os.time())))
         if ui.button("Stay here") then G.stayHere = true end
       end
-      if ui.button(("Continue to %s"):format(nxt.name)) then
-        local grid = MT.advance(m)
-        saveMeeting(m)
-        relaunch(m, grid)
+      if ui.button(("Continue to %s"):format(nxt.name)) and not G.relaunching then
+        local copy = JSON.parse(JSON.stringify(m))
+        local grid = MT.advance(copy)
+        saveMeeting(copy)
+        G.relaunching = true
+        relaunch(copy, grid)
       end
     else
       ui.text("Meeting complete. Results are in the reports folder.")
@@ -2745,7 +2851,7 @@ ac.onSessionStart(function(idx)
 end)
 
 ac.onCarCollision(-1, function(i)
-  if not G or not G.kind then return end
+  if not G or not G.kind or G.redDeclared or sim.isOnlineRace or sim.isReplayActive then return end
   local car = ac.getCar(i)
   if not car then return end
   local with = car.collidedWith
@@ -2771,7 +2877,7 @@ ac.onCarCollision(-1, function(i)
   local ca, cb = ac.getCar(a), ac.getCar(b)
   local L = sim.trackLengthM
   -- under a yellow, the Safety Car, Code 60 or the FCY, contact is judged more strictly
-  local neutralised = G.scOnTrack or G.neutralKmh ~= nil or F.levelFor(G.flags, ca.splinePosition, L) > 0
+  local neutralised = G.scRestricted or G.neutralActive ~= nil or F.levelFor(G.flags, ca.splinePosition, L) > 0
     or F.levelFor(G.flags, cb.splinePosition, L) > 0
   local post = G.map[S.at(G.map, ca.splinePosition)].name
   G.incidents[#G.incidents + 1] = { a = a, b = b, t = G.clock, ea = ev(ca), eb = ev(cb), neutralised = neutralised, post = post }

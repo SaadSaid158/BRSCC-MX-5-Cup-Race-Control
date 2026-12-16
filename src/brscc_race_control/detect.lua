@@ -93,7 +93,7 @@ end
 function M.trackLimit(st, id, s, dt)
   local c = car(st, id)
   if s.inPit or s.speed < R.trackLimitMinKmh or c.hazard > 0 then
-    c.tlOkT = 0
+    c.tlOkT, c.tlOutT = 0, 0
     return false
   end
   c.tlSince = (c.tlSince or math.huge) + dt

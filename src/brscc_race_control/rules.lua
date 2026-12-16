@@ -149,6 +149,7 @@ R.classification = { minFraction = 0.8, afterWinnerS = 240 }
 R.qualiOverAfterS = 180
 -- After a session is recorded the meeting moves on by itself (AC's results screen and replay hide app
 -- windows, so a Continue button can't be reached): like a timetable calling the next session.
+R.saveRetryS = 5  -- OURS: back off after a failed results write
 R.meetingAutoContinueS = 60
 
 -- Safety Car, NCR Ch.12 App.8 Art.2 (M3). AC has no SC car: race control runs a virtual one by
@@ -169,6 +170,8 @@ R.sc = {
   releaseLeadM = 250,         -- OURS: the SC leaves the pit lane when the leader is this far from its place
   releaseMaxS = 90,           -- OURS: ...or after this long whatever happens           -- OURS: cars behind the queue may close up to it this fast, no overtaking
   outLapKmh = 110,
+  -- OURS: let the field clear before the initial trip to the pits. No teleport on lap zero.
+  staging = { delayS = 6, followM = 60, minKmh = 20, gainKmhPerM = 1.5 },
   -- Waving cars by (NCR App.8 2.7: cars between the SC and the leader are waved past it). OURS: how the AI
   -- does it in AC (physics.setAISplineOffset): the SC keeps one side at waveKmh, the waved car takes the other
   waveBy = true,              -- wave by any car between the SC and the leader

@@ -37,6 +37,7 @@ local last = { f = nil, goneAt = nil }
 function M.flags(v, arrange)
   local f
   if v.mode == "race" then f = v.postFlag or v.lineBoard or v.finish else f = v.finish or v.flag end
+  f = v.globalFlag or f
   if not f and arrange then f = DEMO.flag end
   if f and v.lightPanels then f = LP.signal(f) end   -- NCR App.8 1.1: panels first, the marshal's flag marks the spot
   local fade = 1
@@ -103,28 +104,43 @@ function M.messages(v, arrange)
   if v.mode == "race" and not arrange then return end
   local tk = v.ticker or (arrange and DEMO.ticker)
   if not tk then return end
-  local s = v.scale
-  local tag, size, pad = "RACE CONTROL", 17 * s, 12 * s
-  local tagW = H.measure(tag, 15 * s, F.label) + 2 * pad
+  local s, base = v.scale, H.alpha
+  local tag, size = "RACE CONTROL", 17 * s
   local tw = H.measure(tk.text, size)
-  local inset = 6 * s
-  local w, h = inset + tagW + pad + tw + pad, 38 * s
-  -- a new message: the tag wipes in, the words slide in after it, a light sweeps the tag once; the last 0.4 s fades
-  local age = H.since("ticker", tk.text)
-  local base = H.alpha
-  local fade = base * (tk.age and (1 - H.prog(tk.age - 7.6, 0.4)) or 1)
-  H.alpha = fade
-  H.panel(w, h, "RACE CONTROL")
-  local wipe = H.prog(age, 0.22)
-  H.rect(inset, inset, tagW * wipe, h - 2 * inset, tk.col or C.timing, H.inner(8))
-  if wipe >= 1 then H.text(tag, 15 * s, inset + pad, 10 * s, C.black, F.label) end
-  local sweep = H.prog(age - 0.2, 0.5)
-  if sweep > 0 and sweep < 1 then
-    H.rect(inset + (tagW - 18 * s) * sweep, inset, 18 * s, h - 2 * inset, rgbm(1, 1, 1, 0.45 * (1 - sweep)))
+  local tagW = H.measure(tag, 15 * s, F.num) + 32 * s
+  local h, lean = 42 * s, 10 * s
+  local span = tagW + tw + 62 * s
+  local w = span + lean
+  -- Stable full-size window. UI time animates entry even while AC is paused.
+  -- A new ticker timestamp also restarts identical consecutive announcements.
+  local age = H.since("ticker", tk.id or tk.text)
+  local left = 8 - (tk.age or 0)
+  local function step(delay, duration, tail, close)
+    if not H.motion or tk == DEMO.ticker then return 1 end
+    return math.min(H.prog(age - delay, duration), H.prog(left - tail, close, H.ease.inout))
   end
-  local p = H.prog(age - 0.12, 0.3)
-  H.alpha = fade * p
-  H.text(tk.text, size, inset + tagW + pad - (1 - p) * 16 * s, 8 * s, C.ink)
+  local rise, open = step(0, 0.14, 0, 0.13), step(0.135, 0.46, 0.09, 0.29)
+  local dx = (span - 4 * s) * (1 - open) * 0.5
+  local col = tk.col or C.stripe
+  if open > 0 then
+    H.blade(dx, 0, span - 2 * dx, h, lean, rgbm(0.045, 0.064, 0.105, 0.97))
+    H.blade(dx, h - 2 * s, span - 2 * dx, 2 * s, 0, col)
+  end
+  H.blade(dx + lean * (1 - rise) * 0.5, h * (1 - rise) * 0.5, 4 * s, h * rise, lean * rise, col)
+  if open > 0 then
+    local cover = math.min(tagW, span - dx) - dx
+    H.blade(dx, 0, cover, h, lean, col)
+    for j = 1, 3 do
+      local px = span - j * 6 * s
+      if px + 4 * s <= span - dx then H.blade(px, 0, 4 * s, h, lean, col) end
+    end
+    -- Reveal intact text inside the opening edges, with no clipping API dependency.
+    if dx <= 10 * s then
+      H.alpha = base * step(0.32, 0.22, 0.35, 0.14) * (1 - dx / (10 * s))
+      H.text(tag, 15 * s, (tagW + lean) / 2, 11 * s, tk.col and C.black or C.white, F.num, 0.5)
+      H.text(tk.text, size, tagW + 18 * s, 10 * s, C.ink)
+    end
+  end
   H.alpha = base
   if tk == DEMO.ticker then H.sample(w) end
   return w, h

@@ -25,7 +25,12 @@ A CSP Lua app for Assetto Corsa that runs offline races as realistic **BRSCC Maz
 - Every CSP API call must match the SDK definitions (`docs/API_NOTES.md`). The local SDK is at `<AC>/extension/internal/lua-sdk`.
 - Keep the rules logic pure (no CSP calls) so it can be unit-tested. CSP-facing code goes in `brscc_race_control.lua`, the `rc_*` modules (`rc_safetycar.lua`, `rc_redflag.lua`), `ai.lua` and the `hud_*` files.
 
-## Before every push
+## Before every commit and push
+
+- Work in a dedicated worktree based on the last verified change. Keep the feature, tests and handoff together.
+- Use Saad's Git identity, a Codex co-author trailer for Codex changes and Saad's GPG signature.
+  Check each signature. Only push when Saad requests it.
+- Describe the driver-visible behaviour and what still needs an in-game check in docs/HANDOFF.md.
 ```bash
 luajit tests/run.lua
 ```
@@ -34,8 +39,10 @@ luajit tests/sim.lua
 ```
 ```bash
 OLD_CSP=1 luajit tests/sim.lua
+luajit tests/broadcast.lua
+luajit tests/staging.lua
 ```
-- All three must pass.
+- All five must pass.
 - Bump `VERSION` in both `manifest.ini` and `brscc_race_control.lua`.
 - Run `scripts/package.sh` to build `dist/*-install.zip`.
 - CI runs the same checks. Pushing a tag `vX.Y.Z` makes Actions publish a release with the zip attached.

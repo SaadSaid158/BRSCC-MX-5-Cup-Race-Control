@@ -1,7 +1,7 @@
 -- hud_common.lua: the HUD's drawing kit, in the plain Assetto Corsa app style, so the panels sit
 -- coherently with AC's own apps (Track Description, G Meter, Tyres...): a dark blue-grey translucent
 -- panel, square corners, a slim title strip with a small grey centred title, Segoe UI type.
--- Flags are real flag images (flags/*.png, credits in flags/CREDITS.txt), never drawn in code.
+-- Broadcast solid flags use geometry. Patterned flags retain the credited artwork in flags/.
 -- Every panel draws from its own window's origin; the title strip is added here, and M.oy shifts the
 -- panel's own content down below it.
 local M = {}
@@ -128,7 +128,36 @@ end
 
 -- A flag image; wave > 0 ripples it like cloth from the hoist (left edge), with soft shading in the folds.
 -- wave 1 = waved by the marshal (fast, deep folds); a small wave = a held flag stirring in the breeze (OURS).
+-- Slanted strip, given a lower-left origin in X and a top edge in Y.
+function M.blade(x, y, w, h, lean, col)
+  if w <= 0 or h <= 0 then return end
+  local a, b = { x + lean, y }, { x + lean + w, y }
+  local c, d = { x + w, y + h }, { x, y + h }
+  M.tri(a, b, c, col)
+  M.tri(a, c, d, col)
+end
+
+local solid = { yellow = C.yellow, green = C.green, red = C.red, blue = rgbm(0.18, 0.5, 1, 1) }
+local function ribbon(kind, x, y, w, h, wave)
+  local col = solid[kind]
+  local amp = M.motion and wave or 0
+  M.blade(x, y + h * 0.08, w * 0.06, h * 0.89, w * 0.15, C.white)
+  local function edge(u)
+    local v = y + h * (0.14 + 0.058 * math.sin(u * 6.28 - M.now * 4.6 * amp))
+    local px = x + w * (0.225 + 0.77 * u)
+    return { px, v }, { px - w * 0.098, v + h * 0.59 }
+  end
+  local a, b = edge(0)
+  for i = 1, 12 do
+    local c, d = edge(i / 12)
+    M.tri(a, c, d, col)
+    M.tri(a, d, b, col)
+    a, b = c, d
+  end
+end
+
 function M.flag(kind, x, y, w, h, wave)
+  if solid[kind] then return ribbon(kind, x, y, w, h, wave or 0) end
   local f = FLAG[kind]
   if not f then return end
   local img = "flags/" .. f .. ".png"
@@ -226,10 +255,18 @@ function M.flagStation(f, s, t, age)
   if f.number and f.lamps[1] == "black" then kitW = kitW + fh * 0.7 + gap end
   local tw = math.max(M.measure(f.title, 24 * s, M.F.num), f.line1 and M.measure(f.line1, 15 * s) or 0,
     f.line2 and M.measure(f.line2, 13 * s) or 0)
+  if f.post then tw = math.max(tw, M.measure(f.title, 24 * s, M.F.num) + M.measure("POST " .. f.post, 14 * s, M.F.label) + 18 * s) end
   tw = math.max(tw, 330 * s)   -- a steady width: the panel doesn't jump sideways as signals change
-  local w, h = pad + kitW + tw + pad, fh + 2 * pad
-  M.panel(w, h, f.post and ("POST " .. f.post) or "RACE CONTROL")
-  local x = pad
+  local w, h = pad + kitW + tw + 7 * pad, fh + 2 * pad
+  -- Signals appear straight away. Only announcements get the full opening animation.
+  local key = (f.lamps[1] or ""):gsub("^lp_", "")
+  local accent = solid[key] or (key == "sc" and C.yellow) or C.white
+  local lean = 18 * s
+  M.blade(0, 0, w - lean, h, lean, rgbm(0.045, 0.064, 0.105, 0.97))
+  M.blade(0, 0, 5 * s, h, lean, accent)
+  M.blade(0, h - 3 * s, w - lean, 3 * s, 0, accent)
+  for j = 1, 3 do M.blade(w - lean - j * 7 * s, 0, 4 * s, h, lean, accent) end
+  local x = 3 * pad
   for i, k in ipairs(f.lamps) do
     -- each board unfolds from its top edge with a little overshoot, the next one 70 ms behind
     local e = math.min(1.05, M.prog(age - (i - 1) * 0.07, 0.34, M.ease.back))
@@ -255,12 +292,12 @@ function M.flagStation(f, s, t, age)
     M.alpha = a0 * p
     M.text(text, size, x + (1 - p) * 14 * s, y, col, font)
   end
-  line(0, f.title, 24 * s, pad - 4 * s, C.ink, M.F.num)
+  line(0, f.title, 24 * s, pad - 4 * s, accent, M.F.num)
+  if f.post then M.text("POST " .. f.post, 14 * s, x + tw, pad + 3 * s, C.mute, M.F.label, 1) end
   if f.line1 then line(1, f.line1, 15 * s, pad + 26 * s, C.ink) end
   if f.line2 then line(2, f.line2, 13 * s, pad + 46 * s, C.mute) end
   M.alpha = a0
-  local flash = 1 - M.prog(age, 0.5)
-  if flash > 0 then M.rect(0, 0, w, h, rgbm(1, 1, 1, 0.28 * flash)) end
+
   return w, h
 end
 

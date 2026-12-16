@@ -129,6 +129,12 @@ function M.trackLimits(d, ctx)
   return out
 end
 
+-- Case B restarts the lap counter. Retain laps already used to serve a penalty.
+function M.rebase(d, retained)
+  for _, p in ipairs(d.pending) do p.notifiedLap = math.min(0, p.notifiedLap - retained) end
+  if d.tlHoldUntilLap then d.tlHoldUntilLap = math.max(0, d.tlHoldUntilLap - retained) end
+end
+
 function M.jumpStart(d, ctx)                           -- NCR Ch.12 App.6 Art.7-8
   return M.penalise(d, "time", ctx, { seconds = R.jumpStart.seconds,
     penaltyPoints = R.jumpStart.penaltyPoints, reason = "false start", ref = "NCR Ch.12 App.6 Art.7" })

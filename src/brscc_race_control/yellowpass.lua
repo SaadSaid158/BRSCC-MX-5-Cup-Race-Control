@@ -5,7 +5,7 @@ local R = require("rules")
 local M = {}
 
 function M.new()
-  return { prevD = {}, open = {} }   -- open[passer] = { victim=, lap=, time= }
+  return { prevD = {}, open = {} }   -- open[passer][victim] = { lap=, time= }
 end
 
 -- Signed on-track distance from b to a in metres: > 0 means a is physically ahead of b.
@@ -19,6 +19,14 @@ M.delta = delta
 -- cars[id] = { spline=, lap=, inPit=bool, hazard=bool, level=0|1|2 }  (level = flag where the car is)
 -- Returns events: { type="pass", passer=, victim= } | { type="given_back", passer=, victim= }
 --                 | { type="void", passer= } | { type="expired", passer=, victim= }
+function M.target(st, id)
+  local victim, earliest
+  for k, o in pairs(st.open[id] or {}) do
+    if not earliest or o.time < earliest or (o.time == earliest and k < victim) then victim, earliest = k, o.time end
+  end
+  return victim
+end
+
 function M.update(st, cars, L, now)
   local ev = {}
   local ids = {}
@@ -40,14 +48,17 @@ function M.update(st, cars, L, now)
         elseif p > 0 and d <= 0 then passer, victim = b, a end
         if passer then
           local cp, cv = cars[passer], cars[victim]
-          local underYellow = math.max(cp.level, cv.level) > 0
+          local underYellow = cp.restart or math.max(cp.level, cv.level) > 0
           local legit = cv.hazard or cp.hazard          -- passing the stricken car itself is allowed
-          if st.open[victim] and st.open[victim].victim == passer then
+          if st.open[victim] and st.open[victim][passer] then
             -- the wronged car got its place back: that's the give-back, not a new offence
             ev[#ev + 1] = { type = "given_back", passer = victim, victim = passer }
-            st.open[victim] = nil
-          elseif underYellow and not legit and not st.open[passer] then
-            st.open[passer] = { victim = victim, lap = cp.lap, time = now }
+            st.open[victim][passer] = nil
+          elseif cp.code60 and not legit then
+            ev[#ev + 1] = { type = "code60", passer = passer, victim = victim }
+          elseif underYellow and not legit and not (st.open[passer] and st.open[passer][victim]) then
+            st.open[passer] = st.open[passer] or {}
+            st.open[passer][victim] = { lap = cp.lap, time = now }
             ev[#ev + 1] = { type = "pass", passer = passer, victim = victim }
           end
         end
@@ -55,18 +66,22 @@ function M.update(st, cars, L, now)
     end
   end
 
-  for passer, o in pairs(st.open) do
-    local cp, cv = cars[passer], cars[o.victim]
-    if not cp or not cv or cv.inPit or cv.hazard then
-      st.open[passer] = nil
-      ev[#ev + 1] = { type = "void", passer = passer }
-    elseif delta(cv.spline, cp.spline, L) > 0 and delta(cv.spline, cp.spline, L) < W then
-      st.open[passer] = nil                               -- victim is back ahead
-      ev[#ev + 1] = { type = "given_back", passer = passer, victim = o.victim }
-    elseif cp.lap >= o.lap + R.yellow.giveBackLaps and now - o.time >= 20 then  -- OURS: >= 1 lap and >= 20 s
-      st.open[passer] = nil
-      ev[#ev + 1] = { type = "expired", passer = passer, victim = o.victim }
+  for passer, debts in pairs(st.open) do
+    for victim, o in pairs(debts) do
+      local cp, cv = cars[passer], cars[victim]
+      local gap = cp and cv and delta(cv.spline, cp.spline, L)
+      local event
+      if not cp or not cv or cv.inPit or cv.hazard then event = "void"
+      elseif gap > 0 and gap < W then event = "given_back"
+      elseif cp.finished or cv.finished or (cp.lap >= o.lap + R.yellow.giveBackLaps and now - o.time >= 20) then
+        event = "expired"
+      end
+      if event then
+        debts[victim] = nil
+        ev[#ev + 1] = { type = event, passer = passer, victim = victim }
+      end
     end
+    if not next(debts) then st.open[passer] = nil end
   end
   return ev
 end

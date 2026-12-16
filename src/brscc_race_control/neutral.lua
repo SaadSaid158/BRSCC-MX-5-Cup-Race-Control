@@ -13,6 +13,15 @@ local M = {}
 -- phases: "none" -> "deployed" (SC board at every post, no overtaking) -> "in_lap" (lights off, the leader
 -- sets the pace, still no overtaking) -> back to "none" when the leader reaches the line: the green, and no
 -- overtaking until each car has crossed the control line itself (2.12).
+-- OURS: shadow the nearest moving competitor on the initial trip to the pits.
+-- The ceiling is only an AI hint. Never wait indefinitely behind a stalled car.
+function M.stagingCap(gapM, speedKmh)
+  local cfg = R.sc.staging
+  if not gapM or gapM >= cfg.followM then return R.sc.outLapKmh end
+  return math.max(cfg.minKmh, math.min(R.sc.outLapKmh,
+    speedKmh - cfg.gainKmhPerM * (cfg.followM - gapM)))
+end
+
 function M.newSC(trackLengthM)
   return { phase = "none", stoppedT = 0, clearT = 0, deployLap = nil,
     lightsOffAt = 1 - R.scLightsOffLapFraction(trackLengthM or 0),   -- 2.10: lap fraction where lights go off
@@ -29,13 +38,14 @@ function M.updateSC(st, dt, ev)
     st.stoppedT = ev.stoppedOnTrack and st.stoppedT + dt or 0
     if ev.started and (st.stoppedT >= R.sc.deployAfterS or ev.clerkDeploy) then
       st.phase, st.deployLap, st.clearT, st.stoppedT = "deployed", ev.leaderLap or 0, 0, 0
+      st.deploySpline = ev.leaderSpline or 0
       return "deploy"
     end
   elseif st.phase == "deployed" then
     st.clearT = ev.hazards and 0 or st.clearT + dt
-    local lapsOut = (ev.leaderLap or 0) - st.deployLap
+    local lapsOut = (ev.leaderLap or 0) - st.deployLap + (ev.leaderSpline or 0) - (st.deploySpline or 0)
     -- 2.9 + 2.10: out for at least R.sc.minLaps, hazards gone, then lights off at the 2.10 point of the lap
-    if ev.clerkIn or (lapsOut >= R.sc.minLaps and st.clearT >= R.sc.clearForS and (ev.leaderSpline or 0) >= st.lightsOffAt) then
+    if not ev.waitingForExit and (ev.clerkIn or (lapsOut >= R.sc.minLaps and st.clearT >= R.sc.clearForS and (ev.leaderSpline or 0) >= st.lightsOffAt)) then
       st.phase = "in_lap"
       return "lights_off"
     end
@@ -74,6 +84,9 @@ function M.updateC60(st, dt, ev)
   elseif st.phase == "active" then
     st.clearT = ev.hazards and 0 or st.clearT + dt
     if st.clearT >= R.sc.clearForS then st.phase, st.t = "ending", 0; return "prepare_green" end
+  elseif st.phase == "ending" and ev.hazards then
+    st.phase, st.clearT = "active", 0
+    return "remain"
   elseif st.phase == "ending" and st.t >= R.code60.greenCountdownS then
     st.phase = "none"
     return "green"
@@ -127,9 +140,16 @@ function M.updateFCY(st, dt, ev)
   st.t = st.t + dt
   if st.phase == "active" then
     st.stoppedT = ev.stoppedOnTrack and st.stoppedT + dt or 0
-    if st.stoppedT >= R.fcy.escalateAfterS then st.phase = "none"; return "escalate_sc" end
+    if not ev.stoppedOnTrack then st.requested = nil end
+    if st.stoppedT >= R.fcy.escalateAfterS and not st.requested then
+      st.requested = true
+      return "escalate_sc"
+    end
     st.clearT = ev.hazards and 0 or st.clearT + dt
     if st.clearT >= R.sc.clearForS then st.phase, st.t = "ending", 0; return "prepare_green" end
+  elseif st.phase == "ending" and ev.hazards then
+    st.phase, st.clearT = "active", 0
+    return "remain"
   elseif st.phase == "ending" and st.t >= R.code60.greenCountdownS then
     st.phase = "none"
     return "green"
