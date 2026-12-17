@@ -21,6 +21,14 @@ local DEMO = {
     ahead = { value = 0.84 }, aheadNo = "83", behindNo = "21", behindName = "KOLDERS", behind = { value = 1.2 }, last = "1:15.402", best = "1:15.118" },
   record = { tl = 2, tlText = "2 of 6 · next: +5 s", timePen = 0 },
   pit = { "P4", "-0.8", "L3" },
+  board = { title = "RACE 1", sub = "LAP 7 / 10",
+    rows = {
+      { id = 1, pos = 1, no = "83", name = "ANEMA", gap = "LEADER" },
+      { id = 2, pos = 2, no = "21", name = "DAHLGREN", gap = "+1.904" },
+      { id = 3, pos = 3, no = "01", name = "SAID", gap = "+0.842", me = true, pen = "+5 s" },
+      { id = 4, pos = 4, no = "44", name = "KOLDERS", gap = "+0.311" },
+      { id = 5, pos = 5, no = "06", name = "ROCCA", gap = "PIT", pit = true },
+    } },
   results = { title = "RACE 1", sub = "PROVISIONAL · 10 LAPS",
     rows = {
       { pos = "1", no = "83", name = "VINCENT ANEMA", laps = 10, time = "14:26.118", pen = "", pts = "100" },
@@ -444,5 +452,90 @@ function M.standings(rows, heads, s, y0, width)
   return w, h
 end
 
-function M.resetMotion() glide, posPrev = {}, nil end
+-- ── the Leaderboard: the whole running order, A2 style; a car that gains or loses places slides to its new row ──
+-- v.board = { title, sub, rows = { { id, pos, no, name, gap, pen, me, pit } } }. Practice view only: a BRSCC driver
+-- gets no live running order in a race (the pit board does that job), so Race mode hides it like the timing.
+local slots, boardKey = {}, nil
+local function slide(id, k, now)
+  local sl = slots[id]
+  if not sl then sl = { from = k, to = k, at = -1e9 }; slots[id] = sl end
+  if sl.to ~= k then
+    local cur = sl.from + (sl.to - sl.from) * H.prog(now - sl.at, 0.45, H.ease.inout)
+    sl.from, sl.to, sl.at, sl.gained = cur, k, now, k < sl.to
+  end
+  if not H.motion then return k, sl end
+  return sl.from + (sl.to - sl.from) * H.prog(now - sl.at, 0.45, H.ease.inout), sl
+end
+
+function M.leaderboard(v, arrange)
+  if v.mode == "race" and not arrange then return end
+  local b = v.board or (arrange and DEMO.board)
+  if not b or #b.rows == 0 then return end
+  local key = (b.title or "") .. "#" .. #b.rows
+  if key ~= boardKey then slots, boardKey = {}, key end   -- a new session or field: no slides from the old one
+  local s = v.scale
+  -- a big field shrinks to fit between the start lights and Timing, never under them
+  if v.H then s = math.min(s, (v.H * 0.93 - A2.leaderboardReserve * s) / (74 + 26 * #b.rows)) end
+  local pad, rowH, headH = 12 * s, 26 * s, 40 * s
+  local cols = { { 32, 1 }, { 40, 0.5 }, { 0, 0 }, { 74, 1 }, { 52, 1 } }   -- pos, no, name (flex), gap, pen
+  local w = 320 * s   -- OURS: clears the centred Results table on a 1280-wide screen
+  local nameW = w - 2 * pad
+  for i, c in ipairs(cols) do if i ~= 3 then nameW = nameW - c[1] * s end end
+  cols[3][1] = nameW / s
+  local h = headH + 18 * s + #b.rows * rowH + pad
+  H.panel(w, h)
+  H.rect(0, 0, w, headH, C.strip)
+  H.blade(0, 0, 150 * s, headH, 9 * s, C.stripe)
+  H.marks(w - 35 * s, 0, headH, s)
+  H.fit(b.title or "LEADERBOARD", 22 * s, pad, 6 * s, 128 * s, C.ink, F.num)
+  if b.sub then H.fit(b.sub, 16 * s, w - 44 * s, 10 * s, w - 210 * s, C.title, F.label, 1) end
+  local y0 = headH + 18 * s
+  local x = pad
+  for i, head in ipairs({ "POS", "NO", "DRIVER", "GAP", "PEN" }) do
+    local cw, al = cols[i][1] * s, cols[i][2]
+    H.text(head, 11 * s, al == 1 and x + cw - 4 * s or (al == 0.5 and x + cw / 2 or x + 6 * s), headH + 3 * s, C.mute, F.label, al)
+    x = x + cw
+  end
+  -- moving rows drawn last, so a car overtaking slides over the row it passes
+  local now, order = H.now or 0, {}
+  for k, r in ipairs(b.rows) do
+    local at, sl = slide(r.id or r.no or k, k, now)
+    order[#order + 1] = { r = r, at = at, sl = sl, moving = math.abs(at - k) > 0.01 }
+  end
+  table.sort(order, function(p, q) if p.moving ~= q.moving then return q.moving end return p.at < q.at end)
+  for _, o in ipairs(order) do
+    local r, y = o.r, y0 + (o.at - 1) * rowH
+    local stripe = math.floor(o.at + 0.5) % 2 == 1
+    if r.me then H.rect(0, y, w, rowH, C.plate); H.rect(0, y, 5 * s, rowH, C.stripe)
+    elseif o.moving then H.rect(pad, y, w - 2 * pad, rowH, C.strip)
+    elseif stripe then H.rect(pad, y, w - 2 * pad, rowH, C.row) end
+    local col = r.pit and C.mute or C.ink
+    x = pad
+    H.fit(tostring(r.pos or ""), 16 * s, x + cols[1][1] * s - 4 * s, y + 3 * s, cols[1][1] * s - 6 * s, col, F.num, 1)
+    -- places gained or lost in the last 2.5 s: a green or red arrow beside the position
+    local sl = o.sl
+    if H.motion and sl and sl.at > -1e8 and now - sl.at < 2.5 then
+      local ax, ay, d = x + 3 * s, y + rowH / 2, 4 * s
+      if sl.gained then H.tri({ ax, ay + d }, { ax + 2 * d, ay + d }, { ax + d, ay - d }, C.green)
+      else H.tri({ ax, ay - d }, { ax + 2 * d, ay - d }, { ax + d, ay + d }, C.red) end
+    end
+    x = x + cols[1][1] * s
+    local cw = cols[2][1] * s
+    H.rect(x + 3 * s, y + 3 * s, cw - 6 * s, rowH - 6 * s, C.plate)
+    H.fit(r.no or "-", 14 * s, x + cw / 2, y + 4 * s, cw - 8 * s, C.ink, F.mono, 0.5)
+    x = x + cw
+    H.fit((r.name or ""):upper(), 17 * s, x + 8 * s, y + 3 * s, cols[3][1] * s - 12 * s, col, F.label, 0, true)
+    x = x + cols[3][1] * s
+    cw = cols[4][1] * s
+    local gap = (r.gap and r.gap ~= "") and r.gap or "-"      -- interval not measured yet (no lap together)
+    H.fit(gap, 15 * s, x + cw - 4 * s, y + 4 * s, cw - 6 * s, r.pit and C.amber or col, F.mono, 1)
+    x = x + cw
+    cw = cols[5][1] * s
+    if r.pen and r.pen ~= "" then H.fit(r.pen, 14 * s, x + cw - 4 * s, y + 4 * s, cw - 6 * s, C.amber, F.mono, 1) end
+  end
+  if b == DEMO.board then H.sample() end
+  return w, h
+end
+
+function M.resetMotion() glide, posPrev, slots, boardKey = {}, nil, {}, nil end
 return M

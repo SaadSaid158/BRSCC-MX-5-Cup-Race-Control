@@ -1127,5 +1127,20 @@ do
   D.trackLimit(st,1,sn,.16); sn.speed=0; D.trackLimit(st,1,sn,.5); sn.speed=100
   eq("split excursions do not combine", D.trackLimit(st,1,sn,.16),false)
 end
+-- which Safety Car (sccar.lua): the choice, the XF on "auto" when installed, the BMW 1M always the fallback --------
+do
+  local SCC = require("sccar")
+  local function have(...) local t = {}; for _, m in ipairs({ ... }) do t[m] = true end; return function(m) return t[m] == true end end
+  local XF = "brscc_jaguar_xf_sportbrake_sc"
+  eq("SC car: auto picks the XF when installed", SCC.pick("auto", have(XF, "bmw_1m")), XF)
+  eq("SC car: auto without the XF is the BMW 1M", SCC.pick("auto", have("bmw_1m")), "bmw_1m")
+  eq("SC car: the BMW chosen even with the XF installed", SCC.pick("bmw_1m", have(XF, "bmw_1m")), "bmw_1m")
+  local m, over = SCC.pick(XF, have("bmw_1m"))
+  eq("SC car: the XF chosen but not installed falls back to the BMW", m, "bmw_1m")
+  eq("SC car: ...and says the choice was overridden", over, true)
+  eq("SC car: nothing found at all still gives the BMW (it ships with AC)", SCC.pick("auto", have()), "bmw_1m")
+  eq("SC car: an older saved setting (a plain model) still works", SCC.pick("bmw_1m", have("bmw_1m")), "bmw_1m")
+end
+
 print(("%d passed, %d failed"):format(pass, fail))
 os.exit(fail == 0 and 0 or 1)

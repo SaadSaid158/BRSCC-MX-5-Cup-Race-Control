@@ -224,7 +224,7 @@ end
 local WINDOWS = {
   { "rcWinFlags", 650, 37 }, { "rcWinStrip", 1576, 879 }, { "rcWinMessages", 650, 169 },
   { "rcWinTiming", 40, 859 }, { "rcWinRecord", 1590, 37 }, { "rcWinPitBoard", 1726, 217 },
-  { "rcWinResults", 615, 283 }, { "rcWinStart", 40, 49 }
+  { "rcWinResults", 615, 283 }, { "rcWinStart", 40, 49 }, { "rcWinLeaderboard", 40, 173 }
 }
 _G.drawWindows = function()
   FRAME = (FRAME or 0) + 1

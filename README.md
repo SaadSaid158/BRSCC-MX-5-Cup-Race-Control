@@ -21,7 +21,7 @@ I'm using it to train for a real MX-5 Cup season, so the aim is realism over con
 - **Marshals:** a car stopped on the track is recovered after a minute and takes no further part (REGS 2.4.2).
 - **Race meetings:** qualifying then three races (two at Oulton Park), with the grids set from qualifying and the previous race, grid penalties applied, and the same field of drivers all meeting. The app relaunches AC between sessions.
 - **Results:** classification per the Motorsport UK rules (80% of the winner's laps, across the line within 4 minutes of the winner), championship points, and meeting standings, live in a results panel.
-- **HUD:** seven movable panels in the standard Assetto Corsa app style (flags, lap and sectors, race-control messages, timing, track limits and penalties, pit board, results), with real flag images. Each car's real race number is read from its livery. *Practice* mode shows everything; *Race* mode is realistic: flags only at the post, boards at the line, a pit board once a lap.
+- **HUD:** nine movable panels in the Broadcast A2 style (flags, race-control messages, timing, the leaderboard, lap and sectors, track limits and penalties, pit board, start lights, results). The leaderboard's rows slide when a car gains or loses a place. Each car's real race number is read from its livery. *Practice* mode shows everything; *Race* mode is realistic: flags only at the post, boards at the line, a pit board once a lap.
 - **Reports:** after each session you get provisional results, the race-control log, and evidence files.
 
 ## Install
@@ -40,6 +40,10 @@ Untick it before you drive. **Preview every signal** cycles through flags, board
 
 **Practice** shows position and gaps in Timing and your last and best times in Lap & sectors.
 **Race** keeps the marshal signals, line boards and pit board, with results after the session.
+
+**Safety Car.** *Settings → Rules → Safety Car* picks the car: **Automatic** uses the BRSCC Jaguar XF Sportbrake
+when it's installed (a separate download) and the BMW 1M otherwise, which comes with Assetto Corsa, so there's
+always a Safety Car.
 Use **Reduce motion** for instant changes.
 
 **A race meeting.**

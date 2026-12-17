@@ -1,6 +1,24 @@
 # Handoff: BRSCC MX-5 Cup Race Control
 
-**Last updated:** 2026-12-16 (local v0.6.6-rc3).
+**Last updated:** 2026-12-17 (local v0.6.6-rc4).
+
+### 2026-12-17 | v0.6.6-rc4 | Leaderboard window, Safety Car choice
+
+- **BRSCC Leaderboard** (new window, `HP.leaderboard`, A2 style): the whole running order with car number, name,
+  gap (race: interval to the car ahead; qualifying/practice: best lap, then the gap to the fastest), PIT and
+  penalties (+N s, DSQ). A car that gains or loses a place slides to its new row over 0.45 s with a green or red
+  arrow beside its position for 2.5 s. Reduce Motion snaps instead. Practice view only: Race mode hides it like
+  Timing, because a BRSCC driver gets no live running order (the pit board does that job). It sits under the start
+  lights on the left (`A2.layout`), and a big field shrinks to fit above Timing (`A2.leaderboardReserve`, OURS).
+  Tests: `tests/broadcast.lua` (32-car fit at 16 screen/scale combinations, no overlap, the slide, the arrows,
+  Reduce Motion).
+- **Safety Car choice** (`sccar.lua`, Settings > Rules > Safety Car): Automatic (the XF if installed, else the BMW
+  1M), the XF, or the BMW. A choice that isn't installed falls back to the BMW 1M, which ships with AC, so there is
+  always a Safety Car and withdrawing the XF download never breaks a meeting. The XF's folder will be
+  `brscc_jaguar_xf_sportbrake_sc`. Race control recognises the SC by its driver name, so any model works.
+- UI coherence pass: all 13 windows use A2 (9 HUD panels via the A2 kit, 4 control windows via `A2.window` and
+  `A2.section`). Nothing to change.
+- Not yet seen in-game: the Leaderboard's slide and fit at 2240x1400, and an XF build (none exists yet).
 
 ### 2026-12-16 | v0.6.6-rc3 | Safety Car can be deployed before it's ready
 

@@ -10,6 +10,9 @@ function M.scale(scale, w, h)
 end
 
 M.resultsOffset = 246  -- room for the flag, message and both Arrange labels
+-- OURS: the Leaderboard sits under the start lights and above Timing on the left; this much of the screen height
+-- (at scale 1) is taken by those two, their gaps and their Arrange labels
+M.leaderboardReserve = 400
 function M.layout(w, h, scale)
   local s = M.scale(scale, w, h)
   local x, y = math.floor(w * 0.021), math.floor(h * 0.035)
@@ -22,6 +25,7 @@ function M.layout(w, h, scale)
     ["BRSCC Pit board"] = { w - x - 154 * s, y + 180 * s },
     ["BRSCC Results"] = { w / 2 - 345 * s, y + M.resultsOffset * s },
     ["BRSCC Start lights"] = { x, y + 12 * s },
+    ["BRSCC Leaderboard"] = { x, y + 136 * s },
   }
 end
 

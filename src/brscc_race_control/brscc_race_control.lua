@@ -27,6 +27,7 @@ local CP = require("champpage")
 local TZ = require("tlzones")
 local BR = require("briefing")
 local LP = require("lightpanels")
+local SCC = require("sccar")
 local RSC = require("rc_safetycar")
 local RRF = require("rc_redflag")
 local HC = require("hud_common")
@@ -45,7 +46,7 @@ local scnRelease      -- likewise
 local clerkPanel      -- the Race Control window's Clerk calls
 local clerkAct        -- voids the session (any Clerk call or test scenario)
 
-local VERSION = "0.6.6-rc3"
+local VERSION = "0.6.6-rc4"
 SET.load()
 local sim = ac.getSim()
 local G = nil
@@ -444,6 +445,17 @@ end
 local AUTOSTART_MAX_AGE_S, AUTOSTART_GIVE_UP_S = 300, 20
 local function autoStartFile() return meetingDir() .. "/autostart.json" end
 
+-- The Safety Car entered for a race (sccar.lua): the driver's choice, the XF if installed, else the BMW 1M.
+local function scCarModel()
+  local carsDir = ac.getFolder(ac.FolderID.ContentCars)
+  local model, overridden = SCC.pick(SET.get("scCarModel"), function(m)
+    local ok, yes = pcall(function() return io.dirExists(carsDir .. "/" .. m) end)
+    return ok and yes
+  end)
+  if overridden then ac.log("BRSCC RC: chosen Safety Car not installed - using " .. model) end
+  return model
+end
+
 local function restartWith(text)
   pcall(function()
     local path = raceIniPath()
@@ -490,7 +502,7 @@ local function relaunch(m, grid)
   local entries = {}
   for _, e in ipairs(m.entries) do if e.name ~= SC_NAME then entries[#entries + 1] = e end end
   if spec and spec.type == 3 and SET.get("neutralisation") ~= "code60" then
-    entries[#entries + 1] = { name = SC_NAME, keys = { MODEL = SET.get("scCarModel"), DRIVER_NAME = SC_NAME,
+    entries[#entries + 1] = { name = SC_NAME, keys = { MODEL = scCarModel(), DRIVER_NAME = SC_NAME,
       SKIN = "", AI_LEVEL = 100, AI_AGGRESSION = 0, NATION_CODE = "GBR", NATIONALITY = "United Kingdom" } }
   end
   -- test meetings only (never counted): the test driver starts from a set grid slot instead of where it
@@ -694,7 +706,7 @@ local function caseBRelaunch(red)
     if e.name ~= SC_NAME and not out[e.name] then entries[#entries + 1] = e end
   end
   if G.scIndex and SET.get("neutralisation") ~= "code60" then
-    entries[#entries + 1] = { name = SC_NAME, keys = { MODEL = SET.get("scCarModel"), DRIVER_NAME = SC_NAME,
+    entries[#entries + 1] = { name = SC_NAME, keys = { MODEL = scCarModel(), DRIVER_NAME = SC_NAME,
       SKIN = "", AI_LEVEL = 100, AI_AGGRESSION = 0, NATION_CODE = "GBR", NATIONALITY = "United Kingdom" } }
   end
   -- a timed race restarts for the time that was left when the red was first shown (OURS: REGS 2.6.3 gives no
@@ -2010,6 +2022,33 @@ local function buildView()
   r.last, r.best = lapTime(me.previousLapTimeMs), lapTime(CX.get(me, "bestLapTimeMs", nil))
   r.no = G.numbers[0]
   v.race = r
+  -- the Leaderboard window: the whole running order (Practice view; HP.leaderboard hides it in Race mode)
+  do
+    local rows, bestLead = {}, nil
+    for k, c in ipairs(order) do
+      local i, dr = c.index, G.drivers[c.index]
+      local row = { id = i, pos = k, no = G.numbers[i], name = short(i), me = i == 0 }
+      if c.isInPitlane then row.gap, row.pit = "PIT", true
+      elseif G.kind == "race" then
+        if k == 1 then row.gap = "LEADER"
+        else
+          local g, down = GP.interval(G.gaps, order[k - 1].index, i)
+          row.gap = g and ("+%.3f"):format(g) or (down and ("+%d LAP%s"):format(down, down > 1 and "S" or "")) or ""
+        end
+      else
+        local best = CX.get(c, "bestLapTimeMs", 0)
+        if best and best > 0 then
+          bestLead = bestLead or best
+          row.gap = k == 1 and lapTime(best) or ("+%.3f"):format((best - bestLead) / 1000)
+        else row.gap = "NO TIME" end
+      end
+      if dr and (dr.dsq or G.black[i]) then row.pen = "DSQ"
+      elseif dr and (dr.timePenaltyS or 0) > 0 then row.pen = ("+%d s"):format(dr.timePenaltyS) end
+      rows[#rows + 1] = row
+    end
+    local title = (sess and CX.get(sess, "name", nil) or G.kind or "session"):upper()
+    v.board = { title = title, sub = r.lapText, rows = rows }
+  end
   -- the start gantry (NCR App.6: the red lights come on together and go out together), until 3 s after lights out
   if G.kind == "race" and SET.get("standingStart") then
     local sv = G.startView
@@ -2165,6 +2204,7 @@ function script.rcWinRecord() hudWindow(HP.record) end
 function script.rcWinPitBoard() hudWindow(HP.pitBoard) end
 function script.rcWinResults() hudWindow(HP.results) end
 function script.rcWinStart() hudWindow(HP.start) end
+function script.rcWinLeaderboard() hudWindow(HP.leaderboard) end
 
 -- Settings window ---------------------------------------------------------------------------
 local function radio(label, key, value)
@@ -2236,6 +2276,10 @@ script.rcSettings = A2.window("Settings", VERSION, function(dt)
       radio("Code 60 (NCR App.8 Art.3): only if the event names it", "neutralisation", "code60")
       radio("Full Course Yellow (NCR App.8 Art.4): only if the event names it; escalates to the SC", "neutralisation", "fcy")
       ui.textWrapped("Select before starting a meeting. Code 60 meetings omit the physical Safety Car.")
+      A2.section("Safety Car")
+      radio("Automatic: the XF Sportbrake if installed, otherwise the BMW 1M", "scCarModel", "auto")
+      for _, c in ipairs(SCC.CARS) do radio(c.name, "scCarModel", c.model) end
+      ui.textWrapped("A car that isn't installed falls back to the BMW 1M, so there's always a Safety Car. Applies from the next relaunch.")
       A2.section("Track limits (NCR Ch.12 App.7 1.6 / 1.11)")
       slider("Wheels beyond the kerb for a breach", "trackLimitWheels", 1, 4, "%.0f", true)
       ui.textWrapped("NCR: any part of any tyre beyond the kerb's outer edge = 1. Kerbs never count.")

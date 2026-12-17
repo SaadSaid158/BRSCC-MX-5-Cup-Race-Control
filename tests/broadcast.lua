@@ -71,7 +71,7 @@ end
 
 local panels = {
   flags = "Flags", messages = "Messages", strip = "Lap & sectors", record = "Track limits & penalties",
-  timing = "Timing", pitBoard = "Pit board", results = "Results", start = "Start lights"
+  timing = "Timing", pitBoard = "Pit board", results = "Results", start = "Start lights", leaderboard = "Leaderboard"
 }
 for _, screen in ipairs({ {1280, 720}, {1600, 900}, {2240, 1400}, {3440, 1440} }) do
   for _, scale in ipairs({0.6, 1, 1.25, 1.5}) do
@@ -97,10 +97,23 @@ for _, screen in ipairs({ {1280, 720}, {1600, 900}, {2240, 1400}, {3440, 1440} }
     end
     assert(render("record", v):find("DRIVE-THROUGH / 1 LAP LEFT", 1, true))
     assert(render("timing", v):find("158", 1, true))
+    -- the Leaderboard: a full 32-car field still fits beside the other windows; DSQ and pit shown
+    local rows = {}
+    for k = 1, 32 do rows[k] = { id = k, pos = k, no = tostring(100 + k), name = "DRIVER " .. k, gap = "+0.500", me = k == 25 } end
+    rows[3].pen, rows[7].pit, rows[7].gap = "DSQ", true, "PIT"
+    v.board = { title = "RACE 2", sub = "LAP 15 / 24", rows = rows }
+    local lt, lw, lh = render("leaderboard", v)
+    assert(lt:find("DRIVER 32", 1, true) and lt:find("DSQ", 1, true) and lt:find("PIT", 1, true))
+    local lp = layout["BRSCC Leaderboard"]
+    local tp = layout["BRSCC Timing"]
+    assert(lp[2] + lh <= tp[2], ("leaderboard runs into Timing at %dx%d scale %.2f"):format(W, Y, scale))
+    v.board = nil
     assert(render("strip", v):find("1:29.013", 1, true))
     v.mode, v.pitBoard = "race", {l1 = "P1", l3 = "L9"}
     assert(render("pitBoard", v):find("L9", 1, true))
-    for _, key in ipairs({"messages", "timing", "strip", "record"}) do assert(P[key](v, false) == nil) end
+    v.board = { title = "RACE", rows = { { id = 1, pos = 1, name = "X" } } }
+    for _, key in ipairs({"messages", "timing", "strip", "record", "leaderboard"}) do assert(P[key](v, false) == nil) end
+    v.board = nil
     v.globalFlag = { lamps = {"yellow","sc"}, title = "SAFETY CAR IN THIS LAP", inLap = true }
     assert(render("flags", v):find("SAFETY CAR IN THIS LAP", 1, true))
     v.globalFlag = { lamps = {"bw"}, number = "158", title = "BLACK / WHITE" }
@@ -116,3 +129,38 @@ local seen
 local window = A.window("Clerk of the Course", "test", function() seen = pushes; error("test cleanup") end)
 assert(not pcall(window) and seen == 3 and pushes == 0)
 print("Broadcast layout, content and style checks passed at 16 screen/scale combinations")
+
+-- Leaderboard: a car that gains a place slides up over 0.45 s (green arrow), the one it passed slides down (red);
+-- Reduce Motion puts them in their new rows at once
+do
+  local ys
+  ui.dwriteDrawText = function(t, size, pos, colour) if colour.mult > 0.01 then ys[t] = pos.y end end
+  local greens, reds
+  ui.drawTriangleFilled = function(a, b, c, col)
+    if col.g > 0.6 and col.r < 0.3 then greens = greens + 1 elseif col.r > 0.9 and col.g < 0.3 then reds = reds + 1 end
+  end
+  local function frame(rows, t, motion)
+    ys, greens, reds = {}, 0, 0
+    H.ctx, H.motion, H.alpha, H.oy, H.now = {}, motion, 1, 0, t
+    P.leaderboard({ scale = 1, mode = "practice", board = { title = "RACE 1", rows = rows } }, false)
+    return ys
+  end
+  local A1 = { id = 1, pos = 1, name = "ALPHA", gap = "LEADER" }
+  local B2 = { id = 2, pos = 2, name = "BRAVO", gap = "+0.500" }
+  local before = frame({ A1, B2 }, 10, true)
+  local rowGap = before["BRAVO"] - before["ALPHA"]
+  assert(rowGap > 0)
+  local swapped = { { id = 2, pos = 1, name = "BRAVO", gap = "LEADER" }, { id = 1, pos = 2, name = "ALPHA", gap = "+0.100" } }
+  frame(swapped, 10.0, true)                       -- the swap is seen here, the slide starts
+  local mid = frame(swapped, 10.2, true)
+  assert(mid["BRAVO"] < before["BRAVO"] and mid["BRAVO"] > before["ALPHA"], "BRAVO not sliding up mid-way")
+  assert(mid["ALPHA"] > before["ALPHA"] and mid["ALPHA"] < before["BRAVO"], "ALPHA not sliding down mid-way")
+  assert(greens >= 1 and reds >= 1, "no gained / lost arrows")
+  local done = frame(swapped, 10.5, true)
+  assert(math.abs(done["BRAVO"] - before["ALPHA"]) < 0.01 and math.abs(done["ALPHA"] - before["BRAVO"]) < 0.01, "slide not finished")
+  P.resetMotion()
+  frame({ A1, B2 }, 20, false)
+  local snap = frame(swapped, 20.1, false)
+  assert(math.abs(snap["BRAVO"] - before["ALPHA"]) < 0.01, "Reduce Motion should not slide")
+  print("Leaderboard slide and arrows checked; Reduce Motion snaps")
+end
