@@ -133,6 +133,8 @@ function M.pitGuard(i, car, ctx)
   local msg = nil
   -- Fuel: a real car starts with enough for the race. Only top up if AC under-fuelled the AI.
   local fpl = CX.get(car, "fuelPerLap", 0)            -- not in every CSP version: compat.lua
+  -- AC's figure is 0 until the car has done a lap: use the track-length estimate until then (R.aiFallbackFuelLPerKm)
+  if fpl <= 0 then fpl = ctx.fallbackFpl or 0 end
   local maxFuel, fuel = CX.get(car, "maxFuel", 0), CX.get(car, "fuel", 0)
   if fpl > 0 and maxFuel > 0 and ctx.lapsLeft then
     local need = fpl * (ctx.lapsLeft + 1.5)

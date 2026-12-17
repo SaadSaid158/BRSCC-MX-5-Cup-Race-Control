@@ -1,6 +1,18 @@
 # Handoff: BRSCC MX-5 Cup Race Control
 
-**Last updated:** 2026-12-17 (local v0.6.6-rc4).
+**Last updated:** 2026-12-17 (local v0.6.6-rc5).
+
+### 2026-12-17 | v0.6.6-rc5 | Timed-race fuel, one-click HUD, clear road
+
+- **Fuel (release blocker, seen in-game at Snetterton):** in a timed race AC starts the AI on about 1 L and reports
+  `fuelPerLap` as 0 until a lap is done, so the top-up never ran and the whole field ran dry into the pit lane on
+  lap 2. `ai.pitGuard` now uses a track-length estimate until AC's own figure arrives (`R.aiFallbackFuelLPerKm` =
+  0.2, OURS, deliberately generous). Sim test 6c.
+- **Settings > Display > "Open and arrange all BRSCC panels"** now opens every BRSCC HUD panel as well as placing
+  it (`acc:setVisible`). The first-launch auto-layout still only places panels and never reopens one the driver
+  closed. Seen working in-game.
+- **Results only once your session is over** (you took the flag, the session ended, or it's recorded), in both
+  modes. While you race, the Leaderboard has the live order and the middle of the road stays clear. Seen in-game.
 
 ### 2026-12-17 | v0.6.6-rc4 | Leaderboard window, Safety Car choice
 

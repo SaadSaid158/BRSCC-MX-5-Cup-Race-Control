@@ -326,6 +326,10 @@ R.aiYellow = {
 -- AI pitting (OURS). BRSCC MX-5 races are sprints with no scheduled stops; AC/mod AI pitting
 -- (fuel estimate, other apps) emptied the field in the v0.1.0 test. In races, AI pit only for RC.
 R.aiPitGuard = true
+-- OURS: AC reports fuelPerLap as 0 until a car has done a lap, and in a timed race it starts the AI on ~1 L (seen
+-- 2026-12-17 at Snetterton: the whole field ran dry into the pit lane on lap 2). Until AC's own figure arrives, the
+-- top-up uses this deliberately generous estimate (an NA MX-5 racing uses roughly 0.12 L/km).
+R.aiFallbackFuelLPerKm = 0.2
 -- v0.1.1 overrode AC's race flag (Caution) for the player's HUD. 4 of 6 unexplained AI pit stops
 -- started under that override, so it's off until proven player-only. Our HUD shows the flags.
 R.useACFlagOverride = false

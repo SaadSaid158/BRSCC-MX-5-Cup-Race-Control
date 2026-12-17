@@ -46,7 +46,7 @@ local scnRelease      -- likewise
 local clerkPanel      -- the Race Control window's Clerk calls
 local clerkAct        -- voids the session (any Clerk call or test scenario)
 
-local VERSION = "0.6.6-rc4"
+local VERSION = "0.6.6-rc5"
 SET.load()
 local sim = ac.getSim()
 local G = nil
@@ -1741,6 +1741,7 @@ update = function(dt)
             lapsLeft = math.ceil((sim.sessionTimeLeft or 0) / 1000 / math.max(60, CX.get(car, "bestLapTimeMs", 0) / 1000)) + 1
           end
           local msg = AI.pitGuard(i, car, { lapsLeft = lapsLeft, rcWantsPit = #d.pending > 0 or (G.scn and G.scn.pit[i]) or false,
+            fallbackFpl = (sim.trackLengthM or 0) / 1000 * R.aiFallbackFuelLPerKm,
             now = sim.currentSessionTime / 1000, dt = dt })
           if msg then say(("%s: %s"):format(name(i), msg)) end
         end
@@ -2065,7 +2066,10 @@ local function buildView()
   -- driver's record
   local tlText, severe = trackLimitsText(d, me)
   if not G.resultsAt or now - G.resultsAt > 0.5 then G.resultsCache, G.resultsAt = resultsView(), now end   -- 2 Hz
-  if v.mode ~= "race" or G.reportWritten or G.meetingRecorded then v.results = G.resultsCache end
+  -- the classification once your session is over (you took the flag, or the session ended), in both modes; while
+  -- you're racing the Leaderboard has the live order, so the middle of the road stays clear (A2)
+  local over = G.finishedAt or sim.isSessionFinished or G.reportWritten or G.meetingRecorded
+  if over then v.results = G.resultsCache end
   v.record = { tl = d.trackLimits, tlText = tlText, tlSevere = severe, timePen = d.timePenaltyS, dsq = d.dsq or G.black[0] }
   if pend then
     v.record.stopGo = pend.kind == "stop_go"
@@ -2172,7 +2176,7 @@ local function hudWindow(draw)
   end
 end
 -- Place new windows and explicit resets only. CSP retains individual placements.
-applyLayout = function(force)
+applyLayout = function(force, show)
   local ui_ = 1
   pcall(function() ui_ = ac.getUI().uiScale or 1 end)
   if ui_ <= 0 then ui_ = 1 end
@@ -2191,6 +2195,9 @@ applyLayout = function(force)
     local spot, acc = LAYOUT[win.title], ac.accessAppWindow(win.name)
     if acc and acc:valid() then
       acc:move(vec2(spot[1],spot[2]))
+      -- the button also opens every BRSCC panel (each hides itself when it has nothing to show, and Race mode
+      -- keeps Timing and the Leaderboard hidden), so one click gives the whole HUD
+      if show and acc.setVisible then pcall(function() acc:setVisible(true) end) end
     end
   end
   return #ours
@@ -2248,11 +2255,11 @@ script.rcSettings = A2.window("Settings", VERSION, function(dt)
       if ui.button(previewAt and "Previewing every signal..." or "Preview every signal (flags, boards, start lights; ~50 s)") then
         previewAt = G and G.clock or 0
       end
-      if ui.button("Apply Broadcast A2 layout") then
+      if ui.button("Open and arrange all BRSCC panels (Broadcast A2 layout)") then
         viewCache = nil
-        CX.guard("layout", applyLayout, true)
+        CX.guard("layout", applyLayout, true, true)
       end
-      ui.textWrapped("Repositions your BRSCC windows. Timing shows position and gaps on the left. Lap & sectors shows lap times and marshal posts on the right.")
+      ui.textWrapped("Opens every BRSCC panel and puts it in place: flags and messages top centre, start lights and the leaderboard on the left, timing bottom left, lap & sectors bottom right, track limits and the pit board top right. Panels with nothing to show stay out of sight.")
       if ui.checkbox("Arrange panels: show every panel with sample content", arrange) then arrange = not arrange end
       check("Reduce motion (no animations: boards, flags and numbers change instantly)", "reduceMotion")
       A2.section("Between sessions")

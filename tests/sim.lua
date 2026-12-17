@@ -86,7 +86,8 @@ _G.ac = {
     return t
   end,
   accessAppWindow = function(n)
-    return { valid = function() return true end, move = function(self, p) rec("move", n, p.x, p.y); return self end }
+    return { valid = function() return true end, move = function(self, p) rec("move", n, p.x, p.y); return self end,
+      setVisible = function(self, v) rec("show", n, v); return self end }
   end,
   onCarCollision = function(_, f) _G.COLLIDE = f end,
 }
@@ -404,6 +405,10 @@ end
 check("unscheduled AI pit request cancelled", cancelled)
 check("under-fuelled AI topped up to enough to finish (laps left + 1.5)", fuelled and cars[6].fuel >= 1.8, cars[6].fuel)
 cars[6].isRequestingPitStop = false
+-- 6c. a timed race starts the AI on ~1 L, and AC says 0 L/lap until a lap is done: topped up from the track length
+cars[7].fuel = 0.1; cars[7].fuelPerLap = 0; cars[7].maxFuel = 45
+tick(4)
+check("AI short of fuel with no consumption figure yet still topped up (track-length estimate)", cars[7].fuel > 0.6, cars[7].fuel)
 end
 -- drive-through served -> request switched OFF again (v0.1.1 left it on)
 local off4 = false
@@ -478,6 +483,14 @@ do
   check("layout: our panels placed once on first launch", moves == 3, moves)
   check("layout: other apps left alone", not other)
   check("layout: remembered", require("settings").get("layoutApplied") == true)
+  local shown0 = 0
+  for _, c in ipairs(calls) do if c[1] == "show" then shown0 = shown0 + 1 end end
+  check("layout: first launch only places panels, never opens ones the driver closed", shown0 == 0, shown0)
+  _G.press = "Open and arrange all BRSCC panels (Broadcast A2 layout)"
+  pcall(script.rcSettings, 0)
+  local shown, otherShown = 0, false
+  for _, c in ipairs(calls) do if c[1] == "show" then shown = shown + 1; if c[2] == "some_other_app" then otherShown = true end end end
+  check("layout: the button opens every BRSCC panel and places it", shown == 3 and not otherShown, shown)
 end
 
 -- 8. a full meeting (M1): start it, qualify, relaunch, race 1, continue to race 2.
