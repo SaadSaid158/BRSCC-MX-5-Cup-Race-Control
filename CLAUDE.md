@@ -2,6 +2,11 @@
 
 Read `docs/HANDOFF.md` first; it has the full project state. Then read `docs/ROADMAP.md`.
 
+## Roles
+Saad decides what the project is. **Claude is project lead** (Saad, 17 December 2026): Claude sets the work, reviews
+every change and owns the conventions. Codex works to Claude's briefs and doesn't introduce new conventions, schemes
+or process (`AGENTS.md`).
+
 ## The project
 A CSP Lua app for Assetto Corsa that runs offline races as realistic **BRSCC Mazda MX-5 Championship** rounds. The user is training for the real championship, so **realism is the top priority**.
 - Every rule value lives in `src/brscc_race_control/rules.lua`, with its 2026 regs / Motorsport UK NCR reference.
@@ -43,7 +48,8 @@ luajit tests/broadcast.lua
 luajit tests/staging.lua
 ```
 - All five must pass.
-- Bump `VERSION` in both `manifest.ini` and `brscc_race_control.lua`.
+- Bump `VERSION` in both `manifest.ini` and `brscc_race_control.lua`: plain `X.Y.Z`, the patch number for every shipped
+  change (0.6.7, 0.6.8 ...). Never a `-rc`/`-beta` suffix. v1.0.0 follows Saad's full-season test.
 - Run `scripts/package.sh` to build `dist/*-install.zip`.
 - CI runs the same checks. Pushing a tag `vX.Y.Z` makes Actions publish a release with the zip attached.
 

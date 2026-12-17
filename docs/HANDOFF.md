@@ -1,6 +1,16 @@
 # Handoff: BRSCC MX-5 Cup Race Control
 
-**Last updated:** 2026-12-17 (local v0.6.6-rc8).
+**Last updated:** 2026-12-17 (v0.6.6).
+
+### 2026-12-17 | v0.6.6 | Versioning back to plain numbers; Claude is project lead
+
+- **v0.6.6** is everything since 0.6.5: Codex's RC1 (results, red flags, SC staging), Broadcast A2, the
+  Leaderboard, the SC choice, deploy-before-ready, the timed-race fuel fix and the Show everything button. The
+  `-rcN` labels used along the way (rc1 to rc8) are retired.
+- **Versioning (Saad, 2026-12-17):** plain `X.Y.Z`. Every shipped change bumps the patch number (0.6.7, 0.6.8 ...).
+  No `-rc`, `-beta` or other suffixes. v1.0.0 is the release after Saad's full-season test.
+- **Saad has made Claude project lead.** Codex works to Claude's briefs and doesn't introduce new conventions,
+  schemes or process (see AGENTS.md).
 
 ### 2026-12-17 | v0.6.6-rc8 | "Show everything" back
 
