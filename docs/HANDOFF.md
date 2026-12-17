@@ -1,11 +1,23 @@
 # Handoff: BRSCC MX-5 Cup Race Control
 
-**Last updated:** 2026-12-17 (local v0.6.6-rc7).
+**Last updated:** 2026-12-17 (local v0.6.6-rc8).
 
-### 2026-12-17 | v0.6.6-rc7 | "Show everything" removed
+### 2026-12-17 | v0.6.6-rc8 | "Show everything" back
 
-- rc6's developer "Show everything" button (and `windowpack.lua`) is gone: Saad has arranged his own layout. It was
-  a one-off setup tool. Settings > Display keeps "Open and arrange all BRSCC panels" and "Arrange panels".
+- rc7 removed the developer "Show everything" button by mistake (Saad meant: switch off what it was showing on his
+  screen, not delete it). Restored as in rc6. To get the normal view back after using it: untick Arrange panels and
+  close the four menus; window positions stay where they are.
+
+### 2026-12-17 | v0.6.6-rc6 | Show everything (developer view)
+
+- Settings > Display > **"Show everything: open every window and arrange all apps (developer)"** turns on
+  developer mode and sample content, opens every BRSCC window (the four menus too), puts our HUD panels in their A2
+  spots, and 0.6 s later (once new windows have sized themselves) arranges **every other open app window**: Kunos,
+  Python and CSP apps alike. Nothing is closed.
+- `windowpack.lua` (pure, tested): menus are tiled in the centre area (`M.MENUS`), driving apps go round the edges,
+  edges first, keeping the road area clear (`M.ROAD`), never overlapping (14 px gap, OURS: some Kunos apps draw
+  outside their reported size). A full screen reports the windows it couldn't fit instead of dropping them.
+- Seen in-game at 2240x1400: 9 BRSCC panels and 18 other windows, all placed with no overlaps.
 
 ### 2026-12-17 | v0.6.6-rc5 | Timed-race fuel, one-click HUD, clear road
 

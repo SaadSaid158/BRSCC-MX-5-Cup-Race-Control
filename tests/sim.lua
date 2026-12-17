@@ -79,8 +79,10 @@ _G.ac = {
   tryToStart = function(instant) TRYSTART = (TRYSTART or 0) + 1; return true end,
   getAppWindows = function()
     local t = {}
-    for _, n in ipairs({ "BRSCC Flags", "BRSCC Timing", "BRSCC Results", "Some Other App" }) do
-      t[#t + 1] = { name = n:lower():gsub(" ", "_"), title = n, size = { x = 300, y = 120 },
+    local list = { "BRSCC Flags", "BRSCC Timing", "BRSCC Results", "Some Other App" }
+    if SHOW_ALL_APPS then for _, n in ipairs({ "Realtime", "Track Description", "BRSCC Race Control - Settings", "BRSCC Clerk of the Course" }) do list[#list + 1] = n end end
+    for _, n in ipairs(list) do
+      t[#t + 1] = { name = n:lower():gsub(" ", "_"), title = n, size = { x = 300, y = 120 }, visible = true,
         position = LAYOUT_MOVED and { x = #t * 100, y = 0 } or { x = 0, y = 0 } }   -- untouched: all stacked
     end
     return t
@@ -491,6 +493,29 @@ do
   local shown, otherShown = 0, false
   for _, c in ipairs(calls) do if c[1] == "show" then shown = shown + 1; if c[2] == "some_other_app" then otherShown = true end end end
   check("layout: the button opens every BRSCC panel and places it", shown == 3 and not otherShown, shown)
+end
+
+-- 7c. Show everything (developer): every BRSCC window opened, then every other open app arranged round our panels
+do
+  SHOW_ALL_APPS = true
+  local c0 = #calls
+  _G.press = "Show everything: open every window and arrange all apps (developer)"
+  pcall(script.rcSettings, 0)
+  local function since(kind, who)
+    local n = 0
+    for k = c0 + 1, #calls do local c = calls[k]; if c[1] == kind and (not who or c[2] == who) then n = n + 1 end end
+    return n
+  end
+  check("show everything: control windows opened", since("show", "brscc_race_control_-_settings") == 1 and since("show", "brscc_clerk_of_the_course") == 1)
+  check("show everything: other apps not moved before they've sized themselves", since("move", "realtime") == 0)
+  tick(math.ceil(1 / dt))                          -- the UI clock moves on
+  pcall(script.rcSettings, 0)
+  check("show everything: other apps arranged, none closed", since("move", "realtime") == 1 and since("move", "track_description") == 1
+    and since("show", "realtime") == 0, since("move", "realtime"))
+  check("show everything: developer mode on", require("settings").get("developer") == true)
+  SHOW_ALL_APPS = false
+  _G.tickBox = "Arrange panels: show every panel with sample content"; pcall(script.rcSettings, 0)   -- untick it again
+  require("settings").set("developer", false)
 end
 
 -- 8. a full meeting (M1): start it, qualify, relaunch, race 1, continue to race 2.
