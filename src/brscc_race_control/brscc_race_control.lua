@@ -28,6 +28,7 @@ local TZ = require("tlzones")
 local BR = require("briefing")
 local LP = require("lightpanels")
 local SCC = require("sccar")
+local WPK = require("windowpack")
 local RSC = require("rc_safetycar")
 local RRF = require("rc_redflag")
 local HC = require("hud_common")
@@ -46,7 +47,7 @@ local scnRelease      -- likewise
 local clerkPanel      -- the Race Control window's Clerk calls
 local clerkAct        -- voids the session (any Clerk call or test scenario)
 
-local VERSION = "0.6.6-rc5"
+local VERSION = "0.6.6-rc6"
 SET.load()
 local sim = ac.getSim()
 local G = nil
@@ -2203,6 +2204,64 @@ applyLayout = function(force, show)
   return #ours
 end
 
+-- "Show everything" (Settings > Display): every BRSCC window open, sample content in every panel, our HUD panels in
+-- their A2 spots and every other open app window (Kunos, Python, CSP apps) packed tidily round them, the road clear.
+-- Nothing is closed. The pack waits a moment so the newly opened windows have sized themselves to their content.
+local CONTROL_WINDOWS = { "BRSCC Race Control - Settings", "BRSCC Race Control", "BRSCC Clerk of the Course", "BRSCC Championship" }
+local packAt
+local function uiNow()
+  local ok, t = pcall(function() return ui.time() end)
+  if ok and type(t) == "number" then return t end
+  return os.preciseClock and os.preciseClock() or os.clock()
+end
+local function showEverything()
+  arrange = true
+  SET.set("developer", true)
+  applyLayout(true, true)
+  for _, win in ipairs(ac.getAppWindows() or {}) do
+    for _, t in ipairs(CONTROL_WINDOWS) do
+      if win.title == t then
+        local acc = ac.accessAppWindow(win.name)
+        if acc and acc:valid() and acc.setVisible then pcall(function() acc:setVisible(true) end) end
+      end
+    end
+  end
+  packAt = uiNow() + 0.6
+end
+local function packEverything()
+  local ui_ = 1
+  pcall(function() ui_ = ac.getUI().uiScale or 1 end)
+  if ui_ <= 0 then ui_ = 1 end
+  local W, H = CX.get(sim, "windowWidth", 1920) / ui_, CX.get(sim, "windowHeight", 1080) / ui_
+  local LAYOUT = A2.layout(W, H, SET.get("hudScale"))
+  local fixed, others, names = {}, {}, {}
+  for _, win in ipairs(ac.getAppWindows() or {}) do
+    local sz = win.size
+    if win.visible and sz and sz.x > 1 and sz.y > 1 then
+      local w, h = sz.x / ui_, sz.y / ui_
+      local spot = LAYOUT[win.title]
+      if spot then fixed[#fixed + 1] = { name = win.name, x = spot[1], y = spot[2], w = w, h = h }
+      else
+        local menu = false
+        for _, t in ipairs(CONTROL_WINDOWS) do if win.title == t then menu = true end end
+        others[#others + 1] = { name = win.name, w = w, h = h, zone = menu and "centre" or nil }
+        names[win.name] = win.title
+      end
+    end
+  end
+  local pos, crowded = WPK.pack(others, fixed, W, H)
+  local moved = 0
+  for name, p in pairs(pos) do
+    local acc = ac.accessAppWindow(name)
+    if acc and acc:valid() then acc:move(vec2(p[1], p[2])); moved = moved + 1 end
+  end
+  local msg = ("Show everything: %d BRSCC panels in place, %d other windows arranged"):format(#fixed, moved)
+  if #crowded > 0 then msg = msg .. (" (%d couldn't fit without overlapping)"):format(#crowded) end
+  ac.log("BRSCC RC: " .. msg)
+  return msg
+end
+local packNote
+
 function script.rcWinFlags() hudWindow(HP.flags) end
 function script.rcWinStrip() hudWindow(HP.strip) end
 function script.rcWinMessages() hudWindow(HP.messages) end
@@ -2261,6 +2320,10 @@ script.rcSettings = A2.window("Settings", VERSION, function(dt)
       end
       ui.textWrapped("Opens every BRSCC panel and puts it in place: flags and messages top centre, start lights and the leaderboard on the left, timing bottom left, lap & sectors bottom right, track limits and the pit board top right. Panels with nothing to show stay out of sight.")
       if ui.checkbox("Arrange panels: show every panel with sample content", arrange) then arrange = not arrange end
+      if ui.button("Show everything: open every window and arrange all apps (developer)") then CX.guard("showAll", showEverything) end
+      if packAt and uiNow() >= packAt then packAt = nil; CX.guard("packAll", function() packNote = packEverything() end) end
+      ui.textWrapped(packNote or ("Turns on developer mode and sample content, opens every BRSCC window, puts our panels in " ..
+        "their A2 spots and arranges every other open app around them with the road kept clear. Nothing is closed."))
       check("Reduce motion (no animations: boards, flags and numbers change instantly)", "reduceMotion")
       A2.section("Between sessions")
       check("Straight to the car after race control relaunches AC (off: AC's setup screen, press Drive yourself)", "autoStart")

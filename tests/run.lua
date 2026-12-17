@@ -1142,5 +1142,48 @@ do
   eq("SC car: an older saved setting (a plain model) still works", SCC.pick("bmw_1m", have("bmw_1m")), "bmw_1m")
 end
 
+-- tidy every open app window (windowpack.lua): no overlaps, our panels untouched, the road kept clear --------
+do
+  local WP = require("windowpack")
+  local W, H = 1920, 1080
+  local fixed = { { name = "BRSCC Flags", x = 650, y = 37, w = 620, h = 108 }, { name = "BRSCC Timing", x = 40, y = 859, w = 322, h = 184 } }
+  local wins = {}
+  for k = 1, 12 do wins[#wins + 1] = { name = "app" .. k, w = 150 + (k * 37) % 200, h = 90 + (k * 53) % 260 } end
+  local pos, crowded = WP.pack(wins, fixed, W, H)
+  local rects = {}
+  for _, f in ipairs(fixed) do rects[#rects + 1] = { f.x, f.y, f.x + f.w, f.y + f.h, f.name } end
+  local inRoad, offScreen = 0, 0
+  for _, w in ipairs(wins) do
+    local p = pos[w.name]
+    local r = { p[1], p[2], p[1] + w.w, p[2] + w.h, w.name }
+    if r[1] < 0 or r[2] < 0 or r[3] > W or r[4] > H then offScreen = offScreen + 1 end
+    if r[1] < 0.75 * W and r[3] > 0.25 * W and r[2] < 0.88 * H and r[4] > 0.27 * H then inRoad = inRoad + 1 end
+    rects[#rects + 1] = r
+  end
+  local clash
+  for i = 1, #rects do for j = i + 1, #rects do
+    local a, b = rects[i], rects[j]
+    if a[1] < b[3] and b[1] < a[3] and a[2] < b[4] and b[2] < a[4] then clash = a[5] .. " / " .. b[5] end
+  end end
+  eq("window pack: 12 other apps, none overlapping each other or our panels", clash, nil)
+  eq("window pack: all on screen", offScreen, 0)
+  eq("window pack: the road ahead stays clear when there's room", inRoad, 0)
+  eq("window pack: nothing crowded", #crowded, 0)
+  local again = WP.pack(wins, fixed, W, H)
+  eq("window pack: the same windows always land in the same places", again.app3[1] .. "," .. again.app3[2], pos.app3[1] .. "," .. pos.app3[2])
+  local many = {}
+  for k = 1, 60 do many[#many + 1] = { name = "m" .. k, w = 400, h = 300 } end
+  local _, crowd = WP.pack(many, {}, W, H)
+  eq("window pack: far too many windows are reported as crowded, not lost", #crowd > 0, true)
+  -- menus go in the centre, tiled; the driving apps stay out of it
+  local mix = { { name = "Settings", w = 560, h = 500, zone = "centre" }, { name = "Race Control", w = 540, h = 420, zone = "centre" },
+    { name = "Essentials", w = 520, h = 110 }, { name = "Delta", w = 240, h = 110 } }
+  local mp = WP.pack(mix, fixed, W, H)
+  local function inCentre(n, w, h) local q = mp[n]; return q[1] >= 0.15 * W and q[1] + w <= 0.85 * W and q[2] >= 0.16 * H end
+  eq("window pack: menus tiled in the centre", inCentre("Settings", 560, 500) and inCentre("Race Control", 540, 420), true)
+  eq("window pack: menus side by side, not on top of each other", math.abs(mp.Settings[1] - mp["Race Control"][1]) >= 560, true)
+  eq("window pack: driving apps kept out of the centre", inCentre("Essentials", 520, 110) or inCentre("Delta", 240, 110), false)
+end
+
 print(("%d passed, %d failed"):format(pass, fail))
 os.exit(fail == 0 and 0 or 1)
