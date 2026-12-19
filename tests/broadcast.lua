@@ -44,6 +44,67 @@ print('Broadcast transition checks passed at four scales')
 -- Geometry is measured in each movable window's own space. Long driver names
 -- may elide, but a sanction, car number or signal must never disappear.
 local A = require("hud_broadcast")
+-- A burst at one post must not bury the player's investigation or keep restarting the blade.
+do
+  local g = { clock = 0 }
+  local function post(t, text, player, illegal, signal)
+    g.clock = t
+    A.postMessage(g, text, player, illegal, signal)
+    return A.message(g)
+  end
+  local function at(t) g.clock = t; return A.message(g) end
+  local first = post(0, "Under investigation", true)
+  for i = 1, 5 do
+    local msg = post(i <= 2 and 0 or i * 0.04, "Stopped car " .. i, false, false, "yellow")
+    assert(msg.text == first.text and msg.id == first.id)
+  end
+  local penalty = post(0.3, "+5 s", true, true)
+  assert(penalty.text == "+5 s" and penalty.col == H.C.amber and penalty.id == first.id)
+  assert(post(0.3, "AI penalty", false, true).text == "+5 s")
+  assert(at(8.29).text == "+5 s")
+  -- news about others waited behind the driver's notice (the newest replaced the yellows) and now gets its 8 s
+  local held = at(8.31)
+  assert(held and held.text == "AI penalty" and held.id == first.id, "news lost behind a driver notice")
+  assert(at(16.3).text == "AI penalty" and not at(16.32))
+  -- a second driver notice keeps the news waiting behind it
+  do
+    local h = { clock = 0 }
+    local function hp(t, ...) h.clock = t; A.postMessage(h, ...); return A.message(h) end
+    hp(0, "Notice A", true); hp(1, "Other car", false); hp(2, "Notice B", true)
+    h.clock = 9.9; assert(A.message(h).text == "Notice B")
+    h.clock = 10.1; assert(A.message(h).text == "Other car", "second notice dropped waiting news")
+    -- stale news (over 16 s old) is not shown
+    hp(20, "Notice C", true); hp(20.5, "Old news", false)
+    for t = 27, 37 do hp(t, "Notice " .. t, true) end
+    h.clock = 45.1; assert(not A.message(h), "stale news shown")
+  end
+  local a = post(10, "One")
+  for i = 1, 100 do assert(post(10 + i / 100, "Car " .. i).text == "One") end
+  local nextMsg = at(12.51)
+  assert(nextMsg.text == "Car 100" and nextMsg.id == a.id)
+  assert(not at(19), "delayed news must expire eight seconds after the event")
+  local b = post(20, "One")
+  assert(b.id ~= a.id)
+  assert(post(20.1, "One").age > 0, "duplicate restarted the clock")
+  assert(post(20.2, "Yellow", false, false, "yellow").text == "Yellow")
+  post(20.3, "Another incident", false, false, "yellow")
+  assert(post(20.4, "Clear", false, false, "green").text == "Clear")
+  assert(at(23).text == "Clear", "superseded yellow replayed")
+  assert(not A.message({ clock = 0 }))
+  -- New player messages faster than the intro must not keep it blank.
+  H.resetMotion()
+  H.motion = true
+  local live = { clock = 0 }
+  for i = 0, 20 do
+    live.clock = i / 10
+    A.postMessage(live, "Notice " .. i, true)
+    coords, texts, H.now = {}, {}, live.clock
+    P.messages({scale = 1, mode = "practice", ticker = A.message(live)})
+    if i >= 6 then assert(texts[2] == "Notice " .. i) end
+  end
+  H.resetMotion()
+  print("Broadcast bursts, priority, duplicates and expiry checked")
+end
 local function corners(a, b) point(a); point(b) end
 ui.drawRectFilled, ui.drawRect, ui.drawImage = corners, corners, function(_, a, b) corners(a, b) end
 ui.drawCircleFilled = function(c, r) corners(vec2(c.x - r, c.y - r), vec2(c.x + r, c.y + r)) end
@@ -67,6 +128,29 @@ local function render(key, v, arrange)
       ("%s: %.1f %.1f outside %.1f x %.1f"):format(key, pt.x, pt.y, w, h))
   end
   return table.concat(texts, "|"), w, h
+end
+
+-- Long rulings retain their wording and a uniform type size across all three lines.
+do
+  local ruling = "Incident Driver 12 / Driver 20 (Post 6): racing incident, no further action - side by side, both on the move"
+  local drawText = ui.dwriteDrawText
+  local bodySize, previousBottom
+  ui.dwriteDrawText = function(t, size, pos, colour)
+    if t ~= "RACE CONTROL" then
+      assert(not bodySize or math.abs(size - bodySize) < 0.01)
+      assert(pos.x >= 221 * H.ctx.scale and pos.x + ui.measureDWriteText(t, size).x <= 560 * H.ctx.scale + 0.01)
+      assert(pos.y >= previousBottom)
+      bodySize, previousBottom = size, pos.y + 1.2 * size
+    end
+    drawText(t, size, pos, colour)
+  end
+  for _, s in ipairs({0.6, 1, 1.5, 2}) do
+    bodySize, previousBottom = nil, 0
+    local _, w, h = render("messages", { scale = s, mode = "practice", ticker = { text = ruling } })
+    assert(#texts == 4 and table.concat(texts, " ", 2) == ruling)
+    assert(w == 620 * s and h == 88 * s)
+  end
+  ui.dwriteDrawText = drawText
 end
 
 local panels = {
@@ -130,6 +214,30 @@ local window = A.window("Clerk of the Course", "test", function() seen = pushes;
 assert(not pcall(window) and seen == 3 and pushes == 0)
 print("Broadcast layout, content and style checks passed at 16 screen/scale combinations")
 
+-- During P10 -> P9 the outgoing digits and the field size are visible together.
+do
+  local drawText = ui.dwriteDrawText
+  local right, totalX
+  ui.dwriteDrawText = function(t, size, pos, c)
+    if c.mult > 0.01 then
+      if t:match("^P%d+$") then right = math.max(right, pos.x + ui.measureDWriteText(t, size).x) end
+      if t == "/ 32" then totalX = pos.x end
+    end
+  end
+  ui.pushClipRect, ui.popClipRect = noop, noop
+  for _, s in ipairs({0.6, 1, 1.5, 2}) do
+    H.resetMotion()
+    H.motion, H.alpha, H.oy = true, 1, 0
+    for frame = 0, 20 do
+      H.now, right, totalX = frame / 60, 0, nil
+      P.timing({scale = s, mode = "practice", race = {pos = frame == 0 and 10 or 9, total = 32}})
+      assert(totalX and totalX >= right + 4 * s, "position rolls over the field size")
+    end
+  end
+  ui.dwriteDrawText, ui.pushClipRect, ui.popClipRect = drawText, nil, nil
+  H.resetMotion()
+end
+
 -- Leaderboard: a car that gains a place slides up over 0.45 s (green arrow), the one it passed slides down (red);
 -- Reduce Motion puts them in their new rows at once
 do
@@ -163,4 +271,15 @@ do
   local snap = frame(swapped, 20.1, false)
   assert(math.abs(snap["BRAVO"] - before["ALPHA"]) < 0.01, "Reduce Motion should not slide")
   print("Leaderboard slide and arrows checked; Reduce Motion snaps")
+  -- The change arrow ends at x=23. Two-digit positions must leave a gutter.
+  local previous = ui.dwriteDrawText
+  ui.dwriteDrawText = function(t, size, pos, colour)
+    if t == "10" or t == "11" then assert(pos.x >= 24.99, "leaderboard position on top of arrow") end
+    previous(t, size, pos, colour)
+  end
+  P.resetMotion()
+  frame({ { id = 1, pos = 10, name = "ALPHA" }, { id = 2, pos = 11, name = "BRAVO" } }, 30, true)
+  frame({ { id = 2, pos = 10, name = "BRAVO" }, { id = 1, pos = 11, name = "ALPHA" } }, 30.1, true)
+  assert(greens == 1 and reds == 1)
+  ui.dwriteDrawText = previous
 end

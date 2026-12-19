@@ -47,7 +47,7 @@ local scnRelease      -- likewise
 local clerkPanel      -- the Race Control window's Clerk calls
 local clerkAct        -- voids the session (any Clerk call or test scenario)
 
-local VERSION = "0.6.6"
+local VERSION = "0.6.7"
 SET.load()
 local sim = ac.getSim()
 local G = nil
@@ -134,13 +134,15 @@ local function chime()
   end)
 end
 
-local function say(text, toPlayer, illegal)
+local viewCache, viewAt, viewSession
+local function say(text, toPlayer, illegal, signal)
   G.messages[#G.messages + 1] = { t = sim.currentSessionTime, text = text }
   if #G.messages > 60 then table.remove(G.messages, 1) end
   G.log[#G.log + 1] = "[" .. fmtTime(sim.currentSessionTime) .. "] " .. text
   ac.log("BRSCC RC: " .. text)
   if toPlayer then ac.setMessage("Race Control", text, illegal and "illegal" or nil, 7); chime() end
-  G.ticker = { text = text, t = G.clock or 0, col = illegal and rgbm(1, 0.62, 0.1, 1) or nil }   -- amber: an offence
+  A2.postMessage(G, text, toPlayer, illegal, signal)
+  viewCache = nil   -- same-frame events can arrive while the session clock is paused
 end
 
 -- Marshal posts: a recorded map (map builder) wins; otherwise generated from the track geometry
@@ -1468,9 +1470,9 @@ update = function(dt)
   for _, id in ipairs(fresh) do
     local h = snap[id]
     local post = G.map[S.at(G.map, h.spline)].name
-    say(("Incident: %s stopped/off at %s - yellow flags"):format(name(id), post))
+    say(("Incident: %s stopped/off at %s - yellow flags"):format(name(id), post), false, false, "yellow")
   end
-  if changed and not F.any(G.flags) and not (G.red or SR.isRed(G.sred) or G.scRestricted or G.neutralActive or (G.restartLine and G.restartLine[0])) then say("All sectors clear - green") end
+  if changed and not F.any(G.flags) and not (G.red or SR.isRed(G.sred) or G.scRestricted or G.neutralActive or (G.restartLine and G.restartLine[0])) then say("All sectors clear - green", false, false, "green") end
 
   -- 3. per-car flag level, yellow passes
   local ycars = {}
@@ -1967,8 +1969,7 @@ local function buildView()
   end
   v.strip = { posts = G.map, segs = segs, cars = cars, me = me.splinePosition, postName = post }
 
-  -- race control line (latest message, 8 s)
-  if G.ticker and now - (G.ticker.t or 0) < 8 then v.ticker = { id = G.ticker.t, text = G.ticker.text, col = G.ticker.col, age = now - (G.ticker.t or 0) } end
+  v.ticker = A2.message(G)
 
   -- race info
   local sess = ac.getSession(sim.currentSessionIndex)
@@ -2123,7 +2124,6 @@ end
 -- it, hide it from the app bar and keep it clear of their other apps. The view is built once per
 -- frame and shared.
 local arrange = false            -- show every panel with sample content, to place them (not saved)
-local viewCache, viewAt, viewSession
 local panelState = {}   -- per HUD panel: shown last frame, its last view (for the fade-out)
 local function hudWindow(draw)
   if not G or not G.kind or sim.isOnlineRace or sim.isReplayActive or not ac.getCar(0) then return end

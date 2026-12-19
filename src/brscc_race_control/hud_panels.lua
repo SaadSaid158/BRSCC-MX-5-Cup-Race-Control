@@ -97,19 +97,57 @@ function M.strip(v, arrange)
 end
 
 -- ── race control messages ────────────────────────────────────────────────────────────────
+-- Measure once per notice and scale. Find the shortest line width that keeps
+-- every word within three rows, so long rulings do not get one tiny final row.
+local messageLayout
+local function wrapMessage(text, s, room)
+  if messageLayout and messageLayout.text == text and messageLayout.scale == s then
+    return messageLayout.lines, messageLayout.size
+  end
+  local size, lines = 24 * s, { text }
+  if H.measure(text, size, F.label) > room then
+    size = 20 * s
+    local function wrap(width)
+      local rows, line = {}, ""
+      for word in text:gmatch("%S+") do
+        local candidate = line == "" and word or line .. " " .. word
+        if H.measure(candidate, size, F.label) > width then
+          if line == "" or #rows == 2 or H.measure(word, size, F.label) > width then return end
+          rows[#rows + 1], line = line, word
+        else line = candidate end
+      end
+      rows[#rows + 1] = line
+      return rows
+    end
+    lines = wrap(room)
+    if not lines then
+      local lo, hi = room, H.measure(text, size, F.label)
+      lines = { text }
+      for _ = 1, 8 do
+        local mid = (lo + hi) / 2
+        local rows = wrap(mid)
+        if rows then hi, lines = mid, rows else lo = mid end
+      end
+      size = size * room / hi
+    end
+  end
+  messageLayout = { text = text, scale = s, lines = lines, size = size }
+  return lines, size
+end
+
 function M.messages(v, arrange)
   if v.mode == "race" and not arrange then return end
   local tk = v.ticker or (arrange and DEMO.ticker)
   if not tk then return end
   local s, base = v.scale, H.alpha
-  local tag, size = "RACE CONTROL", 24 * s
+  local tag = "RACE CONTROL"
   local tagW, h, lean = 190 * s, 88 * s, 20 * s
   local span = 600 * s
   local w = span + lean
   -- Stable full-size window. UI time animates entry even while AC is paused.
-  -- A new ticker timestamp also restarts identical consecutive announcements.
+  -- Replacing text in an open banner keeps the blade open.
   local age = H.since("ticker", tk.id or tk.text)
-  local left = 8 - (tk.age or 0)
+  local left = A2.messageLife - (tk.age or 0)
   local function step(delay, duration, tail, close)
     if not H.motion or tk == DEMO.ticker then return 1 end
     return math.min(H.prog(age - delay, duration), H.prog(left - tail, close, H.ease.inout))
@@ -134,23 +172,12 @@ function M.messages(v, arrange)
       H.alpha = base * step(0.29, 0.28, 0.235, 0.17) * (1 - dx / (10 * s))
       H.fit(tag, 23 * s, 113 * s, 29 * s, 140 * s, tk.col and C.black or C.white, F.num, 0.5)
       H.marks(8 * s, 0, h, s, rgbm(1, 1, 1, 0.16))
-      -- Split on words, retaining the original wording, numbers and units.
       local room, x = 339 * s, 221 * s
-      if H.measure(tk.text, size, F.label) <= room then
-        H.text(tk.text, size, x, 28 * s, C.ink, F.label)
-      else
-        local lines, line = {}, ""
-        for word in tk.text:gmatch("%S+") do
-          local nextLine = line == "" and word or line .. " " .. word
-          if line ~= "" and #lines < 2 and H.measure(nextLine, 20 * s, F.label) > room then
-            lines[#lines + 1], line = line, word
-          else line = nextLine end
-        end
-        lines[#lines + 1] = line
-        local top = (84 - #lines * 25) * s / 2
-        for j, txt in ipairs(lines) do
-          H.fit(txt, 20 * s, x, top + (j - 1) * 25 * s, room, j == 1 and C.ink or C.title, F.label)
-        end
+      local lines, size = wrapMessage(tk.text, s, room)
+      local pitch = 25 * s
+      local top = (84 * s - (#lines - 1) * pitch - size * 1.25) / 2
+      for j, txt in ipairs(lines) do
+        H.fit(txt, size, x, top + (j - 1) * pitch, room, j == 1 and C.ink or C.title, F.label)
       end
     end
   end
@@ -189,9 +216,9 @@ function M.timing(v, arrange)
   H.panel(w, h)
   H.rect(0, 0, w, 78 * s, C.stripe)
   local position = "P" .. (r.pos or "-")
-  local labelX = math.min(110 * s, 27 * s + H.measure(position, 52 * s, F.num))
-  H.roll("pos", position, 52 * s, 16 * s, 4 * s, C.white, F.num)
-  H.fit("/ " .. (r.total or "-"), 25 * s, labelX, 31 * s, 47 * s, C.white, F.num)
+  -- Reserve the full Pxx column even while the previous position rolls away.
+  H.roll("pos", position, 52 * s, 16 * s, 4 * s, C.white, F.num, 0, 88 * s)
+  H.fit("/ " .. (r.total or "-"), 25 * s, 110 * s, 31 * s, 47 * s, C.white, F.num)
   H.fit(r.lapText, 25 * s, w - 16 * s, 6 * s, 144 * s, C.white, F.num, 1)
   H.fit((r.subText or ""):upper(), 21 * s, w - 16 * s, 39 * s, 145 * s, C.white, F.label, 1)
   if r.pos then
@@ -511,7 +538,8 @@ function M.leaderboard(v, arrange)
     elseif stripe then H.rect(pad, y, w - 2 * pad, rowH, C.row) end
     local col = r.pit and C.mute or C.ink
     x = pad
-    H.fit(tostring(r.pos or ""), 16 * s, x + cols[1][1] * s - 4 * s, y + 3 * s, cols[1][1] * s - 6 * s, col, F.num, 1)
+    -- Keep the first 13 px clear for the change arrow, including two-digit positions.
+    H.fit(tostring(r.pos or ""), 16 * s, x + cols[1][1] * s - 4 * s, y + 3 * s, cols[1][1] * s - 17 * s, col, F.num, 1)
     -- places gained or lost in the last 2.5 s: a green or red arrow beside the position
     local sl = o.sl
     if H.motion and sl and sl.at > -1e8 and now - sl.at < 2.5 then
@@ -537,5 +565,7 @@ function M.leaderboard(v, arrange)
   return w, h
 end
 
-function M.resetMotion() glide, posPrev, slots, boardKey = {}, nil, {}, nil end
+function M.resetMotion()
+  glide, posPrev, slots, boardKey, messageLayout = {}, nil, {}, nil, nil
+end
 return M

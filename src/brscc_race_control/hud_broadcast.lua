@@ -3,6 +3,57 @@ local H = require("hud_common")
 local C, F = H.C, H.F
 local M = {}
 
+-- OURS: keep one banner open through a burst. Player notices replace it immediately
+-- and keep their eight seconds. Other news gets a reading interval and one pending
+-- slot, never a backlog of instructions. News about other cars waits behind a player
+-- notice and gets its own eight seconds afterwards. The full event log is separate.
+M.messageLife = 8
+local readTime = 2.5
+local function current(g)
+  local m, now = g.ticker, g.clock
+  if not m then return end
+  local pending = g.nextTicker
+  -- a driver notice keeps its full life; other news only gets its reading interval
+  local free = m.player and now - m.t >= M.messageLife or not m.player and now - m.shown >= readTime
+  if pending and free then
+    g.nextTicker = nil
+    -- news held back by a driver notice gets its own eight seconds once shown, unless it has gone stale
+    local fresh = pending.waited and now - pending.t <= 2 * M.messageLife
+      or now - pending.t <= M.messageLife - readTime
+    if fresh then
+      if pending.waited then pending.t = now end
+      pending.shown = now
+      g.ticker, m = pending, pending
+    end
+  end
+  if now - m.t < M.messageLife then return m end
+  g.ticker, g.nextTicker = nil, nil
+end
+
+function M.postMessage(g, text, player, illegal, signal)
+  local m, now = current(g), g.clock
+  local col = illegal and C.amber or nil
+  if m and m.text == text and m.col == col and m.player == player then return end
+  local next = { text = text, t = now, shown = now, player = player, col = col, signal = signal,
+    id = m and m.id or {} }
+  -- news about others waits behind a driver notice instead of being lost
+  if m and m.player and not player then next.waited = true; g.nextTicker = next; return end
+  -- Local yellow and clear notices must supersede one another immediately.
+  if m and not player and now - m.shown < readTime and (not signal or signal == m.signal) then
+    g.nextTicker = next
+  else
+    -- a newer driver notice keeps news already waiting behind it; anything else replaces it
+    local held = player and g.nextTicker
+    if held and not held.waited then held.waited, held.t = true, now end
+    g.ticker, g.nextTicker = next, held or nil
+  end
+end
+
+function M.message(g)
+  local m = current(g)
+  if m then return { id = m.id, text = m.text, col = m.col, age = g.clock - m.t } end
+end
+
 -- OURS: reserve two side columns and the wider of the timing tables or banners.
 function M.scale(scale, w, h)
   if w <= 0 or h <= 0 then return scale end

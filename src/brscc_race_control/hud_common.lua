@@ -201,18 +201,22 @@ end
 -- A value that rolls over when it changes, like a timing tower: the old text slides up and out, the new one comes
 -- up from below (0.3 s), clipped to its line. Same arguments as M.text plus a timer key.
 local rolled = {}
-function M.roll(key, text, size, x, y, col, font, align)
+function M.roll(key, text, size, x, y, col, font, align, width)
   local r = rolled[key]
   if not r or r.cur ~= text then rolled[key] = { cur = text, old = r and r.cur, at = M.now }; r = rolled[key] end
   local p = M.motion and M.prog(M.now - r.at, 0.3) or 1
-  if p >= 1 or not r.old or not ui.pushClipRect then M.text(text, size, x, y, col, font, align); return end
+  local function draw(value, top)
+    if width then M.fit(value, size, x, top, width, col, font, align)
+    else M.text(value, size, x, top, col, font, align) end
+  end
+  if p >= 1 or not r.old or not ui.pushClipRect then draw(text, y); return end
   local lh = size * 1.25
-  local wMax = math.max(M.measure(text, size, font), (M.measure(r.old, size, font)))
+  local wMax = width or math.max(M.measure(text, size, font), (M.measure(r.old, size, font)))
   local x0 = x - wMax * (align or 0)
   ui.pushClipRect(vec2(x0 - 2, y + M.oy), vec2(x0 + wMax + 4, y + M.oy + lh), true)
   local a0 = M.alpha
-  M.alpha = a0 * (1 - p); M.text(r.old, size, x, y - p * lh * 0.8, col, font, align)
-  M.alpha = a0 * p; M.text(text, size, x, y + (1 - p) * lh * 0.8, col, font, align)
+  M.alpha = a0 * (1 - p); draw(r.old, y - p * lh * 0.8)
+  M.alpha = a0 * p; draw(text, y + (1 - p) * lh * 0.8)
   M.alpha = a0
   ui.popClipRect()
 end

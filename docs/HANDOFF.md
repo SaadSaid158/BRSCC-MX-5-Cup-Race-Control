@@ -1,6 +1,24 @@
 # Handoff: BRSCC MX-5 Cup Race Control
 
-**Last updated:** 2026-12-17 (v0.6.6).
+**Last updated:** 2026-12-19 (v0.6.7).
+
+### 2026-12-19 | v0.6.7: Broadcast A2 message bursts and spacing (Codex, reviewed by Claude)
+
+- Practice HUD (OURS): driver notices replace the current text immediately and take priority over
+  background updates for their eight seconds. A newer driver notice can replace an earlier one.
+  Routine updates get 2.5 s of reading time before the latest pending item. Local yellow and clear
+  notices supersede one another. All events still go to the log. Race mode and native messages are unchanged.
+- Claude's review fix: news about other cars (an AI penalty, an incident) that arrives while a driver notice
+  is up now waits in the pending slot and gets its own eight seconds once the notice ends, instead of
+  never reaching the banner. A further driver notice keeps it waiting; it is dropped once over 16 s old.
+  Queued routine news still only gets the rest of its eight seconds (about 5.5 s), which is fine.
+- The banner stays open across changes. Long decisions share one text size across up to three rows.
+  Timing reserves room for both digits during a position change. Leaderboard arrows have a separate margin.
+- In AC, check a multi-car incident with the Messages panel open, including the return to green,
+  P10 to P9 and back, and Reduce motion. Check the bundled fonts at 2240 x 1400 and your saved HUD scale.
+  No change to saved window positions.
+- LuaJIT on Windows: 426 unit checks, 159 simulator checks and 158 with OLD_CSP=1 passed.
+  Broadcast transitions, bursts, layout and Safety Car staging passed. In-game verification is pending.
 
 ### 2026-12-17 | v0.6.6 | Versioning back to plain numbers; Claude is project lead
 
