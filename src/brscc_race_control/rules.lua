@@ -112,6 +112,7 @@ R.conduct = {
   squeezeWindowS = 2,      -- ...and it goes off within this long = forced off
   brakeWindowS = 1.0,      -- braking measured over this window
   brakeTestBehindM = 20,   -- a car this close behind
+  brakeTestCornerM = 60,   -- ...or a corner this close ahead that it normally slows as much for (braking a bit early)
   brakeTestAheadM = 80,    -- ...unless there was slow traffic this close ahead to brake for
   brakeTestDropKmh = 35,   -- speed lost in the window
   brakeTestFraction = 0.6, -- ...ending below this share of the car's own normal speed there

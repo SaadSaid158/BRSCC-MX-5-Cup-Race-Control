@@ -1,6 +1,14 @@
 # Handoff: BRSCC MX-5 Cup Race Control
 
-**Last updated:** 2026-12-22 (v0.6.16).
+**Last updated:** 2026-12-22 (v0.6.17).
+
+### 2026-12-22 | v0.6.17: braking early for a hairpin is no brake test
+
+- Cadwell race 3: a car got +10 s for braking a few metres early for the hairpin where the whole field slows to 30 km/h.
+  Braking is now compared with the car's slowest normal speed over the next 60 m (`R.conduct.brakeTestCornerM`, OURS).
+- **Checked in-game:** v0.6.15's fix for AC's stuck end-of-session fade. After Cadwell race 3 AC reached its results
+  screen and closed normally.
+- Tests: 470 unit, 173 simulator (172 with OLD_CSP=1), broadcast and staging pass.
 
 ### 2026-12-22 | v0.6.16: giving a place back under yellow no longer locks up
 
@@ -252,7 +260,7 @@ reference: open it when the task needs it.
 ## 2. Status
 | Item | State |
 |---|---|
-| `main` | v0.6.16. CI runs all five suites + package |
+| `main` | v0.6.17. CI runs all five suites + package |
 | Last tag | v0.6.0. v1.0.0 waits for the full season in `docs/TEST_PLAN_v1.0.md` |
 | Tests | Counts are in the newest entry above |
 | Milestones | M1 to M6 built; in-game verification partial. No championship season has been run in AC yet |

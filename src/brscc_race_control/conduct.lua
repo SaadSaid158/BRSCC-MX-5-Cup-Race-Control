@@ -140,6 +140,12 @@ function M.update(st, cars, dt, ctx)
       -- brake test (App.7 1.9): hard braking well below its own normal speed here, a car close behind
       local behind = nearest(i, -1, C.brakeTestBehindM)
       local norm = M.normal(st, i, s.spline)
+      -- its slowest normal speed over the next metres: braking a few metres early for a hairpin is no brake test
+      -- (seen in-game, Cadwell: two cars penalised at the same one, where the whole field brakes to 30 km/h)
+      for m = 10, C.brakeTestCornerM, 10 do
+        local n = norm and M.normal(st, i, (s.spline + m / L) % 1)
+        if n and n < norm then norm = n end
+      end
       -- braking for a slow car ahead has its reason (seen in-game, Cadwell: coming up to a queue at 30 km/h)
       -- (on the road, whatever lap it's on)
       local slow = false
