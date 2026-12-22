@@ -47,7 +47,7 @@ local scnRelease      -- likewise
 local clerkPanel      -- the Race Control window's Clerk calls
 local clerkAct        -- voids the session (any Clerk call or test scenario)
 
-local VERSION = "0.6.9"
+local VERSION = "0.6.10"
 SET.load()
 local sim = ac.getSim()
 local G = nil
@@ -1690,6 +1690,7 @@ update = function(dt)
         G.cross = G.cross or {}
         G.cross[i] = G.cross[i] or {}
         G.cross[i][car.lapCount - (G.lapOffset or 0)] = sim.currentSessionTime
+        G.lapAt = G.lapAt or {}; G.lapAt[i] = G.clock
         G.laps[i][#G.laps[i] + 1] = { lap = lapIdx, ms = car.previousLapTimeMs,
           valid = car.isLastLapValid and not deleted and not G.tlLaps[i][lapIdx] }
         apply(i, car, ST.onLap(d, ctx), "drive-through not served within 3 laps (NCR App.10 2.1)")
@@ -1703,8 +1704,17 @@ update = function(dt)
       end
     end
 
-    if G.kind == "race" and car.isRaceFinished and not G.finished[i] and not (G.out and G.out[i]) and not G.red then
-      G.finished[i] = sim.currentSessionTime
+    -- the flag counts with the lap that took it. AC can raise isRaceFinished a frame before that lap is counted (seen
+    -- in-game 2026-12-22: the lap was lost, and counting it then looked like crossing the line again: +5 s)
+    local flagged = G.kind == "race" and car.isRaceFinished and not G.finished[i] and not (G.out and G.out[i]) and not G.red
+    if flagged then
+      G.flagAt = G.flagAt or {}
+      G.flagAt[i] = G.flagAt[i] or { clock = G.clock, time = sim.currentSessionTime }
+      local lapped = G.lapAt and G.lapAt[i] and G.clock - G.lapAt[i] <= R.finishSettleS
+      flagged = lapped or G.clock - G.flagAt[i].clock >= R.finishSettleS
+    end
+    if flagged then
+      G.finished[i] = G.flagAt[i].time
       if i == 0 then G.finishedAt = G.clock end
       G.finishLap = G.finishLap or {}
       G.finishLap[i] = car.lapCount
@@ -1857,7 +1867,7 @@ update = function(dt)
   -- races end by our own check: AC raises isSessionFinished as soon as the PLAYER finishes, which would
   -- classify everyone behind before they cross the line. Qualifying: AC never raises it for Lua apps.
   local over
-  if G.kind == "race" then over = raceOver() or (sim.isSessionFinished and next(G.finished) == nil)
+  if G.kind == "race" then over = raceOver() or (sim.isSessionFinished and next(G.finished) == nil and not G.flagAt)
   elseif G.kind == "qualifying" then over = sim.isSessionFinished or qualiOver()
   else over = sim.isSessionFinished end
   if G.redDeclared and not G.countback then

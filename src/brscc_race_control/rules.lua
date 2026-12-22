@@ -150,6 +150,7 @@ R.classification = { minFraction = 0.8, afterWinnerS = 240 }
 R.qualiOverAfterS = 180
 -- After a session is recorded the meeting moves on by itself (AC's results screen and replay hide app
 -- windows, so a Continue button can't be reached): like a timetable calling the next session.
+R.finishSettleS = 1  -- OURS: AC can call a car finished a frame before it counts its last lap: wait this long for the lap
 R.saveRetryS = 5  -- OURS: back off after a failed results write
 R.meetingAutoContinueS = 60
 

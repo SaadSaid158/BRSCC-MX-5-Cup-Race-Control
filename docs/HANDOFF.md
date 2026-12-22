@@ -1,6 +1,15 @@
 # Handoff: BRSCC MX-5 Cup Race Control
 
-**Last updated:** 2026-12-22 (v0.6.9).
+**Last updated:** 2026-12-22 (v0.6.10).
+
+### 2026-12-22 | v0.6.10: the last lap always counts
+
+- Snetterton race 3 (test season): AC raised `isRaceFinished` for one car a frame before it counted its last lap.
+  Race control recorded the finish on 6 laps instead of 7, then gave +5 s for crossing the line again. The finish now
+  waits for that lap (`R.finishSettleS`, 1 s, OURS) and keeps the time of the flag.
+- **Seen in-game:** the whole first event, and its hand-off to the season: standings, the season backup, the
+  championship page, and Content Manager moving on to Oulton Park.
+- Tests: 452 unit, 168 simulator (167 with OLD_CSP=1), broadcast and staging pass.
 
 ### 2026-12-22 | v0.6.9: found running the first championship event in AC (Snetterton, test driver)
 
@@ -175,7 +184,7 @@ reference: open it when the task needs it.
 ## 2. Status
 | Item | State |
 |---|---|
-| `main` | v0.6.9. CI runs all five suites + package |
+| `main` | v0.6.10. CI runs all five suites + package |
 | Last tag | v0.6.0. v1.0.0 waits for the full season in `docs/TEST_PLAN_v1.0.md` |
 | Tests | Counts are in the newest entry above |
 | Milestones | M1 to M6 built; in-game verification partial. No championship season has been run in AC yet |

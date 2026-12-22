@@ -649,7 +649,7 @@ do
   cars[0].isRaceFinished = true; sim.isSessionFinished = true; tick(20)   -- the player finishes first
   check("meeting: race not called when only the player has finished", active().results.race1 == nil)
   for i = 1, N - 1 do cars[i].isRaceFinished = true end   -- then the rest take the flag
-  tick(20)
+  tick(30)    -- no lap comes with it here: past R.finishSettleS
   m = active()
   local r = m and m.results.race1
   check("meeting: race 1 recorded once every car took the flag", r ~= nil, m and m.session)
@@ -1180,6 +1180,18 @@ do
   for k = start + 1, #calls do local c = calls[k]; if c[1] == "save" and c[2]:match("%.txt$") then report = c[3] end end
   check("timed race: the leader's extra lap doesn't count", report and report:find("1    #%d+%s+Driver 0%s+7 ") ~= nil, report and report:sub(1, 700))
   session.isTimedRace, session.laps = false, 10
+  -- AC flags car 3 a frame before it counts the lap: the lap still counts, and it isn't "crossing the line again"
+  reset()
+  for i = 0, N - 1 do cars[i].lapCount = 9 end
+  tick(30)
+  for i = 0, N - 1 do cars[i].isRaceFinished = true; if i ~= 3 then cars[i].lapCount = 10 end end
+  local nl = #logs
+  start = #calls
+  tick(1); cars[3].lapCount = 10; tick(30)
+  report = nil
+  for k = start + 1, #calls do local c = calls[k]; if c[1] == "save" and c[2]:match("%.txt$") then report = c[3] end end
+  check("finish: the last lap counts when AC flags the car first", report and report:find("Driver 3%s+10 ") ~= nil, report and report:sub(1, 900))
+  check("finish: no penalty for crossing again", not table.concat(logs, " | ", nl + 1):find("Driver 3: %+"))
   -- a banned player: the season offers to run the event without them, and moves on
   do
     local SF = root .. "seasons/active.json"
