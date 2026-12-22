@@ -47,7 +47,7 @@ local scnRelease      -- likewise
 local clerkPanel      -- the Race Control window's Clerk calls
 local clerkAct        -- voids the session (any Clerk call or test scenario)
 
-local VERSION = "0.6.13"
+local VERSION = "0.6.14"
 SET.load()
 local sim = ac.getSim()
 local G = nil

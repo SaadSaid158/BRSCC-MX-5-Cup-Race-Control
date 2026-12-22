@@ -1,6 +1,14 @@
 # Handoff: BRSCC MX-5 Cup Race Control
 
-**Last updated:** 2026-12-22 (v0.6.13).
+**Last updated:** 2026-12-22 (v0.6.14).
+
+### 2026-12-22 | v0.6.14: passing after the flag means a full pass
+
+- A pass after the chequered flag (REGS 2.8 II) is from a car length behind to a car length ahead (OURS). Side by side
+  on the cool-down lap, two cars swapped the lead by centimetres and were both penalised (Donington).
+- **Seen in-game at Donington (v0.6.13):** cars ran four wheels wide 21 times at the learnt spots in qualifying with no
+  false "forced off" penalties; the whole event recorded; one season backup for it; AC's results screen came up by itself.
+- Tests: 468 unit, 170 simulator (169 with OLD_CSP=1), broadcast and staging pass.
 
 ### 2026-12-22 | v0.6.13: "off the track" means the same everywhere; CM kept in step
 
@@ -224,7 +232,7 @@ reference: open it when the task needs it.
 ## 2. Status
 | Item | State |
 |---|---|
-| `main` | v0.6.13. CI runs all five suites + package |
+| `main` | v0.6.14. CI runs all five suites + package |
 | Last tag | v0.6.0. v1.0.0 waits for the full season in `docs/TEST_PLAN_v1.0.md` |
 | Tests | Counts are in the newest entry above |
 | Milestones | M1 to M6 built; in-game verification partial. No championship season has been run in AC yet |

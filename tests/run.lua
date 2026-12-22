@@ -528,6 +528,19 @@ do
   eq("cooldown: B passed A after the flag (REGS 2.8 II)", #p == 1 and p[1].passer == "B" and p[1].passed == "A", true)
   eq("cooldown: reported once", #CD.check(st, { A = 10.4, B = 10.5, C = 10.3 }), 0)
   eq("cooldown: passing a car in the pit lane is fine", #CD.check(st, { B = 10.6, C = 10.5 }), 0)
+  -- on the road (metres on a 3000 m lap): only a full pass counts
+  do
+    local s2 = CD.new()
+    local function at(a, b) return #CD.check(s2, { A = a and 5 + a / 3000, B = b and 5 + b / 3000 }, 3000) end
+    local n = at(100, 98)
+    for k = 1, 20 do n = n + at(100 + k * 10, 100 + k * 10 + (k % 2 == 0 and 1 or -1)) end
+    eq("cooldown: side by side, swapping the lead by a metre, is no pass", n, 0)
+    eq("cooldown: a length behind", at(320, 310), 0)
+    eq("cooldown: alongside, not past yet", at(330, 331), 0)
+    eq("cooldown: a length ahead: passed", at(340, 346), 1)
+    at(400, 390); at(nil, 420)
+    eq("cooldown: a car that stopped and came back wasn't passed", at(410, 440), 0)
+  end
 end
 
 -- M3: Safety Car (NCR App.8 Art.2) ---------------------------------------------------------------------

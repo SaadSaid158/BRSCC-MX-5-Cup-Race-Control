@@ -16,19 +16,25 @@ end
 -- has entered the pit lane: passing a car going into the pits is not an offence.
 -- Returns { {passer=, passed=} } for new passes of a car that finished ahead (REGS 2.8 II), each once.
 function M.check(st, progress, lengthM)
-  -- A lapped finisher can be ahead on the road. Require a physical change of order.
+  -- A lapped finisher can be ahead on the road. Require a physical change of order: from a car length behind to a car
+  -- length ahead (OURS). Two cars side by side after the flag swap the lead by centimetres, and both were penalised
+  -- for passing each other (seen in-game 2026-12-22, Donington).
   if lengthM then
     local out = {}
-    local previous = st.prev or {}
-    st.prev = progress
+    local R = require("rules")
+    local window, clear = R.yellow.passWindowM, R.carLengthM
+    -- kept only for pairs both still on the road: one that stopped or pitted and came back starts afresh
+    local was, now = st.behind or {}, {}
+    st.behind = now
     local function gap(a, b) return ((a - b + 0.5) % 1 - 0.5) * lengthM end
-    local window = require("rules").yellow.passWindowM
     for i, a in pairs(progress) do
       for j, b in pairs(progress) do
-        if i ~= j and previous[i] and previous[j] then
-          local before, after = gap(previous[i], previous[j]), gap(a, b)
-          if before < 0 and before > -window and after >= 0 and after < window then
-            local key = tostring(i) .. ">" .. tostring(j)
+        if i ~= j then
+          local key, g = tostring(i) .. ">" .. tostring(j), gap(a, b)
+          if math.abs(g) >= window then now[key] = nil
+          elseif g <= -clear then now[key] = true
+          elseif g < clear then now[key] = was[key]
+          elseif was[key] then
             if not st.reported[key] then
               st.reported[key] = true
               out[#out + 1] = { passer = i, passed = j }
