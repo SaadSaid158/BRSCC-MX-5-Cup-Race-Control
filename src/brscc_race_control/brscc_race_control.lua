@@ -47,7 +47,7 @@ local scnRelease      -- likewise
 local clerkPanel      -- the Race Control window's Clerk calls
 local clerkAct        -- voids the session (any Clerk call or test scenario)
 
-local VERSION = "0.6.12"
+local VERSION = "0.6.13"
 SET.load()
 local sim = ac.getSim()
 local G = nil
@@ -592,9 +592,8 @@ end
 
 -- ── the season in Content Manager (cmchamp.lua): Drive > Championships ──────────────────────────────────────────
 local function cmChampFile() return ac.getFolder(ac.FolderID.ACDocuments) .. "/champs/" .. CC.FILE_ID .. ".champ" end
--- Write (or rewrite) the season's CM championship: its fixed grid and a round per installed calendar circuit.
--- -> rounds written, events left out (circuit not installed). Nothing is written with no round (CM would choke).
-local function writeCmChampionship(season)
+-- the calendar circuits installed here, by CM's track id
+local function cmInstalled()
   local tracksDir = ac.getFolder(ac.FolderID.ContentTracks)
   local installed = {}
   for _, ev in ipairs(R.calendar) do
@@ -604,11 +603,28 @@ local function writeCmChampionship(season)
       if ok then installed[ev.cm] = true end
     end
   end
+  return installed
+end
+-- Bring CM's round counter in line with the season (it shows after CM is restarted).
+local function syncCmProgress(season)
+  pcall(function()
+    local dir = ac.getFolder(ac.FolderID.ACDocuments) .. "/launcherdata/filestore"
+    local path = dir .. "/champs.ini"
+    local old = io.load(path)
+    local new = CC.syncProgress(old, season, cmInstalled())
+    if new ~= old then io.createDir(dir); io.save(path, new) end
+  end)
+end
+-- Write (or rewrite) the season's CM championship: its fixed grid and a round per installed calendar circuit.
+-- -> rounds written, events left out (circuit not installed). Nothing is written with no round (CM would choke).
+local function writeCmChampionship(season)
+  local installed = cmInstalled()
   local weathers = io.scanDir(ac.getFolder(ac.FolderID.Root) .. "/content/weather", "*") or {}
   local champ, missing = CC.build(season, installed, weathers)
   if #champ.rounds == 0 then return 0, missing end
   io.createDir(ac.getFolder(ac.FolderID.ACDocuments) .. "/champs")
   io.save(cmChampFile(), JSON.stringify(champ))
+  syncCmProgress(season)
   return #champ.rounds, missing
 end
 
@@ -817,6 +833,7 @@ local function recordMeeting()
     if s and s.event == m.seasonEvent and SN.addMeeting(s, m) then
       saveSeason(s, G.seasonWritten ~= nil)
       G.seasonWritten = io.load(seasonFile())
+      syncCmProgress(s)
       writeChampPage(s)
       if not G.eventSaid then
         say(("Championship: %s added (rounds %d-%d)"):format(m.eventName or "event", SN.firstRound(m.seasonEvent),
@@ -1169,6 +1186,14 @@ update = function(dt)
     ::nextCar::
   end
 
+  -- off the track, for judging driving: all four wheels past the kerbs, and not at a spot that is really this
+  -- circuit's racing line (tlzones.lua). Judged on AC's own area instead, cars using the exit at Donington counted as
+  -- "forced off" by whoever was beside them (seen in-game 2026-12-22: every such penalty there was at a learnt spot)
+  if not G.tlzLoaded then G.tlzLoaded, G.tlz = true, TZ.new(loadTlZones()) end
+  for _, sn in pairs(snap) do
+    sn.off = (sn.beyond or sn.wheelsOut) >= R.yellow.offTrackWheels and not TZ.exempt(G.tlz, sn.spline * L)
+  end
+
   -- 1a. red flag in a race (rc_redflag.lua)
   RRF.race(rcEnv(), dt, snap, L, running)
 
@@ -1465,7 +1490,7 @@ update = function(dt)
           for k, i in ipairs({ inc.a, inc.b }) do
             local c = ac.getCar(i)
             after[k] = c and { speedKmh = c.speedKmh, racePos = c.racePosition, spun = CT.spun(c.look, c.velocity),
-              off = c.wheelsOutside >= R.yellow.offTrackWheels } or nil
+              off = (snap[i] or {}).off or false } or nil
           end
           local da, db = G.drivers[inc.a], G.drivers[inc.b]
           inc.v = CT.judge(inc.ea, inc.eb, after[1], after[2], { neutralised = inc.neutralised,
@@ -1580,7 +1605,7 @@ update = function(dt)
         local calm = eligible and (sn.level or 0) == 0 and not D.isHazard(G.det, i) and not G.scRestricted
           and not G.neutralKmh and AI.capOf(i) == nil
         cars[i] = { spline = sn.spline, lap = sn.lap, kmh = sn.speed, fwdMs = fwd, lat = lat, yawDegS = yaw,
-          off = sn.wheelsOut >= R.yellow.offTrackWheels, eligible = eligible, calm = calm }
+          off = sn.off, eligible = eligible, calm = calm }
         -- Judge against earlier clean samples before learning this frame.
       end
       local events = CD.update(G.cd2, cars, dt, { now = G.clock, L = L, scLead = G.scQueueLead, waved = G.waving,
@@ -1647,7 +1672,6 @@ update = function(dt)
     if breach then
       -- a spot several cars cross is the circuit's racing line, not an offence (tlzones.lua, OURS)
       local at = s.spline * sim.trackLengthM
-      if not G.tlzLoaded then G.tlzLoaded, G.tlz = true, TZ.new(loadTlZones()) end
       if TZ.exempt(G.tlz, at) then breach = false
       else
         local spot = TZ.note(G.tlz, i, at)
@@ -2903,7 +2927,8 @@ local function meetingUI()
         if ui.button("Sit out this event: the others race it without you") and SN.sitOut(season, me) then
           saveSeason(season)
           writeChampPage(season)
-          say(("Championship: %s run without you. %s"):format(ev.name, SN.finished(season) and "The season is complete."
+          syncCmProgress(season)
+          say(("Championship: %s run without you. %s Restart Content Manager to see it there."):format(ev.name, SN.finished(season) and "The season is complete."
             or ("Next: " .. SN.currentEvent(season).name .. ".")), true)
         end
       elseif ui.button(("Start championship event: %s"):format(ev.name)) then

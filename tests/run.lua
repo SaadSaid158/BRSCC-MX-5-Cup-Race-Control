@@ -810,6 +810,18 @@ do
   eq("cm champ: AI level a number (CM throws on text)", type(champ.opponents[2].aiLevel), "number")
   eq("cm champ: only installed tracks become rounds", #champ.rounds, 1)
   eq("cm champ: CM's track id", champ.rounds[1].track, "ks_silverstone-international")
+  -- CM's own round counter, in step with the season (Oulton not installed here, so it isn't one of CM's rounds)
+  do
+    local s = { entries = season.entries, event = 4, rounds = { { event = 1, pos = { ["Saad Said"] = 3 } },
+      { event = 1, pos = { ["Saad Said"] = 2 } }, { event = 2, pos = { ["Saad Said"] = 1 } }, { event = 3, pos = {} } } }
+    local inst = { ["snetterton2011-300"] = true, ["doningtonpark2018-national"] = true, ["croft-croft"] = true }
+    local ini = "[CHAMPS]\r\nAI_LEVEL=98\r\n\r\n[BRSCC_MX5_2026]\r\nEVENT=1\r\nPOINTS=0\r\nEVENT0=1\r\n\r\n[OTHER]\r\nEVENT=5\r\n"
+    local out = CC.syncProgress(ini, s, inst)
+    eq("cm progress: rounds done and the best place in each", out:match("%[BRSCC_MX5_2026%]\r\n(.*)$"), "EVENT=2\r\nPOINTS=0\r\nEVENT0=2\r\nEVENT1=0\r\n")
+    eq("cm progress: other championships untouched", out:find("[CHAMPS]\r\nAI_LEVEL=98", 1, true) ~= nil and out:find("[OTHER]\r\nEVENT=5", 1, true) ~= nil, true)
+    eq("cm progress: writing it twice changes nothing", CC.syncProgress(out, s, inst), out)
+    eq("cm progress: no file yet", CC.syncProgress(nil, s, inst):sub(1, 16), "[BRSCC_MX5_2026]")
+  end
   eq("cm champ: Silverstone's October weather as CM's sorted index (7_heavy_clouds = 3)", champ.rounds[1].weather, 3)
   eq("cm champ: the 6 circuits not installed reported", #missing, 6)
   eq("cm champ: CM's points zero (ours are official)", champ.rules.points[1] .. #champ.rules.points, "01")

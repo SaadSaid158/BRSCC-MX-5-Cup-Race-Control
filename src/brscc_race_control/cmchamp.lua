@@ -75,4 +75,40 @@ function M.build(season, installed, weatherIds)
   return champ, missing
 end
 
+-- CM's own place in the championship: Documents/Assetto Corsa/launcherdata/filestore/champs.ini, section
+-- [BRSCC_MX5_2026], EVENT = rounds done and EVENT0, EVENT1 ... = the player's place in each (seen 2026-12-22). CM
+-- only counts a round when AC is left through its own results screen, so it fell behind the season after one was
+-- closed another way, and it can't know about a round sat out. installed: as M.build (its rounds are only those).
+-- text: the file now. -> the file with the season's progress in it; everything else is left as it is. CM reads it
+-- when it starts.
+function M.syncProgress(text, season, installed)
+  local done, lines, player = 0, {}, nil
+  for _, e in ipairs(season.entries) do if e.isPlayer then player = e.name end end
+  for i, ev in ipairs(R.calendar) do
+    if ev.cm and installed[ev.cm] and i < season.event then
+      local place = 0
+      for _, rd in pairs(season.rounds) do
+        local p = rd.event == i and rd.pos and rd.pos[player]
+        if p and (place == 0 or p < place) then place = p end          -- the best of the event's races
+      end
+      lines[#lines + 1] = ("EVENT%d=%d"):format(done, place)
+      done = done + 1
+    end
+  end
+  local name = M.FILE_ID:upper()
+  local out, skipping = {}, false
+  for line in ((text or ""):gsub("\r\n", "\n"):gsub("%s*$", "") .. "\n"):gmatch("(.-)\n") do
+    local sec = line:match("^%s*%[(.-)%]")
+    if sec then skipping = sec:upper() == name end
+    if not skipping then out[#out + 1] = line end
+  end
+  while #out > 0 and out[#out] == "" do out[#out] = nil end
+  if #out > 0 then out[#out + 1] = "" end
+  out[#out + 1] = "[" .. name .. "]"
+  out[#out + 1] = "EVENT=" .. done
+  out[#out + 1] = "POINTS=0"
+  for _, l in ipairs(lines) do out[#out + 1] = l end
+  return table.concat(out, "\r\n") .. "\r\n"
+end
+
 return M

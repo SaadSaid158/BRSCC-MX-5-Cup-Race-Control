@@ -1,6 +1,19 @@
 # Handoff: BRSCC MX-5 Cup Race Control
 
-**Last updated:** 2026-12-22 (v0.6.12).
+**Last updated:** 2026-12-22 (v0.6.13).
+
+### 2026-12-22 | v0.6.13: "off the track" means the same everywhere; CM kept in step
+
+- **False "forced it off the track" penalties (Donington):** driving standards and contact used AC's own area
+  (`wheelsOutside`), so a car using a wide exit counted as forced off by whoever was beside it. All four in qualifying
+  were at spots the app had already learnt as racing line, and race 1 gave the test driver +35 s. Off now means all
+  four wheels past the kerbs (`sn.off`), and never at a learnt spot (`tlzones.lua`), for forcing off, places gained off
+  the track, unsafe rejoins and contact consequences. The one at Oulton was real (2.4 s on grass) and would stand.
+- **Content Manager's round counter follows the season** (`CC.syncProgress`, champs.ini; shown after CM restarts). CM
+  only counts a round left through AC's results screen, and can't know about one sat out. To check in-game: that CM,
+  when it does count the round itself, doesn't count it twice.
+- Tests: 463 unit, 170 simulator (169 with OLD_CSP=1), broadcast and staging pass. The off-track change has no test of
+  its own; check it at Donington.
 
 ### 2026-12-22 | v0.6.12: the cool-down lap, and last-lap passes in timed races
 
@@ -211,7 +224,7 @@ reference: open it when the task needs it.
 ## 2. Status
 | Item | State |
 |---|---|
-| `main` | v0.6.12. CI runs all five suites + package |
+| `main` | v0.6.13. CI runs all five suites + package |
 | Last tag | v0.6.0. v1.0.0 waits for the full season in `docs/TEST_PLAN_v1.0.md` |
 | Tests | Counts are in the newest entry above |
 | Milestones | M1 to M6 built; in-game verification partial. No championship season has been run in AC yet |
