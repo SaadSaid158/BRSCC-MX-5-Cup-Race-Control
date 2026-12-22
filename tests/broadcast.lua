@@ -217,11 +217,12 @@ print("Broadcast layout, content and style checks passed at 16 screen/scale comb
 -- During P10 -> P9 the outgoing digits and the field size are visible together.
 do
   local drawText = ui.dwriteDrawText
-  local right, totalX
+  local right, totalX, totalEnd, subX
   ui.dwriteDrawText = function(t, size, pos, c)
     if c.mult > 0.01 then
       if t:match("^P%d+$") then right = math.max(right, pos.x + ui.measureDWriteText(t, size).x) end
-      if t == "/ 32" then totalX = pos.x end
+      if t == "/ 32" then totalX, totalEnd = pos.x, pos.x + ui.measureDWriteText(t, size).x end
+      if t:match("^QUALIFYING") then subX = pos.x end
     end
   end
   ui.pushClipRect, ui.popClipRect = noop, noop
@@ -230,7 +231,8 @@ do
     H.motion, H.alpha, H.oy = true, 1, 0
     for frame = 0, 20 do
       H.now, right, totalX = frame / 60, 0, nil
-      P.timing({scale = s, mode = "practice", race = {pos = frame == 0 and 10 or 9, total = 32}})
+      P.timing({scale = s, mode = "practice", race = {pos = frame == 0 and 10 or 9, total = 32, subText = "Qualifying · 19:15 left"}})
+      assert(subX and subX >= totalEnd + 10 * s, "the session text runs into the field size")
       assert(totalX and totalX >= right + 4 * s, "position rolls over the field size")
     end
   end

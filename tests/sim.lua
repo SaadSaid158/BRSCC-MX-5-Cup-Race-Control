@@ -605,6 +605,23 @@ do
   -- the clock runs out; AC never says "finished" to Lua: race control waits for every car to cross again
   sim.sessionTimeLeft = 0; tick(20)
   check("meeting: qualifying not over the moment time runs out", active().results.qualifying == nil)
+  -- the first car to take the flag parks on the circuit: no incident and no red while the others finish their laps
+  do
+    local q0, l0, first = #logs, {}, nil
+    for i = 0, N - 1 do l0[i] = cars[i].lapCount end
+    for _ = 1, 1300 do
+      tick(1)
+      for i = 0, N - 1 do if i ~= 9 and cars[i].lapCount > l0[i] then first = i end end
+      if first then break end
+    end
+    cars[first].stopped = true
+    tick(math.ceil(25 / dt))
+    local qlog = table.concat(logs, " | ", q0 + 1)
+    check("quali end: a car parked after the flag is no incident and brings no red",
+      not qlog:find("Incident: Driver " .. first .. " ") and not qlog:find("RED FLAG"), qlog:sub(1, 300))
+    cars[first].stopped = false
+    check("quali end: an AI that has taken the flag is sent to the pit lane", first == 0 or cars[first].wantsPit == true)
+  end
   tick(1300)
   local m = active()
   check("meeting: qualifying recorded", m and m.results.qualifying ~= nil and #m.results.qualifying.order == N)
@@ -1149,6 +1166,20 @@ do
   for k = start + 1, #calls do local c = calls[k]; if c[1] == "save" and c[2]:match("%.txt$") then report = c[3] end end
   local pRet, pLap = report and report:find("Driver 4 "), report and report:find("Driver 5 ")
   check("results: a retirement goes behind the finishers", pRet and pLap and pRet > pLap, report and report:sub(1, 900))
+  -- a timed race the leader's extra lap doesn't decide (NCR App.9 1.12): everyone is on lap 7
+  reset()
+  session.isTimedRace, session.laps = true, 0
+  for i = 0, N - 1 do cars[i].lapCount = 6 end
+  tick(2)
+  cars[0].lapCount = 7; tick(100)
+  for i = 1, N - 1 do cars[i].lapCount, cars[i].isRaceFinished = 7, true end
+  tick(20)
+  start = #calls
+  cars[0].lapCount, cars[0].isRaceFinished = 8, true; tick(5)
+  report = nil
+  for k = start + 1, #calls do local c = calls[k]; if c[1] == "save" and c[2]:match("%.txt$") then report = c[3] end end
+  check("timed race: the leader's extra lap doesn't count", report and report:find("1    #%d+%s+Driver 0%s+7 ") ~= nil, report and report:sub(1, 700))
+  session.isTimedRace, session.laps = false, 10
   -- a banned player: the season offers to run the event without them, and moves on
   do
     local SF = root .. "seasons/active.json"

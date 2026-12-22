@@ -47,7 +47,7 @@ local scnRelease      -- likewise
 local clerkPanel      -- the Race Control window's Clerk calls
 local clerkAct        -- voids the session (any Clerk call or test scenario)
 
-local VERSION = "0.6.8"
+local VERSION = "0.6.9"
 SET.load()
 local sim = ac.getSim()
 local G = nil
@@ -176,18 +176,31 @@ end
 
 -- session lifecycle ---------------------------------------------------------------
 -- Race numbers from each car's skin (racenum.lua); read once per session.
-local function loadNumbers()
-  local found = {}
+local function skinNumber(car, skin)
+  return RN.fromSkin(skin, io.load(ac.getFolder(ac.FolderID.ContentCars) .. "/" .. car .. "/skins/" .. skin .. "/ui_skin.json"))
+end
+-- entries: the season's or meeting's entry list, when there is one
+local function loadNumbers(entries)
+  local found, names, roster = {}, {}, nil
+  if entries then
+    roster = {}
+    for _, e in ipairs(entries) do
+      local k, n = e.keys or {}, nil
+      pcall(function()
+        local model = k.MODEL and k.MODEL ~= "-" and k.MODEL or ac.getCarID(0)
+        if k.SKIN and k.SKIN ~= "" then n = skinNumber(model, k.SKIN) end
+      end)
+      roster[#roster + 1] = { name = e.name, number = n }
+    end
+  end
   for i = 0, sim.carsCount - 1 do
     pcall(function()
       local car, skin = ac.getCarID(i), ac.getCarSkinID(i)
-      if car and skin then
-        local path = ac.getFolder(ac.FolderID.ContentCars) .. "/" .. car .. "/skins/" .. skin .. "/ui_skin.json"
-        found[i] = RN.fromSkin(skin, io.load(path))
-      end
+      if car and skin then found[i] = skinNumber(car, skin) end
     end)
+    names[i] = name(i)
   end
-  return RN.assign(found, sim.carsCount)
+  return RN.assign(found, sim.carsCount, names, roster)
 end
 
 local previewAt
@@ -314,14 +327,19 @@ end
 -- meeting -------------------------------------------------------------------------------------
 -- A meeting (REGS 2.3.3: qualifying + races 1-3) lives in Documents/.../brscc-race-control/meetings/.
 -- Between sessions the app writes race.ini and relaunches AC (verified in-game, docs/API_NOTES.md).
+local function endLap()   -- the lap a timed race is decided on (MT.decidingLap); nil in a race over a set distance
+  local sess = G.kind == "race" and not G.countback and ac.getSession(sim.currentSessionIndex)
+  return sess and sess.isTimedRace and MT.decidingLap(G.cross, G.finished) or nil
+end
 local function bestValid(i)
   local best
+  local last = endLap()
   if G.kind == "qualifying" and G.black[i] then return nil end
-  for _, l in ipairs(G.laps[i] or {}) do if l.valid and l.ms and l.ms > 0 and (not G.countback or l.lap < G.countback[i].lap) and (not best or l.ms < best) then best = l.ms end end
+  for _, l in ipairs(G.laps[i] or {}) do if l.valid and l.ms and l.ms > 0 and (not last or l.lap < last) and (not G.countback or l.lap < G.countback[i].lap) and (not best or l.ms < best) then best = l.ms end end
   return best
 end
 local function raceRows()
-  local rows = {}
+  local rows, last = {}, endLap()
   for i = 0, sim.carsCount - 1 do
     local car, d = ac.getCar(i), G.drivers[i]
     if car and d and not isSC(i) then
@@ -330,6 +348,8 @@ local function raceRows()
       local finish = G.finished[i]
       if cb then laps, finish = cb.lap, cb.time end
       if G.out and G.out[i] and not cb then finish = nil end
+      local decided = last and G.cross and G.cross[i] and G.cross[i][last]
+      if decided then laps, finish = last, decided end
       rows[#rows + 1] = { i = i, name = name(i), laps = math.max(0, laps - (G.lapOffset or 0)), finishMs = finish,
         penaltyS = d.timePenaltyS, dsq = d.dsq or G.black[i], bestMs = bestValid(i), retiredMs = G.retiredAt and G.retiredAt[i] }
     end
@@ -1079,6 +1099,14 @@ update = function(dt)
   if not G then init() end
   if not G.kind then return end
   if G.kind == "race" and not G.caseBChecked then G.caseBChecked = true; CX.guard("caseBPickUp", caseBPickUp) end
+  if not G.numbersChecked then
+    G.numbersChecked = true
+    CX.guard("numbers", function()
+      local m = meetingNow()
+      local season = m and m.seasonEvent and loadSeason()
+      if m then G.numbers = loadNumbers(season and season.entries or m.entries) end
+    end)
+  end
   local L = sim.trackLengthM
   local running = sim.isSessionStarted and sim.currentSessionTime > 0
   if G.kind == "race" and not running and not G.cmChecked then CX.guard("cmRound", cmRoundCheck) end
@@ -1107,7 +1135,11 @@ update = function(dt)
       inPit = car.isInPitlane or ((G.held and G.held[i] and not G.startDone) or (G.red and G.red.held[i])) or false,
       retired = car.isRetired, lap = car.lapCount, beyond = beyond, codes = codes,
       -- past the chequered flag (OURS): AC's AI pulls over and parks on the cool-down lap, which is no incident
-      finished = G.kind == "race" and (G.finished[i] ~= nil or CX.get(car, "isRaceFinished", false)) or false }
+      -- qualifying likewise: once a car has crossed the line after the clock ran out, or the session is recorded (seen
+      -- in-game 2026-12-22: a car parked after the flag brought out a red, which would void the laps still being driven)
+      finished = (G.kind == "race" and (G.finished[i] ~= nil or CX.get(car, "isRaceFinished", false)))
+        or (G.kind == "qualifying" and (G.reportWritten or (G.qualiEndLaps and G.qualiEndLaps[i]
+          and car.lapCount > G.qualiEndLaps[i]))) or false }
     -- when a car retired (or the marshals took it), for the order of retirement in the results
     if running and G.kind == "race" then
       G.retiredAt = G.retiredAt or {}
@@ -1378,7 +1410,7 @@ update = function(dt)
               if ahead > 0 and ahead < R.marshal.queueM then queued = true end
             end
           end
-          if not sn.inPit and not sn.retired and not held and not queued and not G.finished[i] and sn.speed < 3 then
+          if not sn.inPit and not sn.retired and not held and not queued and not sn.finished and sn.speed < 3 then
             G.recT[i] = (G.recT[i] or 0) + dt
             if G.recT[i] >= R.marshal.recoverAfterS then
               G.recT[i] = 0
@@ -1629,7 +1661,7 @@ update = function(dt)
       end
       if out.action == "warning" then G.bwUntil[i] = sim.currentSessionTime + 15000 end
       if out.action ~= "none" and out.action ~= "held" then
-        apply(i, car, out.decision, ("track limits #%d (NCR App.7 1.11)"):format(out.count or 0))
+        apply(i, car, out.decision, "track limits" .. (out.count and (" #" .. out.count) or "") .. " (NCR App.7 1.11)")   -- no count in qualifying
       end
       if G.kind == "race" and out.action == "none" then
         say(("%s: track limits #1 - noted"):format(name(i)), not car.isAIControlled)
@@ -1743,6 +1775,8 @@ update = function(dt)
         local victim = YP.target(G.yp, i)
         if victim and G.kind == "race" and snap[victim] then gb = snap[victim].speed end
         if #d.pending > 0 then AI.requestPit(i) end
+        -- qualifying's flag: into the pit lane (REGS 2.3.5). AC's AI just carries on lapping, and was reprimanded for it
+        if G.kind == "qualifying" and s.finished and not s.inPit and car.isAIControlled then AI.requestPit(i) end
         local heldByRC = (G.held and G.held[i] and not G.startDone) or (G.red and G.red.held[i])
         if G.kind == "race" and R.aiPitGuard and not G.finished[i] and not heldByRC then
           local sess = ac.getSession(sim.currentSessionIndex)
@@ -2849,6 +2883,7 @@ local function meetingUI()
       elseif ui.button(("Start championship event: %s"):format(ev.name)) then
         startChampEvent(season)
       end
+      ui.textWrapped("Content Manager must have started this session, or AC closes without coming back for the next one.")
       if ui.button("Update the Content Manager championship (after installing circuits)") then
         local n, missing = writeCmChampionship(season)
         say(("Content Manager championship updated: %d of %d rounds (%d circuits not installed). Restart CM to see it.")
@@ -2864,7 +2899,7 @@ local function meetingUI()
     if ui.button("Start meeting: go to qualifying") then start(false) end
     if SET.get("developer") and ui.button("Start test meeting (3 min qualifying, 3-lap races, never counted)") then start(true) end
     ui.textWrapped("Qualifying, then races 1, 2 and 3 (REGS 2.3.3). The app sets each grid and relaunches AC " ..
-      "between sessions; this field of drivers stays the same all meeting.")
+      "between sessions (Content Manager must have started AC); this field of drivers stays the same all meeting.")
     return
   end
   local cur = MT.current(m)

@@ -1,6 +1,24 @@
 # Handoff: BRSCC MX-5 Cup Race Control
 
-**Last updated:** 2026-12-22 (v0.6.8).
+**Last updated:** 2026-12-22 (v0.6.9).
+
+### 2026-12-22 | v0.6.9: found running the first championship event in AC (Snetterton, test driver)
+
+- **Seen working in-game:** a season started; its Content Manager championship (7 rounds); a round launched from CM ->
+  qualifying -> race 1 -> race 2 with no input; grids from qualifying and race 1; points; the BMW staging; clean
+  starts with no yellows on the grid (the v0.6.8 fix).
+- **Timed races are decided on the leader's last completed lap** (`MT.decidingLap`, NCR Ch.12 App.9 1.12). AC flags
+  every car the first time it crosses the line after the time is up, without waiting for the leader. A leader who
+  crossed just before then did an extra lap (8 against 7), so no time penalty could have cost it the win.
+- **Qualifying's flag:** a car that has taken it is finished, as in a race. Parked, it brought out a yellow and a red
+  flag, which voided the laps of the cars still running. AI cars now go to the pit lane instead of lapping on and
+  being reprimanded for crossing the line again (REGS 2.3.5).
+- **Race numbers follow the driver** (season or meeting entry list, `RN.assign`). Cars without a painted number were
+  numbered by grid slot, so the numbers changed hands every session.
+- Timing: qualifying's session text no longer runs into the field size. A deleted lap no longer says "track limits #0".
+  Race Control says that Content Manager must have started AC (CSP can't relaunch it otherwise).
+- The test driver's laps are never valid (AC's autopilot), so it always qualifies last.
+- Tests: 452 unit, 166 simulator (165 with OLD_CSP=1), broadcast and staging pass.
 
 ### 2026-12-22 | v0.6.8: audit fixes (season ban, grid yellows, retirements, second red flag)
 
@@ -157,7 +175,7 @@ reference: open it when the task needs it.
 ## 2. Status
 | Item | State |
 |---|---|
-| `main` | v0.6.8. CI runs all five suites + package |
+| `main` | v0.6.9. CI runs all five suites + package |
 | Last tag | v0.6.0. v1.0.0 waits for the full season in `docs/TEST_PLAN_v1.0.md` |
 | Tests | Counts are in the newest entry above |
 | Milestones | M1 to M6 built; in-game verification partial. No championship season has been run in AC yet |

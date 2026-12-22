@@ -457,6 +457,13 @@ do
   eq("unnumbered car gets a free number from 90", a[1], "91")
   eq("second unnumbered car gets the next free one", a[3], "92")
   eq("painted numbers kept", a[0] .. "," .. a[2], "01,90")
+  -- the cars follow the grid, the numbers follow the driver
+  local roster = { { name = "Me", number = "02" }, { name = "A" }, { name = "B" }, { name = "C", number = "91" }, { name = "D" } }
+  local q = RN.assign({ [0] = "02", [3] = "91" }, 5, { [0] = "Me", "A", "B", "C", "D" }, roster)
+  eq("roster numbers in qualifying", table.concat(q, ",", 0, 4), "02,90,92,91,93")
+  local r = RN.assign({ [0] = "02", [2] = "91" }, 5, { [0] = "Me", "D", "C", "A", "Safety Car" }, roster)   -- B is banned
+  eq("roster numbers kept on another grid, with a driver missing", table.concat(r, ",", 0, 3), "02,93,91,90")
+  eq("a car outside the entry list clashes with nobody", r[4], "94")
 end
 
 -- M2: standing start (REGS 2.5.2, NCR App.6) --------------------------------------------------------
@@ -1223,6 +1230,14 @@ do -- the next grid: retirements at the back, last to retire first (BRSCC Final 
   local function names(t) local n = {}; for _, r in ipairs(t) do n[#n + 1] = r.name end; return table.concat(n, ",") end
   eq("grid order: finishers, then reverse order of retirement", names(MT.classifyRace(rows())), "Win,Lapped,Out,Late,Early,Dsq")
   eq("live order while cars are still racing: by laps", names((MT.classifyRace(rows(), true))):sub(1, 14), "Win,Out,Lapped")
+end
+do -- a timed race: the leader crosses just before the time is up, and AC flags the others before it comes round again
+  local MT = require("meeting")
+  local cross = { L = { [6] = 1024, [7] = 1189, [8] = 1353 }, S = { [6] = 1031, [7] = 1208 }, B = { [5] = 1100, [6] = 1203 } }
+  eq("timed: decided on the leader's last lap before the flag", MT.decidingLap(cross, { B = 1203, S = 1208, L = 1353 }), 7)
+  eq("timed: the same before the leader is back round", MT.decidingLap(cross, { B = 1203 }), 7)
+  eq("timed: the leader flagged first, as normal", MT.decidingLap({ L = { [7] = 1201 }, S = { [7] = 1205 } }, { L = 1201, S = 1205 }), 7)
+  eq("timed: no flag yet", MT.decidingLap(cross, {}), nil)
 end
 do -- two Case B red flags: the second roll-back leaves part 1's counted breaches alone (NCR App.6 9.1f)
   local d = stewards.newDriver("2red")

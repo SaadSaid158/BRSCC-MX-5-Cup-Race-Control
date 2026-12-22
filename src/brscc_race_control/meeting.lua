@@ -90,6 +90,21 @@ function M.recordQualifying(m, rows)
   return order
 end
 
+-- The lap a timed race is decided on. AC flags every car the first time it crosses the line after the time is up,
+-- without waiting for the leader: a leader who crossed just before then does a lap nobody else is allowed to do
+-- (seen in-game 2026-12-22: 8 laps against 7, so no time penalty could have cost it the win). NCR Ch.12 App.9 1.12:
+-- a flag shown early or late ends the race when it is shown, with the results from the leader's last completed lap.
+-- cross: id -> { [lap] = time }, finished: id -> the time it took the flag. -> lap, or nil before the first flag
+function M.decidingLap(cross, finished)
+  local flag, lap
+  for _, t in pairs(finished or {}) do if not flag or t < flag then flag = t end end
+  if not flag then return nil end
+  for _, laps in pairs(cross or {}) do
+    for n, t in pairs(laps) do if t <= flag and (not lap or n > lap) then lap = n end end
+  end
+  return lap
+end
+
 -- Race classification, NCR Ch.12 App.9 Art.1.11: classified if the car covered at least 80% of the
 -- winner's laps (decimals disregarded) and crossed the finish line, not in the pit lane, under its own
 -- power within four minutes of the winner.

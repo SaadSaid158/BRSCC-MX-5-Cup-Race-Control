@@ -220,7 +220,8 @@ function M.timing(v, arrange)
   H.roll("pos", position, 52 * s, 16 * s, 4 * s, C.white, F.num, 0, 88 * s)
   H.fit("/ " .. (r.total or "-"), 25 * s, 110 * s, 31 * s, 47 * s, C.white, F.num)
   H.fit(r.lapText, 25 * s, w - 16 * s, 6 * s, 144 * s, C.white, F.num, 1)
-  H.fit((r.subText or ""):upper(), 21 * s, w - 16 * s, 39 * s, 145 * s, C.white, F.label, 1)
+  -- clear of "/ total", which ends at 157: qualifying's "QUALIFYING · mm:ss LEFT" ran into it (seen in-game 2026-12-22)
+  H.fit((r.subText or ""):upper(), 21 * s, w - 16 * s, 39 * s, 133 * s, C.white, F.label, 1)
   if r.pos then
     if posPrev and posPrev.pos ~= r.pos then
       posPrev.up, posPrev.at = r.pos < posPrev.pos, H.now
