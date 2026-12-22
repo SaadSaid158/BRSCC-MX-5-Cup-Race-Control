@@ -9,8 +9,13 @@ function M.new() return { cars = {} } end
 -- Call every frame per car. lap = completed laps, spline = 0..1, t = seconds.
 function M.update(st, id, lap, spline, t)
   local c = st.cars[id]
-  if not c then c = { times = {}, last = nil, cp = nil }; st.cars[id] = c end
-  local prog = lap + spline
+  if not c then
+    c = { times = {}, last = nil, cp = nil, base = 0 }; st.cars[id] = c
+    -- gridded behind the line: AC doesn't count the first crossing, so this car is a lap short of one gridded past it
+    -- (seen in-game, Anglesey: the front row starts past the line, and the gaps around it read 140 s)
+    if lap == 0 and spline > 0.5 and t < 10 then c.base = -1 end
+  end
+  local prog = lap + spline + c.base
   if c.last and prog < c.last - 0.5 then prog = prog + 1 end   -- spline wrapped before lap counter
   if c.last and prog > c.last + 0.5 then prog = c.last end      -- lap counter ahead of spline: wait
   c.last = math.max(c.last or prog, prog)

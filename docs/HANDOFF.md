@@ -1,6 +1,14 @@
 # Handoff: BRSCC MX-5 Cup Race Control
 
-**Last updated:** 2026-12-22 (v0.6.17).
+**Last updated:** 2026-12-22 (v0.6.18).
+
+### 2026-12-22 | v0.6.18: the leaderboard gaps when the grid straddles the line
+
+- Anglesey: the front row grids just past the start line, the rest behind it. AC doesn't count the first crossing, so
+  the gap timer (`gaps.lua`) had the two groups a lap apart: +140 s, or no gap, for cars half a second apart. Display
+  only; positions, results and penalties were right.
+- Still to see in-game: Silverstone's leaderboard gaps with this version.
+- Tests: 472 unit, 173 simulator (172 with OLD_CSP=1), broadcast and staging pass.
 
 ### 2026-12-22 | v0.6.17: braking early for a hairpin is no brake test
 
@@ -260,7 +268,7 @@ reference: open it when the task needs it.
 ## 2. Status
 | Item | State |
 |---|---|
-| `main` | v0.6.17. CI runs all five suites + package |
+| `main` | v0.6.18. CI runs all five suites + package |
 | Last tag | v0.6.0. v1.0.0 waits for the full season in `docs/TEST_PLAN_v1.0.md` |
 | Tests | Counts are in the newest entry above |
 | Milestones | M1 to M6 built; in-game verification partial. No championship season has been run in AC yet |

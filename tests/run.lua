@@ -325,7 +325,7 @@ do
   eq("gap ~5 s", g and math.abs(g - 5) < 0.6, true)
   -- spline wraps a frame before the lap counter: no jump backwards
   local st2 = GP.new()
-  GP.update(st2, 1, 0, 0.99, 0); GP.update(st2, 1, 0, 0.01, 1); GP.update(st2, 1, 1, 0.02, 2)
+  GP.update(st2, 1, 0, 0.99, 100); GP.update(st2, 1, 0, 0.01, 101); GP.update(st2, 1, 1, 0.02, 102)
   eq("wrap handled", GP.progress(st2, 1) > 1 and GP.progress(st2, 1) < 1.05, true)
   -- lapped
   local st3 = GP.new()
@@ -1059,6 +1059,18 @@ do -- driving standards without contact (conduct.lua; NCR Ch.12 App.7 1.5, 1.7, 
   ev = run(st, 12, function(f) local v = math.max(50, 120 - f * 12)
     return { [1] = mk(0.6, v, 0), [2] = mk(0.6 - 8 / L, 120, 0) } end)
   eq("conduct: braking early for a hairpin is no brake test", kinds(ev), "")
+  do -- a front row gridded past the line, the rest behind it: 1 s apart all the way (seen in-game, Anglesey)
+    local GP2 = require("gaps")
+    local g = GP2.new()
+    local function at(id, p, t) GP2.update(g, id, math.max(0, math.floor(p)), p % 1, t) end
+    for k = 0, 2500 do
+      local t = k * 0.1
+      at(1, 0.001 + t / 100, t); at(2, 0.991 - 1 + t / 100, t)
+    end
+    local gap = GP2.interval(g, 1, 2)
+    eq("gaps: across the line on the grid", gap and math.floor(gap + 0.5), 1)
+    eq("gaps: nobody a lap down", select(2, GP2.interval(g, 1, 2)), 0)
+  end
   st = CD.new()
   for k = 0, 199 do CD.learn(st, 1, k / 200, 45) end                  -- a hairpin: 45 km/h is normal here
   ev = run(st, 12, function(f) local v = math.max(50, 120 - f * 12)
