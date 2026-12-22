@@ -112,6 +112,7 @@ R.conduct = {
   squeezeWindowS = 2,      -- ...and it goes off within this long = forced off
   brakeWindowS = 1.0,      -- braking measured over this window
   brakeTestBehindM = 20,   -- a car this close behind
+  brakeTestAheadM = 80,    -- ...unless there was slow traffic this close ahead to brake for
   brakeTestDropKmh = 35,   -- speed lost in the window
   brakeTestFraction = 0.6, -- ...ending below this share of the car's own normal speed there
   brakeTestMinKmh = 30,    -- ...but still moving: a car that stops dead has a problem, it isn't brake-testing
@@ -324,6 +325,9 @@ R.aiYellow = {
   nearIncidentKmh = 50,       -- ... crawl past
   caution = 4,                -- extra following distance (setAICaution, default 1)
   followGapM = 30,            -- don't close on the car ahead inside a yellow zone
+  giveBackMinKmh = 50,        -- ... but never below this: above clearAboveKmh, or the car is itself a hazard under yellow
+  giveBackAsideM = 60,        -- moves to one side with the other car this close behind ...
+  giveBackOffset = 0.7,       -- ... by this much of the half-width (as cars waved past the Safety Car)
   giveBackFactor = 0.8,       -- passer slows to 80% of the passed car's speed until it's back behind
 }
 -- AI pitting (OURS). BRSCC MX-5 races are sprints with no scheduled stops; AC/mod AI pitting

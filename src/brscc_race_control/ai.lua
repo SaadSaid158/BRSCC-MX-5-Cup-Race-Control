@@ -73,7 +73,7 @@ function M.apply(i, car, ctx)
   end
 
   if ctx.giveBackKmh then
-    cap = math.min(cap, math.max(ctx.giveBackKmh * A.giveBackFactor, 30))
+    cap = math.min(cap, math.max(ctx.giveBackKmh * A.giveBackFactor, A.giveBackMinKmh))
   end
 
   c.cap = cap

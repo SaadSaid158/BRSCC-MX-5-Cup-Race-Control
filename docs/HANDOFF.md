@@ -1,6 +1,17 @@
 # Handoff: BRSCC MX-5 Cup Race Control
 
-**Last updated:** 2026-12-22 (v0.6.15).
+**Last updated:** 2026-12-22 (v0.6.16).
+
+### 2026-12-22 | v0.6.16: giving a place back under yellow no longer locks up
+
+- **Deadlock (Cadwell race 1):** the test driver passed a car under yellow and slowed to give the place back. At 30 km/h
+  it counted as a hazard itself, so the yellow went with it, and the other car isn't allowed to pass under yellow: the
+  two crept round for most of a lap with the lapping cars stuck behind. Now the car giving back stays above 50 km/h
+  (`R.aiYellow.giveBackMinKmh`), keeps to one side while the other is within 60 m, and the other car isn't held behind
+  it. Within 150 m of the stopped car both are still held to 50, so it's done once they're clear of it. All OURS.
+- **Brake tests:** braking for a car within 80 m ahead that is no faster, on whatever lap, isn't one (a car lapping
+  that queue got +10 s). OURS.
+- Tests: 469 unit, 173 simulator (172 with OLD_CSP=1; the deadlock is recreated in it), broadcast and staging pass.
 
 ### 2026-12-22 | v0.6.15: AC gets its cars back once the results are recorded
 
@@ -241,7 +252,7 @@ reference: open it when the task needs it.
 ## 2. Status
 | Item | State |
 |---|---|
-| `main` | v0.6.15. CI runs all five suites + package |
+| `main` | v0.6.16. CI runs all five suites + package |
 | Last tag | v0.6.0. v1.0.0 waits for the full season in `docs/TEST_PLAN_v1.0.md` |
 | Tests | Counts are in the newest entry above |
 | Milestones | M1 to M6 built; in-game verification partial. No championship season has been run in AC yet |

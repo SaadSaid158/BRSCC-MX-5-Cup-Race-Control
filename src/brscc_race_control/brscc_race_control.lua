@@ -47,7 +47,7 @@ local scnRelease      -- likewise
 local clerkPanel      -- the Race Control window's Clerk calls
 local clerkAct        -- voids the session (any Clerk call or test scenario)
 
-local VERSION = "0.6.15"
+local VERSION = "0.6.16"
 SET.load()
 local sim = ac.getSim()
 local G = nil
@@ -1778,7 +1778,10 @@ update = function(dt)
         for j, o in pairs(snap) do
           if j ~= i and not o.inPit then
             local dist = S.ahead(s.spline, o.spline, L)
-            if dist > 0 and dist < 200 and (not gap or dist < gap) then gap, aheadKmh = dist, o.speed end
+            -- not a car that owes this one its place: it may go by, even under the yellow (App.8 1.10). Held behind it
+            -- the two crept round together at 30 km/h, a yellow going with them (seen in-game 2026-12-22, Cadwell)
+            local owesMe = (G.yp.open[j] and G.yp.open[j][i]) or (G.cd2 and CD.owes(G.cd2, j) == i)
+            if dist > 0 and dist < 200 and not owesMe and (not gap or dist < gap) then gap, aheadKmh = dist, o.speed end
           end
         end
         for _, h in ipairs(hazards) do
@@ -1824,6 +1827,16 @@ update = function(dt)
         local so = owed and snap[owed]
         if so and not D.isHazard(G.det, owed) and S.ahead(so.spline, s.spline, L) <= R.conduct.giveBackWithinM then
           gb = math.min(gb or math.huge, so.speed)
+        end
+        -- and it keeps to one side while the other car is close behind (not while the Safety Car is waving cars by)
+        if physics.setAISplineOffset then
+          local to = snap[victim] or so
+          local aside = gb and to and not G.scRestricted and S.ahead(to.spline, s.spline, L) <= R.aiYellow.giveBackAsideM or false
+          G.aside = G.aside or {}
+          if aside ~= (G.aside[i] or false) then
+            G.aside[i] = aside
+            CX.guard("giveBackSide", physics.setAISplineOffset, i, aside and R.aiYellow.giveBackOffset or 0, aside)
+          end
         end
         if #d.pending > 0 then AI.requestPit(i) end
         -- qualifying's flag: into the pit lane (REGS 2.3.5). AC's AI just carries on lapping, and was reprimanded for it

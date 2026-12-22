@@ -140,7 +140,13 @@ function M.update(st, cars, dt, ctx)
       -- brake test (App.7 1.9): hard braking well below its own normal speed here, a car close behind
       local behind = nearest(i, -1, C.brakeTestBehindM)
       local norm = M.normal(st, i, s.spline)
-      if behind and s.calm and norm and s.kmh < norm * C.brakeTestFraction and s.kmh >= C.brakeTestMinKmh
+      -- braking for a slow car ahead has its reason (seen in-game, Cadwell: coming up to a queue at 30 km/h)
+      -- (on the road, whatever lap it's on)
+      local slow = false
+      for j, o in pairs(cars) do
+        if j ~= i and o.eligible and ((o.spline - s.spline) % 1) * L <= C.brakeTestAheadM and o.kmh <= s.kmh + 5 then slow = true end
+      end
+      if behind and not slow and s.calm and norm and s.kmh < norm * C.brakeTestFraction and s.kmh >= C.brakeTestMinKmh
           and speedDrop(c, now) >= C.brakeTestDropKmh and not c.flagged.brake then
         c.flagged.brake = now
         emit("brake_test", i, behind, 3, "braked abnormally hard with a car close behind", "NCR Ch.12 App.7 1.9")

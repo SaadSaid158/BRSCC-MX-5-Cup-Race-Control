@@ -1199,6 +1199,26 @@ do
   for k = start + 1, #calls do local c = calls[k]; if c[1] == "save" and c[2]:match("%.txt$") then report = c[3] end end
   check("finish: the last lap counts when AC flags the car first", report and report:find("Driver 3%s+10 ") ~= nil, report and report:sub(1, 900))
   check("finish: no penalty for crossing again", not table.concat(logs, " | ", nl + 1):find("Driver 3: %+"))
+  -- a place given back under yellow (seen in-game, Cadwell: both crept round at 30 km/h, neither able to pass)
+  reset()
+  do
+    local n1 = #logs
+    for i = 0, N - 1 do cars[i].splinePosition, cars[i].baseKmh = (0.9 - 0.05 * i) % 1, 120 end
+    cars[9].splinePosition, cars[9].stopped = 0.60, true
+    tick(math.ceil(3 / dt))                                  -- car 9 stopped on track: yellow around 0.60
+    cars[3].splinePosition, cars[2].splinePosition = 0.53, 0.529
+    cars[2].stopped, cars[3].stopped = false, false
+    tick(1)
+    cars[2].splinePosition = cars[3].splinePosition + 6 / L  -- car 2 goes by
+    tick(4)
+    local function log() return table.concat(logs, " | ", n1 + 1) end
+    check("give back: the pass under yellow is called", log():find("Driver 2 passed Driver 3 under yellow") ~= nil, log():sub(-300))
+    check("give back: the car giving it back isn't slow enough to be a hazard", cars[2].topCap >= 50 and cars[2].topCap < 120, cars[2].topCap)
+    -- past the stopped car (both are held to 50 km/h beside it, R.aiYellow.nearIncidentKmh) the other one goes by
+    tick(math.ceil(18 / dt))
+    check("give back: done once clear of the incident", log():find("Driver 2 gave the place back to Driver 3") ~= nil, log():sub(-300))
+    cars[9].stopped = false
+  end
   -- a banned player: the season offers to run the event without them, and moves on
   do
     local SF = root .. "seasons/active.json"

@@ -1050,6 +1050,11 @@ do -- driving standards without contact (conduct.lua; NCR Ch.12 App.7 1.5, 1.7, 
     return { [1] = mk(0.6, v, 0), [2] = mk(0.6 - 8 / L, 120, 0) } end)
   eq("conduct: brake test with a car close behind", kinds(ev), "brake_test:1")
   st = CD.new()
+  for k = 0, 199 do CD.learn(st, 1, k / 200, 120) end
+  ev = run(st, 12, function(f) local v = math.max(50, 120 - f * 12)
+    return { [1] = mk(0.6, v, 0), [2] = mk(0.6 - 8 / L, 120, 0), [3] = mk(0.6 + 40 / L, 30, 0, { lap = 0 }) } end)   -- a lapped one
+  eq("conduct: braking for slow traffic ahead is no brake test", kinds(ev), "")
+  st = CD.new()
   for k = 0, 199 do CD.learn(st, 1, k / 200, 45) end                  -- a hairpin: 45 km/h is normal here
   ev = run(st, 12, function(f) local v = math.max(50, 120 - f * 12)
     return { [1] = mk(0.6, v, 0), [2] = mk(0.6 - 8 / L, 120, 0) } end)
