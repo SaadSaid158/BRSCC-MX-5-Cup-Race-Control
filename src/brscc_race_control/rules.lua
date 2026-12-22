@@ -122,6 +122,7 @@ R.conduct = {
   rejoinBehindM = 60,
   rejoinBrakeKmh = 25,
   rejoinFraction = 0.75,   -- ...and slowed below this share of its normal speed there
+  giveBackWithinM = 200,   -- an AI car lifts to give a place back while the other car is this close behind
   advantageM = 100,        -- cars up to this far ahead when it went off are checked for places gained
   scGapToleranceM = 5,     -- 5 car lengths plus this
   scClosingMs = 1,         -- not closing faster than this

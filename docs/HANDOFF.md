@@ -1,6 +1,20 @@
 # Handoff: BRSCC MX-5 Cup Race Control
 
-**Last updated:** 2026-12-22 (v0.6.10).
+**Last updated:** 2026-12-22 (v0.6.11).
+
+### 2026-12-22 | v0.6.11: AI cars can give a place back; no brake tests after qualifying's flag
+
+- **Places gained off the track (App.7 1.7):** an AI car told to give one back had no way to, so it was always
+  penalised a lap later. It now lifts while the other car is within `R.conduct.giveBackWithinM` (200 m, OURS). For
+  every driver, the debt goes when the other car has pitted, retired or finished.
+- **After qualifying's flag** a car is no longer judged on driving standards, as in a race. At Oulton a car slowing
+  down just past the line got a 5-place grid penalty for a brake test.
+- **Seen in-game at Oulton Park (v0.6.10):** no red flag after qualifying; grid penalties (3 and 5 places) applied to
+  race 1's grid; race numbers steady; the track-limits ladder to +10 s; a yellow, a pass under it and the place given
+  back; penalties for forcing off, a collision and an off-track advantage.
+- To watch: Oulton has learnt eight "racing line" track-limit spots (`tlzones.lua`, OURS). If the AI cut more corners
+  each season, the exemptions could grow until limits mean little there.
+- Tests: 455 unit, 169 simulator (168 with OLD_CSP=1), broadcast and staging pass.
 
 ### 2026-12-22 | v0.6.10: the last lap always counts
 
@@ -184,7 +198,7 @@ reference: open it when the task needs it.
 ## 2. Status
 | Item | State |
 |---|---|
-| `main` | v0.6.10. CI runs all five suites + package |
+| `main` | v0.6.11. CI runs all five suites + package |
 | Last tag | v0.6.0. v1.0.0 waits for the full season in `docs/TEST_PLAN_v1.0.md` |
 | Tests | Counts are in the newest entry above |
 | Milestones | M1 to M6 built; in-game verification partial. No championship season has been run in AC yet |

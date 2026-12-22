@@ -1038,6 +1038,20 @@ do -- driving standards without contact (conduct.lua; NCR Ch.12 App.7 1.5, 1.7, 
     return { [1] = mk(p1 % 1, 120, 0, { lap = 1 + math.floor(p1), off = f >= 5 and f <= 40 }),
       [2] = mk(p2 % 1, 120, 0, { lap = 1 + math.floor(p2) }) } end)
   eq("conduct: place gained off the track -> give back, then penalised a lap later", kinds(ev), "give_back:1,advantage:1")
+  local function cut(frames, extra2)
+    st = CD.new()
+    return run(st, frames, function(f)
+      local p1 = 0.10 + f * adv + math.min(math.max(f - 5, 0), 35) / 35 * 60 / L
+      local p2 = 0.12 + f * adv
+      return { [1] = mk(p1 % 1, 120, 0, { lap = 1 + math.floor(p1), off = f >= 5 and f <= 40 }),
+        [2] = mk(p2 % 1, 120, 0, extra2(f, { lap = 1 + math.floor(p2) })) }
+    end)
+  end
+  cut(120, function(_, e) return e end)
+  eq("conduct: the car that gained owes the place (so an AI can give it back)", CD.owes(st, 1), 2)
+  eq("conduct: the other car owes nothing", CD.owes(st, 2), nil)
+  ev = cut(1000, function(f, e) e.eligible = f < 200; return e end)
+  eq("conduct: no penalty when the other car has gone to the pits or retired", kinds(ev), "give_back:1")
   st = CD.new()
   ev = run(st, 1000, function(f)
     local back = f > 120 and math.min(f - 120, 60) / 60 * 40 / L or 0           -- lets it by: drops back 40 m

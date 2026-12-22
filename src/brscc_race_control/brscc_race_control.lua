@@ -47,7 +47,7 @@ local scnRelease      -- likewise
 local clerkPanel      -- the Race Control window's Clerk calls
 local clerkAct        -- voids the session (any Clerk call or test scenario)
 
-local VERSION = "0.6.10"
+local VERSION = "0.6.11"
 SET.load()
 local sim = ac.getSim()
 local G = nil
@@ -1568,7 +1568,9 @@ update = function(dt)
         end
         G.prevLook[i] = { x = c.look.x, z = c.look.z }
         local fwd = c.velocity.x * c.look.x + c.velocity.y * c.look.y + c.velocity.z * c.look.z
-        local eligible = not sn.inPit and not sn.retired and not G.finished[i] and not G.black[i]
+        -- not after the flag, in qualifying too: slowing down is what it's for (seen in-game 2026-12-22, Oulton: a
+        -- 5-place grid penalty for a "brake test" just past the qualifying flag)
+        local eligible = not sn.inPit and not sn.retired and not sn.finished and not G.black[i]
           and not (G.out and G.out[i]) and not (G.scn and G.scn.stopped[i])
         local calm = eligible and (sn.level or 0) == 0 and not D.isHazard(G.det, i) and not G.scRestricted
           and not G.neutralKmh and AI.capOf(i) == nil
@@ -1784,6 +1786,13 @@ update = function(dt)
         local gb = nil
         local victim = YP.target(G.yp, i)
         if victim and G.kind == "race" and snap[victim] then gb = snap[victim].speed end
+        -- a place gained off the track (App.7 1.7): the AI was told to give it back, so it lifts and lets the car by.
+        -- Without this it could never comply, and was always penalised (seen in-game 2026-12-22)
+        local owed = G.kind == "race" and G.cd2 and not G.finished[i] and CD.owes(G.cd2, i)
+        local so = owed and snap[owed]
+        if so and not D.isHazard(G.det, owed) and S.ahead(so.spline, s.spline, L) <= R.conduct.giveBackWithinM then
+          gb = math.min(gb or math.huge, so.speed)
+        end
         if #d.pending > 0 then AI.requestPit(i) end
         -- qualifying's flag: into the pit lane (REGS 2.3.5). AC's AI just carries on lapping, and was reprimanded for it
         if G.kind == "qualifying" and s.finished and not s.inPit and car.isAIControlled then AI.requestPit(i) end

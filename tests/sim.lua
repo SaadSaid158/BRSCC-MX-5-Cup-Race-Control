@@ -614,6 +614,12 @@ do
       for i = 0, N - 1 do if i ~= 9 and cars[i].lapCount > l0[i] then first = i end end
       if first then break end
     end
+    -- it slows hard with a car right behind: no brake test after the flag
+    local behind = cars[first == 1 and 2 or 1]
+    behind.splinePosition = (cars[first].splinePosition - 8 / L) % 1
+    cars[first].baseKmh = 40; tick(10); cars[first].baseKmh = 120
+    check("quali end: slowing down after the flag is no brake test",
+      not table.concat(logs, " | ", q0 + 1):find("Driver " .. first .. ":[^|]*braked abnormally"))
     cars[first].stopped = true
     tick(math.ceil(25 / dt))
     local qlog = table.concat(logs, " | ", q0 + 1)

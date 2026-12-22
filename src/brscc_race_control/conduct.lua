@@ -57,6 +57,12 @@ local function speedDrop(c, now)
   return (maxv and last) and (maxv - last.kmh) or 0
 end
 
+-- The car this one must let back past after gaining a place off the track, or nil.
+function M.owes(st, i)
+  local c = st.cars[i]
+  return c and c.gained and next(c.gained) or nil
+end
+
 -- cars: i -> { spline, lap, kmh, fwdMs (speed along its heading, - = reversing), lat (-1..1 across the track,
 --   nil if unknown), yawDegS, off (all four wheels off), eligible (racing: not in the pits, finished, parked),
 --   calm (no flag, cap or hazard affects it) }
@@ -186,7 +192,8 @@ function M.update(st, cars, dt, ctx)
         end
         if c.gained then
           for k, p0 in pairs(c.gained) do
-            if not cars[k] or prog(cars[k]) > prog(s) then c.gained[k] = nil            -- given back
+            if not cars[k] or not cars[k].eligible then c.gained[k] = nil                 -- in the pits or out: nobody to give it to
+            elseif prog(cars[k]) > prog(s) then c.gained[k] = nil                         -- given back
             elseif prog(s) - p0 >= 1 then                                           -- a lap later, still ahead
               c.gained[k] = nil
               emit("advantage", i, k, 2, "gained a place off the track and didn't give it back", "NCR Ch.12 App.7 1.7")
