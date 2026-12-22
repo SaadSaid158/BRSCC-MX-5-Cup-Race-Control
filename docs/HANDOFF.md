@@ -1,6 +1,19 @@
 # Handoff: BRSCC MX-5 Cup Race Control
 
-**Last updated:** 2026-12-22 (v0.6.11).
+**Last updated:** 2026-12-22 (v0.6.12).
+
+### 2026-12-22 | v0.6.12: the cool-down lap, and last-lap passes in timed races
+
+- **After a race's flag the AI go to the pit lane** (REGS 2.8). After Oulton's last race they carried on round, crossed
+  the line again and the whole field got +5 s and 3 penalty points each. An AI car is no longer penalised for that
+  crossing: it goes where race control sends it. The player still is (REGS 2.4.3).
+- **Timed races, corrected from v0.6.9** (`MT.timedResult`): everyone is still placed on the deciding lap, so
+  penalties always count, but the cars AC lets do one more lap are placed by where that lap finished (OURS). v0.6.9
+  ignored that lap, so a pass on it for the win didn't count. A car that retires on it isn't classified.
+- A late penalty that records an event again makes no further season backup (one per event) and isn't announced again.
+- Seen in-game: Escape on AC's "session over" screen after the last race left it fading in and out; not understood.
+  Race control's own restarts and AC's results screen were fine.
+- Tests: 459 unit, 170 simulator (169 with OLD_CSP=1), broadcast and staging pass.
 
 ### 2026-12-22 | v0.6.11: AI cars can give a place back; no brake tests after qualifying's flag
 
@@ -198,7 +211,7 @@ reference: open it when the task needs it.
 ## 2. Status
 | Item | State |
 |---|---|
-| `main` | v0.6.11. CI runs all five suites + package |
+| `main` | v0.6.12. CI runs all five suites + package |
 | Last tag | v0.6.0. v1.0.0 waits for the full season in `docs/TEST_PLAN_v1.0.md` |
 | Tests | Counts are in the newest entry above |
 | Milestones | M1 to M6 built; in-game verification partial. No championship season has been run in AC yet |

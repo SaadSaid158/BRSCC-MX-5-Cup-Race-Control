@@ -105,6 +105,31 @@ function M.decidingLap(cross, finished)
   return lap
 end
 
+-- Every car's lap and time for a timed race's result, all on the deciding lap, so time penalties always count.
+-- The cars AC let do one more lap really raced it, so (OURS) they're placed by where that lap finished: the first of
+-- them home gets the leader's time at the deciding lap, the others their gap to it. A last-lap pass counts.
+-- finishLap: id -> laps when it took the flag. -> id -> { lap=, time=, pending = still to take the flag }, or nil
+function M.timedResult(cross, finished, finishLap)
+  local lap = M.decidingLap(cross, finished)
+  if not lap then return nil end
+  local base, first
+  for id, laps in pairs(cross) do
+    if laps[lap] then
+      base = math.min(base or math.huge, laps[lap])
+      if finished[id] and finishLap[id] > lap then first = math.min(first or math.huge, finished[id]) end
+    end
+  end
+  local out = {}
+  for id, laps in pairs(cross) do
+    if laps[lap] then
+      if not finished[id] then out[id] = { lap = lap, time = laps[lap], pending = true }
+      elseif finishLap[id] > lap then out[id] = { lap = lap, time = base + finished[id] - first }
+      else out[id] = { lap = lap, time = finished[id] } end
+    end
+  end
+  return out
+end
+
 -- Race classification, NCR Ch.12 App.9 Art.1.11: classified if the car covered at least 80% of the
 -- winner's laps (decimals disregarded) and crossed the finish line, not in the pit lane, under its own
 -- power within four minutes of the winner.

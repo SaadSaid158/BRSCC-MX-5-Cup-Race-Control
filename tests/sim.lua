@@ -453,9 +453,10 @@ do
   tick(1400)                                    -- 70 s at 120 km/h: every car crosses the line again
   local log = table.concat(logs, " | ", n0 + 1)
   check("line twice: crossing again after the flag penalised (REGS 2.4.3)",
-    log:find("Driver 5: %+5s time penalty %- crossing the finish line again") ~= nil)
-  local _, k = log:gsub("Driver 5: [^|]*crossing the finish line again", "")
-  check("line twice: only once per car", k == 1, k)
+    log:find("Driver 0: %+5s time penalty %- crossing the finish line again") ~= nil)
+  local _, k = log:gsub("[^|]*crossing the finish line again", "")
+  check("line twice: once, and not the AI (race control sends them to the pits)", k == 1, k)
+  check("after the flag: the AI are sent to the pit lane (REGS 2.8)", cars[5].wantsPit == true and cars[2].wantsPit == true)
 end
 local exc = nil
 for _, c in ipairs(calls) do if c[1] == "save" and c[2]:match("_excursions%.csv$") then exc = c[3] end end

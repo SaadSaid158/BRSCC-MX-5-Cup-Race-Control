@@ -1252,6 +1252,18 @@ do -- a timed race: the leader crosses just before the time is up, and AC flags 
   eq("timed: the same before the leader is back round", MT.decidingLap(cross, { B = 1203 }), 7)
   eq("timed: the leader flagged first, as normal", MT.decidingLap({ L = { [7] = 1201 }, S = { [7] = 1205 } }, { L = 1201, S = 1205 }), 7)
   eq("timed: no flag yet", MT.decidingLap(cross, {}), nil)
+  -- A leads at lap 7 and B passes it on the lap only they were allowed; C is flagged a lap earlier, 19 s behind A
+  local c2 = { A = { [7] = 1189, [8] = 1353 }, B = { [7] = 1190, [8] = 1351 }, C = { [7] = 1208 } }
+  local res = MT.timedResult(c2, { A = 1353, B = 1351, C = 1208 }, { A = 8, B = 8, C = 7 })
+  eq("timed: the last-lap pass counts", res.B.time .. "," .. res.A.time .. "," .. res.C.time, "1189,1191,1208")
+  eq("timed: all on the deciding lap, so a penalty counts", res.A.lap + res.B.lap + res.C.lap, 21)
+  local mid = MT.timedResult(c2, { C = 1208 }, { C = 7 })
+  eq("timed: still on the extra lap", mid.A.pending == true and mid.A.time == 1189, true)
+  local rows = {}
+  for id, r in pairs(res) do rows[#rows + 1] = { name = id, laps = r.lap, finishMs = r.time * 1000, penaltyS = id == "B" and 30 or 0 } end
+  local order = {}
+  for _, r in ipairs(MT.classifyRace(rows)) do order[#order + 1] = r.name end
+  eq("timed: +30 s drops the winner behind everyone", table.concat(order, ","), "A,C,B")
 end
 do -- two Case B red flags: the second roll-back leaves part 1's counted breaches alone (NCR App.6 9.1f)
   local d = stewards.newDriver("2red")

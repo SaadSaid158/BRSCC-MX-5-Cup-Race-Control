@@ -47,7 +47,7 @@ local scnRelease      -- likewise
 local clerkPanel      -- the Race Control window's Clerk calls
 local clerkAct        -- voids the session (any Clerk call or test scenario)
 
-local VERSION = "0.6.11"
+local VERSION = "0.6.12"
 SET.load()
 local sim = ac.getSim()
 local G = nil
@@ -327,19 +327,17 @@ end
 -- meeting -------------------------------------------------------------------------------------
 -- A meeting (REGS 2.3.3: qualifying + races 1-3) lives in Documents/.../brscc-race-control/meetings/.
 -- Between sessions the app writes race.ini and relaunches AC (verified in-game, docs/API_NOTES.md).
-local function endLap()   -- the lap a timed race is decided on (MT.decidingLap); nil in a race over a set distance
-  local sess = G.kind == "race" and not G.countback and ac.getSession(sim.currentSessionIndex)
-  return sess and sess.isTimedRace and MT.decidingLap(G.cross, G.finished) or nil
-end
 local function bestValid(i)
   local best
-  local last = endLap()
   if G.kind == "qualifying" and G.black[i] then return nil end
-  for _, l in ipairs(G.laps[i] or {}) do if l.valid and l.ms and l.ms > 0 and (not last or l.lap < last) and (not G.countback or l.lap < G.countback[i].lap) and (not best or l.ms < best) then best = l.ms end end
+  for _, l in ipairs(G.laps[i] or {}) do if l.valid and l.ms and l.ms > 0 and (not G.countback or l.lap < G.countback[i].lap) and (not best or l.ms < best) then best = l.ms end end
   return best
 end
-local function raceRows()
-  local rows, last = {}, endLap()
+-- live: the results window while cars are still racing
+local function raceRows(live)
+  local rows = {}
+  local sess = G.kind == "race" and not G.countback and ac.getSession(sim.currentSessionIndex)
+  local timed = sess and sess.isTimedRace and MT.timedResult(G.cross or {}, G.finished, G.finishLap or {}) or {}
   for i = 0, sim.carsCount - 1 do
     local car, d = ac.getCar(i), G.drivers[i]
     if car and d and not isSC(i) then
@@ -347,9 +345,12 @@ local function raceRows()
       local laps = (G.finishLap and G.finishLap[i]) or car.lapCount
       local finish = G.finished[i]
       if cb then laps, finish = cb.lap, cb.time end
+      local tr = timed[i]
+      if tr then
+        laps = tr.lap
+        finish = (not tr.pending or (live and not G.reportWritten and not car.isRetired)) and tr.time or nil
+      end
       if G.out and G.out[i] and not cb then finish = nil end
-      local decided = last and G.cross and G.cross[i] and G.cross[i][last]
-      if decided then laps, finish = last, decided end
       rows[#rows + 1] = { i = i, name = name(i), laps = math.max(0, laps - (G.lapOffset or 0)), finishMs = finish,
         penaltyS = d.timePenaltyS, dsq = d.dsq or G.black[i], bestMs = bestValid(i), retiredMs = G.retiredAt and G.retiredAt[i] }
     end
@@ -397,9 +398,10 @@ local function saveChecked(path, text)
   assert(io.save(path, text) ~= false and io.load(path) == text, "Could not verify " .. path)
 end
 
-local function saveSeason(s)
+-- again: the same event recorded again after a late penalty; the backup from before the event is already there
+local function saveSeason(s, again)
   pcall(function()
-    local old = io.load(seasonFile())
+    local old = not again and io.load(seasonFile())
     if old and #old > 0 then
       io.save(seasonHistoryDir() .. "/" .. os.date("%Y%m%d_%H%M%S") .. ".json", old)
       local list = io.scanDir(seasonHistoryDir(), "*.json") or {}
@@ -800,7 +802,7 @@ local function recordMeeting()
   if not MT.nextSession(m) then                      -- last session: the meeting is complete
     MT.advance(m)
     -- the Organisers' review under the Driving Standards Policy (warnings are issued by the season)
-    for _, r in ipairs(MT.standardsReview(m)) do
+    for _, r in ipairs(G.eventSaid and {} or MT.standardsReview(m)) do   -- once: a late penalty records the event again
       say(("Driving standards: %s - %s Warning due (%s)"):format(r.name, r.outcome == "red" and "Red" or "Yellow", r.reason), false, true)
     end
     -- a championship event: its races become the season's rounds (REGS 1.5-1.6)
@@ -813,12 +815,15 @@ local function recordMeeting()
       assert(s and s.event == m.seasonEvent, "Season event mismatch")
     end
     if s and s.event == m.seasonEvent and SN.addMeeting(s, m) then
-      saveSeason(s)
+      saveSeason(s, G.seasonWritten ~= nil)
       G.seasonWritten = io.load(seasonFile())
       writeChampPage(s)
-      say(("Championship: %s added (rounds %d-%d)"):format(m.eventName or "event", SN.firstRound(m.seasonEvent),
-        SN.firstRound(m.seasonEvent) + m.opts.races - 1), true)
+      if not G.eventSaid then
+        say(("Championship: %s added (rounds %d-%d)"):format(m.eventName or "event", SN.firstRound(m.seasonEvent),
+          SN.firstRound(m.seasonEvent) + m.opts.races - 1), true)
+      end
     end
+    G.eventSaid = true
   end
   saveMeeting(m)
   G.meeting, G.meetingRecorded, G.resultsAt = m, true, nil
@@ -835,7 +840,7 @@ local function resultsView()
   local cur = m and MT.current(m)
   local rs = { rows = {} }
   if G.kind == "race" then
-    local rows = raceRows()
+    local rows = raceRows(true)
     local anyFinished = G.redDeclared or false
     for _, r in ipairs(rows) do if r.finishMs then anyFinished = true end end
     local sess = ac.getSession(sim.currentSessionIndex)
@@ -1730,8 +1735,9 @@ update = function(dt)
         or (G.kind == "qualifying" and G.qualiEndLaps and G.qualiEndLaps[i] and G.qualiEndLaps[i] + 1) or nil
       if limit and car.lapCount > limit then
         G.crossedOnce[i] = true
-        decide(i, "extraCrossing", "crossing the finish line again after the flag",
-          G.kind == "race" and "REGS 2.4.3" or "REGS 2.3.5")
+        -- an AI car goes where race control sends it: if AC's AI misses the pit lane, that's not the driver's offence
+        if not car.isAIControlled and not (i == 0 and testDriver) then decide(i, "extraCrossing", "crossing the finish line again after the flag",
+          G.kind == "race" and "REGS 2.4.3" or "REGS 2.3.5") end
       end
     end
 
@@ -1795,7 +1801,8 @@ update = function(dt)
         end
         if #d.pending > 0 then AI.requestPit(i) end
         -- qualifying's flag: into the pit lane (REGS 2.3.5). AC's AI just carries on lapping, and was reprimanded for it
-        if G.kind == "qualifying" and s.finished and not s.inPit and car.isAIControlled then AI.requestPit(i) end
+        -- and a race's (REGS 2.8): the whole field cruised round, crossed the line again and got +5 s each (Oulton)
+        if s.finished and not s.inPit and car.isAIControlled then AI.requestPit(i) end
         local heldByRC = (G.held and G.held[i] and not G.startDone) or (G.red and G.red.held[i])
         if G.kind == "race" and R.aiPitGuard and not G.finished[i] and not heldByRC then
           local sess = ac.getSession(sim.currentSessionIndex)
