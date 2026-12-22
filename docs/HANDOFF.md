@@ -1,6 +1,15 @@
 # Handoff: BRSCC MX-5 Cup Race Control
 
-**Last updated:** 2026-12-22 (v0.6.14).
+**Last updated:** 2026-12-22 (v0.6.15).
+
+### 2026-12-22 | v0.6.15: AC gets its cars back once the results are recorded
+
+- After Oulton's and Croft's last race AC's "session over" screen faded in and out for good and never reached its
+  results (Snetterton and Donington were fine). Race control now drops its pit-teleport block and its hold on
+  retirements once the session is recorded. **The cause is a guess:** check the end of the next events.
+- **Seen in-game at Croft (v0.6.14):** the whole event, no false penalties, the AI in the pit lane after the flag, no
+  penalties on the cool-down lap, and Content Manager's counter moved on.
+- Tests: 468 unit, 170 simulator (169 with OLD_CSP=1), broadcast and staging pass.
 
 ### 2026-12-22 | v0.6.14: passing after the flag means a full pass
 
@@ -232,7 +241,7 @@ reference: open it when the task needs it.
 ## 2. Status
 | Item | State |
 |---|---|
-| `main` | v0.6.14. CI runs all five suites + package |
+| `main` | v0.6.15. CI runs all five suites + package |
 | Last tag | v0.6.0. v1.0.0 waits for the full season in `docs/TEST_PLAN_v1.0.md` |
 | Tests | Counts are in the newest entry above |
 | Milestones | M1 to M6 built; in-game verification partial. No championship season has been run in AC yet |

@@ -47,7 +47,7 @@ local scnRelease      -- likewise
 local clerkPanel      -- the Race Control window's Clerk calls
 local clerkAct        -- voids the session (any Clerk call or test scenario)
 
-local VERSION = "0.6.14"
+local VERSION = "0.6.15"
 SET.load()
 local sim = ac.getSim()
 local G = nil
@@ -1404,7 +1404,9 @@ update = function(dt)
   -- marshals recover a car stopped on the track for R.marshal.recoverAfterS instead, the same for every car.
   -- Cars race control holds still on purpose must not be retired by AC (seen in-game: the parked Safety Car,
   -- red-flagged cars on the grid). physics.preventAIFromRetiring only lasts a while, so it's renewed every frame.
-  if running and physics.preventAIFromRetiring then
+  -- Once the results are recorded AC gets its cars back: with both still held, its "session over" screen faded in and
+  -- out for good instead of going to its results (seen in-game 2026-12-22, Oulton and Croft; the cause is our guess)
+  if running and physics.preventAIFromRetiring and not G.reportWritten then
     CX.guard("noRetire", function()
       local keep = {}
       for i in pairs((G.sred and G.sred.held) or {}) do keep[i] = true end
@@ -1425,7 +1427,7 @@ update = function(dt)
   end
 
   if running then
-    holdPitTeleports(true)
+    holdPitTeleports(not G.reportWritten)
     if G.kind ~= "race" or G.startDone or not SET.get("standingStart") then
       CX.guard("marshals", function()
         G.recT = G.recT or {}
