@@ -22,7 +22,8 @@ off with roughly when it happened (the race report has the detail).
 - [ ] After the last race: CM marks the round done; the Championship window and the championship page update.
 
 ## Mid-season
-- [ ] Penalty points carry between events; a driver at 12 is shown as excluded from the next event.
+- [ ] Penalty points carry between events; a driver at 12 is shown as excluded from the next event,
+      and is back for the one after. If it's you: "Sit out this event" moves the season on.
 - [ ] The Championship window: standings, round by round, your driver record, trophies.
 - [ ] "Restore the previous save" works (try it once, then re-run the round if needed).
 

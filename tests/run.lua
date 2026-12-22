@@ -847,7 +847,7 @@ do
   eq("season: penalty points carried", me.penaltyPoints, 3)
   eq("season: A's raw (98+100+98+98+100)", a.raw, 494)
   eq("season: 3 penalty points isn't a referral", #SN.referred(s), 0)
-  s.penaltyPoints.A = 12
+  s.penaltyPoints.A, s.ppEvent[2] = 12, { A = 12 }   -- all 12 at the event just finished
   eq("season: 12 penalty points -> referred (NCR Ch.2 App.12 1.6)", SN.referred(s)[1], "A")
   -- the championship window's data
   eq("history: 5 rounds held", #SN.held(s), 5)
@@ -1183,6 +1183,55 @@ do
   eq("window pack: menus tiled in the centre", inCentre("Settings", 560, 500) and inCentre("Race Control", 540, 420), true)
   eq("window pack: menus side by side, not on top of each other", math.abs(mp.Settings[1] - mp["Race Control"][1]) >= 560, true)
   eq("window pack: driving apps kept out of the centre", inCentre("Essentials", 520, 110) or inCentre("Delta", 240, 110), false)
+end
+
+-- audit fixes (v0.6.8) --------------------------------------------------------------------
+do -- a 12-point referral costs one event, not the rest of the season (NCR Ch.2 App.12 1.6; the length is OURS)
+  local SN, RR = require("season"), require("rules")
+  local s = SN.new("ban", { { name = "Me", isPlayer = true }, { name = "A" }, { name = "B" } })
+  local function meet(ppMe)
+    local m = { results = {}, drivers = { Me = { penaltyPoints = ppMe }, A = { penaltyPoints = 0 }, B = { penaltyPoints = 0 } } }
+    for k = 1, RR.calendar[s.event].races do
+      m.results["race" .. k] = { rows = { { name = "B", points = 100, classified = true }, { name = "Me", points = 98, classified = true },
+        { name = "A", points = 96, classified = true } } }
+    end
+    return m
+  end
+  local function out() return table.concat(SN.excluded(s), ",") end
+  SN.addMeeting(s, meet(9)); eq("ban: 9 points, can race", out(), "")
+  eq("sit out: refused for a driver who can race", SN.sitOut(s, "Me"), false)
+  SN.addMeeting(s, meet(3)); eq("ban: 12 reached, out of the next event", out(), "Me")
+  local ev, before = s.event, #SN.held(s)
+  eq("sit out: the event is run without the banned player", SN.sitOut(s, "Me"), true)
+  eq("sit out: on to the next event", s.event, ev + 1)
+  eq("sit out: its rounds count", #SN.held(s) - before, RR.calendar[ev].races)
+  local rd = s.rounds[SN.firstRound(ev)]
+  eq("sit out: the banned player isn't in it and scores nothing", rd.entrants.Me == nil and rd.points.Me == nil, true)
+  eq("sit out: the others finish in championship order (OURS)", rd.pos.B .. "," .. rd.pos.A, "1,2")
+  eq("sit out: normal points (REGS 1.6.1)", rd.points.B .. "," .. rd.points.A, "100,98")
+  eq("sit out: marked as not raced", rd.simulated, true)
+  eq("ban: served, can race again", out(), "")
+  eq("ban: the 12 points stay on the record", s.penaltyPoints.Me, 12)
+  SN.addMeeting(s, meet(3)); eq("ban: 15 points isn't a second referral", out(), "")
+  SN.addMeeting(s, meet(9)); eq("ban: 12 more is", out(), "Me")
+end
+do -- the next grid: retirements at the back, last to retire first (BRSCC Final Instructions 2024 s.12)
+  local MT = require("meeting")
+  local function rows() return { { name = "Early", laps = 2, retiredMs = 200 }, { name = "Win", laps = 10, finishMs = 1000 },
+    { name = "Out", laps = 9, retiredMs = 950 }, { name = "Dsq", laps = 10, finishMs = 1001, dsq = true },
+    { name = "Lapped", laps = 8, finishMs = 1050 }, { name = "Late", laps = 1, retiredMs = 400 } } end
+  local function names(t) local n = {}; for _, r in ipairs(t) do n[#n + 1] = r.name end; return table.concat(n, ",") end
+  eq("grid order: finishers, then reverse order of retirement", names(MT.classifyRace(rows())), "Win,Lapped,Out,Late,Early,Dsq")
+  eq("live order while cars are still racing: by laps", names((MT.classifyRace(rows(), true))):sub(1, 14), "Win,Out,Lapped")
+end
+do -- two Case B red flags: the second roll-back leaves part 1's counted breaches alone (NCR App.6 9.1f)
+  local d = stewards.newDriver("2red")
+  for _, lap in ipairs({ 1, 3, 5 }) do stewards.trackLimits(d, { session = "race", lap = lap }) end
+  eq("2 reds: nothing removed by the first", stewards.rollBackTrackLimits(d, 6), 0)
+  stewards.rebase(d, 6)
+  stewards.trackLimits(d, { session = "race", lap = 2 })          -- #4 in part 2, on a lap the second red removes
+  eq("2 reds: only part 2's own breach removed", stewards.rollBackTrackLimits(d, 2), 1)
+  eq("2 reds: part 1's +5 s and count stand", d.timePenaltyS .. "/" .. d.trackLimits, "5/3")
 end
 
 print(("%d passed, %d failed"):format(pass, fail))

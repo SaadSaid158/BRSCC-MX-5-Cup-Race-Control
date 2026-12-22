@@ -138,7 +138,8 @@ R.scLightsOffLapFraction = function(trackLengthM)  -- NCR Ch.12 App.8 Art.2.10
 end
 R.minQualifyingLaps = 3                     -- REGS 2.3.2
 R.penaltyPointReferral = 12                 -- NCR Ch.2 App.12 1.6: 12 points in 12 months -> National Court.
-                                            -- In this championship: excluded from the next round (agreed reading)
+                                            -- In this championship: excluded from the next event (agreed reading),
+                                            -- that one only; every further 12 points is a new referral (OURS)
 
 -- Race classification, NCR Ch.12 App.9 Art.1.11: at least 80% of the winner's laps (decimals
 -- disregarded), crossing the finish line (not in the pit lane) under own power within 4 minutes of the winner.

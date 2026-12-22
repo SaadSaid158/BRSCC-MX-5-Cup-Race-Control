@@ -59,7 +59,8 @@ function M.html(season, generated)
     end
     local cls = (i < season.event) and "done" or ((i == season.event and not final) and "next" or "")
     w(("<tr class='%s'><td>%d-%d</td><td>%s%s</td><td>%s</td><td>%s</td></tr>"):format(cls, first, first + e.races - 1,
-      esc(e.name), e.final and '<span class=tag>Final</span>' or "", esc(e.date),
+      esc(e.name), (e.final and '<span class=tag>Final</span>' or "")
+        .. ((season.rounds[first] or {}).simulated and '<span class=tag>Not raced: you were excluded</span>' or ""), esc(e.date),
       #winners > 0 and table.concat(winners, " · ") or (cls == "next" and "Next" or "")))
   end
   w("</tbody></table></div></section>")

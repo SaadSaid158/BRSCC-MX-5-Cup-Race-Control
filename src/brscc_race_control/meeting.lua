@@ -94,14 +94,24 @@ end
 -- winner's laps (decimals disregarded) and crossed the finish line, not in the pit lane, under its own
 -- power within four minutes of the winner.
 -- rows: { name=, laps=, finishMs= (session time it took the flag; nil if it didn't), penaltyS=,
---         dsq=, bestMs= (best valid lap) }
+--         dsq=, bestMs= (best valid lap), retiredMs= (session time it retired) }
+-- The order is also the next grid's: cars that took the flag, then the retirements, last to retire first (BRSCC
+-- Final Instructions 2024 s.12), then disqualified cars. live: cars are still racing, so keep a car that hasn't
+-- taken the flag yet in its place by laps.
 -- Returns ordered rows with .classified and .points; also stores them in the meeting.
-function M.classifyRace(rows)
+function M.classifyRace(rows, live)
   local out = {}
   for _, r in ipairs(rows) do out[#out + 1] = r end
   local function key(r) return r.finishMs and (r.finishMs + (r.penaltyS or 0) * 1000) or nil end
   table.sort(out, function(a, b)
     if (a.dsq or false) ~= (b.dsq or false) then return not a.dsq end
+    if not live then
+      if (a.finishMs ~= nil) ~= (b.finishMs ~= nil) then return a.finishMs ~= nil end
+      if not a.finishMs then
+        local ra, rb = a.retiredMs or math.huge, b.retiredMs or math.huge   -- never retired: still going at the end
+        if ra ~= rb then return ra > rb end
+      end
+    end
     if a.laps ~= b.laps then return a.laps > b.laps end
     local ka, kb = key(a), key(b)
     if ka and kb and ka ~= kb then return ka < kb end

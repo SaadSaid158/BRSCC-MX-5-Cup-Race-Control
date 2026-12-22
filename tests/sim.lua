@@ -692,6 +692,8 @@ do
       seen.gantry = true
       if SNAP and not snapped.gantry then snap("race_red_lights") end
     end
+    -- AC can show a car moving for a moment as the grid is placed (in-game, Cadwell 2026-12-18): no incident
+    cars[8].stopped, cars[8].baseKmh = not (left < 60 and left > 59.9), 60
     if left < 0.6 and not crept then cars[3].splinePosition = cars[3].splinePosition + 2 / L; crept = true end
     left = left - dt
   end
@@ -707,6 +709,8 @@ do
   check("start: lights out", log:find("Lights out") ~= nil)
   check("start: jump start penalised (NCR App.6 Art.7)", log:find("Driver 3: %+10s time penalty %- false start") ~= nil,
     log:match("Driver 3:[^|]*"))
+  check("start: no incident called on the grid before the lights", log:find("Incident:", 1, true) == nil, log:match("Incident:[^|]*"))
+  cars[8].baseKmh = 120
   check("start: no jump for a car that held still", log:find("Driver 5: %+10s") == nil)
 end
 
@@ -1133,6 +1137,34 @@ do
   check("Case C uses lap 7 without a normal finisher",report and report:find("Driver 0%s+7%s+%d+:%d+") ~= nil, report and report:sub(1,350))
   clearDraws(); script.rcWinFlags()
   check("red flag in live Race HUD",table.concat(draws):find("RED FLAG",1,true) ~= nil)
+  -- a car that retires after 9 laps is listed behind a lapped finisher on 8
+  reset()
+  for i = 0, N - 1 do cars[i].lapCount = 7 end
+  tick(1)
+  cars[4].lapCount = 9; tick(1)
+  cars[4].isRetired, cars[4].stopped = true, true; tick(5)
+  for i = 0, N - 1 do if i ~= 4 then cars[i].lapCount, cars[i].isRaceFinished = i == 5 and 8 or 10, true end end
+  start = #calls; tick(5)
+  report = nil
+  for k = start + 1, #calls do local c = calls[k]; if c[1] == "save" and c[2]:match("%.txt$") then report = c[3] end end
+  local pRet, pLap = report and report:find("Driver 4 "), report and report:find("Driver 5 ")
+  check("results: a retirement goes behind the finishers", pRet and pLap and pRet > pLap, report and report:sub(1, 900))
+  -- a banned player: the season offers to run the event without them, and moves on
+  do
+    local SF = root .. "seasons/active.json"
+    local ents = {}
+    for i = 0, N - 1 do ents[i + 1] = { name = ac.getDriverName(i), isPlayer = i == 0, keys = {} } end
+    local s = require("season").new("2026", ents)
+    s.event, s.penaltyPoints[ents[1].name], s.ppEvent = 2, 12, { { [ents[1].name] = 12 } }
+    FILES[SF] = JSON.stringify(s)
+    reset()
+    _G.press = "Sit out this event: the others race it without you"; tick(2)
+    local after = JSON.parse(FILES[SF])
+    check("season: a banned player can sit the event out", after.event == 3, after.event)
+    _G.SEEN_BUTTONS = {}; tick(2)
+    check("season: the next event is offered after the ban", _G.SEEN_BUTTONS["Start championship event: Donington Park National"] == true)
+    FILES[SF] = nil
+  end
   check("no guarded failures in controller runs", #require("compat").errorOrder == 0, table.concat(require("compat").errorOrder, " | "))
 end
 

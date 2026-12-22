@@ -1,6 +1,24 @@
 # Handoff: BRSCC MX-5 Cup Race Control
 
-**Last updated:** 2026-12-19 (v0.6.7).
+**Last updated:** 2026-12-22 (v0.6.8).
+
+### 2026-12-22 | v0.6.8: audit fixes (season ban, grid yellows, retirements, second red flag)
+
+- **A 12-point referral now costs one event.** It used to exclude the driver from every event left, and if that was
+  the player the season could never move on. The points stay on the record; each further 12 is a new referral (OURS).
+- **Sitting out a ban:** when the player is excluded, the Race Control window offers "Sit out this event: the others
+  race it without you" (`SN.sitOut`). OURS: AC can't race without a player car, so the others score in championship
+  order (average points per round), normal points, no fastest lap, no penalties. The rounds are marked `simulated`
+  and tagged on the championship page. Content Manager's championship doesn't know the round was skipped: start the
+  next event from the Race Control window at its circuit.
+- **No incidents on the grid before the lights.** At Cadwell (2026-12-18) seven cars were called as stopped before
+  the start, with yellows until 0:14 and a give-back order at 0:09. Hazards now start with the race. Likely trigger
+  (not confirmed): AC showing the cars moving as it places them. A car stalled at the start is still caught.
+- **Retirements go behind every car that took the flag**, last to retire first (Final Instructions 2024 s.12), in the
+  results and the next grid. They were ordered by laps, so a retirement could start ahead of a lapped finisher.
+- **A second Case B red flag** no longer wipes track-limits penalties from part 1.
+- Tests: 445 unit, 163 simulator (162 with OLD_CSP=1), broadcast and staging pass. **To check in-game:** a clean start with
+  no yellows, a grid after a race with a retirement, and a whole championship event (none has been run in AC yet).
 
 ### 2026-12-19 | v0.6.7: Broadcast A2 message bursts and spacing (Codex, reviewed by Claude)
 
@@ -139,10 +157,10 @@ reference: open it when the task needs it.
 ## 2. Status
 | Item | State |
 |---|---|
-| `main` | v0.3.3 + stewarding v2 (2070e24). CI runs unit + sim + OLD_CSP sim + package |
-| Last tag | v0.3.2. **v0.4.0 waits for the in-game test in `docs/TEST_PLAN_v0.4.0.md`** |
-| Tests | `tests/run.lua` 268 unit, `tests/sim.lua` 88 checks (same with `OLD_CSP=1`) |
-| Milestones | M1 closed. M2 (procedures), M3 (neutralisations), M4 (stewarding) built; in-game verification partial |
+| `main` | v0.6.8. CI runs all five suites + package |
+| Last tag | v0.6.0. v1.0.0 waits for the full season in `docs/TEST_PLAN_v1.0.md` |
+| Tests | Counts are in the newest entry above |
+| Milestones | M1 to M6 built; in-game verification partial. No championship season has been run in AC yet |
 | Branch | worktree `claude/mcp-access-check-f71546`; pushes go straight to `main` (`git push origin HEAD:main`) |
 
 **Verified in-game (2026-11-30 / 12-01):**

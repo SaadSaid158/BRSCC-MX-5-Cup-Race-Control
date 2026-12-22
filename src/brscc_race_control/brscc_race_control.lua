@@ -47,7 +47,7 @@ local scnRelease      -- likewise
 local clerkPanel      -- the Race Control window's Clerk calls
 local clerkAct        -- voids the session (any Clerk call or test scenario)
 
-local VERSION = "0.6.7"
+local VERSION = "0.6.8"
 SET.load()
 local sim = ac.getSim()
 local G = nil
@@ -331,7 +331,7 @@ local function raceRows()
       if cb then laps, finish = cb.lap, cb.time end
       if G.out and G.out[i] and not cb then finish = nil end
       rows[#rows + 1] = { i = i, name = name(i), laps = math.max(0, laps - (G.lapOffset or 0)), finishMs = finish,
-        penaltyS = d.timePenaltyS, dsq = d.dsq or G.black[i], bestMs = bestValid(i) }
+        penaltyS = d.timePenaltyS, dsq = d.dsq or G.black[i], bestMs = bestValid(i), retiredMs = G.retiredAt and G.retiredAt[i] }
     end
   end
   return rows
@@ -604,7 +604,7 @@ local function startChampEvent(season)
   for _, e in ipairs(season.entries) do if not excl[e.name] then entries[#entries + 1] = e end end
   local player = false
   for _, e in ipairs(entries) do if e.isPlayer then player = true end end
-  if not player then say("Championship event unavailable while the driver is excluded.", true, true); return end
+  if not player then say("You're excluded from this championship event. Sit it out from the Race Control window.", true, true); return end
   local nm = MT.new(os.date("%Y%m%d_%H%M%S") .. "_" .. G.trackId .. "_r" .. season.event, G.trackId, entries,
     { qualiMinutes = R.championship.qualiMinutes, raceMinutes = R.championship.raceMinutes, raceLaps = R.championship.raceLaps,
       races = ev.races })
@@ -828,7 +828,7 @@ local function resultsView()
           pen = (r.penaltyS or 0) > 0 and ("+" .. r.penaltyS .. " s") or "", pts = "-", dsq = r.dsq }
       end
     else
-      local cls, fastest = MT.classifyRace(rows)
+      local cls, fastest = MT.classifyRace(rows, not G.reportWritten)
       local lead = cls[1]
       local leadT = lead.finishMs and (lead.finishMs + (lead.penaltyS or 0) * 1000)
       for k, r in ipairs(cls) do
@@ -1108,6 +1108,12 @@ update = function(dt)
       retired = car.isRetired, lap = car.lapCount, beyond = beyond, codes = codes,
       -- past the chequered flag (OURS): AC's AI pulls over and parks on the cool-down lap, which is no incident
       finished = G.kind == "race" and (G.finished[i] ~= nil or CX.get(car, "isRaceFinished", false)) or false }
+    -- when a car retired (or the marshals took it), for the order of retirement in the results
+    if running and G.kind == "race" then
+      G.retiredAt = G.retiredAt or {}
+      if car.isRetired or (G.out and G.out[i]) then G.retiredAt[i] = G.retiredAt[i] or sim.currentSessionTime
+      else G.retiredAt[i] = nil end
+    end
     -- excursion log (every time any wheel leaves AC's allowed area): for tuning track limits
     local out = (beyond or 0) > 0 or car.wheelsOutside > 0
     local e = G.exc[i]
@@ -1464,7 +1470,10 @@ update = function(dt)
 
   -- 2. hazards -> sector flags
   if running and G.kind == "race" and not G.greenSeen then G.greenSeen = true; D.raceStarted(G.det, snap) end
-  local hazards, fresh = D.hazards(G.det, snap, dt)
+  -- not before a race starts: the grid is meant to be still. AC can show cars moving as it places them, which armed
+  -- them as stopped cars and left the back of the grid under yellow until 0:14 (seen in-game, Cadwell 2026-12-18)
+  local hazards, fresh = {}, {}
+  if G.kind ~= "race" or running then hazards, fresh = D.hazards(G.det, snap, dt) end
   G.hazards = hazards
   local changed = F.update(G.flags, hazards, dt)
   for _, id in ipairs(fresh) do
@@ -2829,7 +2838,14 @@ local function meetingUI()
       for _, n in ipairs(SN.excluded(season)) do excl[n] = true end
       for _, e in ipairs(season.entries) do if e.isPlayer then me = e.name end end
       if me and excl[me] then
-        ui.textWrapped("You can't race this event: excluded (penalty points referral or a Red Warning suspension).")
+        ui.textWrapped("You can't race this event: excluded (penalty points referral or a Red Warning suspension). " ..
+          "The others score in championship order (OURS), then the next event opens to you.")
+        if ui.button("Sit out this event: the others race it without you") and SN.sitOut(season, me) then
+          saveSeason(season)
+          writeChampPage(season)
+          say(("Championship: %s run without you. %s"):format(ev.name, SN.finished(season) and "The season is complete."
+            or ("Next: " .. SN.currentEvent(season).name .. ".")), true)
+        end
       elseif ui.button(("Start championship event: %s"):format(ev.name)) then
         startChampEvent(season)
       end

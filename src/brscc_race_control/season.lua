@@ -68,11 +68,15 @@ function M.addMeeting(s, m)
   return true
 end
 
--- Drivers at or over the penalty-point referral threshold (NCR Ch.2 App.12 1.6): excluded from the
--- next round. The season runs inside 12 months, so its total is the 12-month total.
+-- Drivers referred over penalty points at the event just finished (NCR Ch.2 App.12 1.6): excluded from the next
+-- one only. The season runs inside 12 months, so its total is the 12-month total. OURS: the points stay on the
+-- record after the ban, and each further R.penaltyPointReferral points is a new referral.
 function M.referred(s)
-  local out = {}
-  for name, pp in pairs(s.penaltyPoints) do if pp >= R.penaltyPointReferral then out[#out + 1] = name end end
+  local out, last = {}, (s.ppEvent or {})[s.event - 1] or {}
+  for name, pp in pairs(s.penaltyPoints) do
+    local before = pp - (last[name] or 0)
+    if math.floor(pp / R.penaltyPointReferral) > math.floor(before / R.penaltyPointReferral) then out[#out + 1] = name end
+  end
   table.sort(out)
   return out
 end
@@ -86,6 +90,43 @@ function M.excluded(s)
   end
   table.sort(out)
   return out
+end
+
+-- The current event without the player, when they're excluded from it: AC can't run a race with no player car, and
+-- the season has to go on. The other drivers must still score, or the ban would cost the player nothing. OURS: they
+-- finish every race in championship order (average points per round held, then name), with normal points, no
+-- fastest-lap point and no penalties. The rounds are marked simulated. -> false if the player can race.
+function M.sitOut(s, player)
+  local ev, out = M.currentEvent(s), {}
+  for _, n in ipairs(M.excluded(s)) do out[n] = true end
+  if not ev or not out[player] then return false end
+  local order, score = {}, {}
+  for _, e in ipairs(s.entries) do
+    if not out[e.name] then
+      local sum, n = 0, 0
+      for _, rd in pairs(s.rounds) do
+        if rd.entrants[e.name] then sum, n = sum + (rd.points[e.name] or 0), n + 1 end
+      end
+      order[#order + 1], score[e.name] = e.name, n > 0 and sum / n or 0
+    end
+  end
+  table.sort(order, function(a, b)
+    if score[a] ~= score[b] then return score[a] > score[b] end
+    return a < b
+  end)
+  local first = M.firstRound(s.event)
+  for k = 1, ev.races do
+    local rd = { event = s.event, final = ev.final or false, simulated = true, points = {}, dsq = {}, entrants = {}, pos = {} }
+    for place, n in ipairs(order) do
+      rd.points[n], rd.pos[n], rd.dsq[n], rd.entrants[n] = P.forPosition(place), place, false, true
+      if ev.final then s.finalEntrants[n] = true end
+    end
+    s.rounds[first + k - 1] = rd
+  end
+  s.ppEvent = s.ppEvent or {}
+  s.ppEvent[s.event] = {}
+  s.event = s.event + 1
+  return true
 end
 
 -- Standings: { {name=, total=, raw=, dropped = {round=true}, penaltyPoints=}, ... } best first.

@@ -129,8 +129,10 @@ function M.trackLimits(d, ctx)
   return out
 end
 
--- Case B restarts the lap counter. Retain laps already used to serve a penalty.
+-- Case B restarts the lap counter. Retain laps already used to serve a penalty. Breaches still standing are on laps
+-- that count for good: their lap moves to part1Lap, or a second roll-back would read it as a lap of part 2.
 function M.rebase(d, retained)
+  for _, e in ipairs(d.log or {}) do if e.lap then e.part1Lap, e.lap = e.lap, nil end end
   for _, p in ipairs(d.pending) do p.notifiedLap = math.min(0, p.notifiedLap - retained) end
   if d.tlHoldUntilLap then d.tlHoldUntilLap = math.max(0, d.tlHoldUntilLap - retained) end
 end
