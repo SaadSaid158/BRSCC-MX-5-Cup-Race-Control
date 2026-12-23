@@ -47,7 +47,7 @@ local scnRelease      -- likewise
 local clerkPanel      -- the Race Control window's Clerk calls
 local clerkAct        -- voids the session (any Clerk call or test scenario)
 
-local VERSION = "0.6.18"
+local VERSION = "0.6.19"
 SET.load()
 local sim = ac.getSim()
 local G = nil
@@ -586,8 +586,19 @@ local function loadTlZones()
       end
     end)
   end
-  ac.log(("BRSCC RC: track-limit spots loaded: %d (racing line, treated as track)"):format(#zones))
   return zones
+end
+-- How the AI field uses the circuit (tlzones.lua, the default rule): learnt here, starting from the shipped one.
+local function tlUseFile() return tlZonesFile():gsub("%.json$", "_use.json") end
+local function saveTlUse() pcall(function() io.save(tlUseFile(), JSON.stringify(TZ.useSaved(G.tlu))) end) end
+local function loadTracklimits(L)
+  local saved
+  for _, path in ipairs({ tlUseFile(), ac.getFolder(ac.FolderID.ScriptOrigin) .. "/data/tracks/" .. G.trackId .. "_use.json" }) do
+    pcall(function() saved = saved or (io.fileExists(path) and JSON.parse(io.load(path))) or nil end)
+  end
+  G.tlz, G.tlu = TZ.new(loadTlZones()), TZ.use(L, saved)
+  ac.log(("BRSCC RC: track limits: %s; this circuit's own line runs wide on %.1f%% of the lap"):format(
+    SET.get("trackLimitMode"), TZ.lineShare(G.tlu)))
 end
 
 -- ── the season in Content Manager (cmchamp.lua): Drive > Championships ──────────────────────────────────────────
@@ -1002,6 +1013,7 @@ local function writeReport(force)
   say("Provisional report written: Documents/Assetto Corsa/brscc-race-control/reports", true)
   if not force then
     recordMeeting()
+    if G.tlu then saveTlUse() end
     G.reportWritten, G.amend = true, nil
   end
 end
@@ -1187,11 +1199,14 @@ update = function(dt)
   end
 
   -- off the track, for judging driving: all four wheels past the kerbs, and not at a spot that is really this
-  -- circuit's racing line (tlzones.lua). Judged on AC's own area instead, cars using the exit at Donington counted as
+  -- where cars often run wide by themselves (tlzones.lua). Judged on AC's own area instead, cars using the exit at Donington counted as
   -- "forced off" by whoever was beside them (seen in-game 2026-12-22: every such penalty there was at a learnt spot)
-  if not G.tlzLoaded then G.tlzLoaded, G.tlz = true, TZ.new(loadTlZones()) end
+  if not G.tlu then loadTracklimits(L) end
+  if G.clock - (G.tluSaved or G.clock) >= 60 then saveTlUse(); G.tluSaved = G.clock end
+  G.tluSaved = G.tluSaved or G.clock
   for _, sn in pairs(snap) do
-    sn.off = (sn.beyond or sn.wheelsOut) >= R.yellow.offTrackWheels and not TZ.exempt(G.tlz, sn.spline * L)
+    sn.off = (sn.beyond or sn.wheelsOut) >= R.yellow.offTrackWheels and not TZ.common(G.tlu, sn.spline * L)
+      and not (SET.get("trackLimitMode") == "lenient" and TZ.exempt(G.tlz, sn.spline * L))
   end
 
   -- 1a. red flag in a race (rc_redflag.lua)
@@ -1622,6 +1637,10 @@ update = function(dt)
         local other = e.other and name(e.other) or nil
         if e.giveBack then
           say(("%s: %s (%s) - give the place back to %s"):format(name(i), e.reason, e.ref, other), i == 0, true)
+        elseif e.kind == "forcing_off" and CT.between(G.incidents, i, e.other) then
+          -- they touched: the contact is under investigation and that decision covers it. One incident, one penalty
+          -- (seen in-game 2026-12-23, Anglesey: +5 s for forcing off and +5 s for the collision)
+          G.log[#G.log + 1] = ("[%s] %s: %s (%s) - decided with the contact"):format(fmtTime(sim.currentSessionTime), name(i), e.reason, other)
         elseif car and d then
           -- the same scale as contact: +1 for a repeat offence this session, sanction per session (REGS 4.2.2)
           local sev = math.min(4, e.severity + ((d.contactPenalties or 0) > 0 and 1 or 0))
@@ -1648,6 +1667,10 @@ update = function(dt)
     if not d then d = ST.newDriver(i); G.drivers[i] = d; G.laps[i] = {}; G.tlLaps[i] = {} end
     local ctx = ctxFor(car)
 
+    if car.isAIControlled then
+      TZ.sample(G.tlu, i, s.spline * L, s.beyond or s.wheelsOut, dt, running and not G.red and not s.inPit and s.speed > 30
+        and (s.level or 0) == 0 and not D.isHazard(G.det, i) and not G.scRestricted and not G.neutralKmh and not G.finished[i])
+    end
     local det = G.det.cars[i]
     if det and (det.tlOutT or 0) == 0 and (s.beyond or s.wheelsOut) >= R.trackLimitWheels then
       -- forced off (NCR App.7 1.6 "justifiable reason"): hit by another car just before, or avoiding a car ahead
@@ -1659,6 +1682,7 @@ update = function(dt)
         end
       end
       det.entryReason = D.justified(G.clock, G.hitAt and G.hitAt[i], haz)
+        or (G.cd2 and CD.squeezed(G.cd2, i, G.clock) and "forced off by a car moving across") or nil
     end
     local breach = running and not G.red and not G.black[i] and not G.finished[i] and D.trackLimit(G.det, i, s, dt)
     if breach then
@@ -1672,7 +1696,25 @@ update = function(dt)
       end
     end
     if breach then
-      -- a spot several cars cross is the circuit's racing line, not an offence (tlzones.lua, OURS)
+      G.tlWatch = G.tlWatch or {}
+      G.tlWatch[i] = true
+    end
+    -- the circuit's own line, or a breach (tlzones.lua, OURS)? Watched until the car is back: it may go wider, or stay
+    -- out past the end of the spot
+    breach = false
+    if G.tlWatch and G.tlWatch[i] then
+      local at, wide, mode = s.spline * sim.trackLengthM, s.beyond or s.wheelsOut, SET.get("trackLimitMode")
+      if wide < R.trackLimitWheels then G.tlWatch[i] = nil
+      elseif mode == "situation" then
+        if TZ.unknown(G.tlu, at) then
+          G.tlWatch[i] = nil
+          G.log[#G.log + 1] = "[" .. fmtTime(sim.currentSessionTime) .. "] " .. name(i) ..
+            ": wide at " .. G.map[S.at(G.map, s.spline)].name .. " - not judged, this circuit's line isn't known there yet"
+        elseif not TZ.isLine(G.tlu, at, wide) then breach, G.tlWatch[i] = true, nil end
+      else breach, G.tlWatch[i] = true, nil end
+    end
+    if breach and SET.get("trackLimitMode") == "lenient" then
+      -- a spot several cars cross is the circuit's racing line, not an offence
       local at = s.spline * sim.trackLengthM
       if TZ.exempt(G.tlz, at) then breach = false
       else
@@ -2462,6 +2504,10 @@ script.rcSettings = A2.window("Settings", VERSION, function(dt)
       slider("Wheels beyond the kerb for a breach", "trackLimitWheels", 1, 4, "%.0f", true)
       ui.textWrapped("NCR: any part of any tyre beyond the kerb's outer edge = 1. Kerbs never count.")
       slider("Minimum excursion (s)", "trackLimitMinS", 0.1, 1.0, "%.2f")
+      ui.text("Where a circuit's own racing line runs wide:")
+      radio("By situation: allowed only where the field regularly goes, and only that far out", "trackLimitMode", "situation")
+      radio("Lenient: once three cars have run wide somewhere, it's allowed there for good", "trackLimitMode", "lenient")
+      radio("Strict: never allowed", "trackLimitMode", "strict")
       A2.section("Fixed by the regulations (not adjustable)")
       ui.textWrapped(("Pit limit %d km/h · drive-through within %d laps · track-limits ladder: noted, " ..
         "warning, +5 s, +10 s, drive-through, black flag · lights out 2-7 s after red."):format(R.pitLimitKmh, R.serveWithinLaps))

@@ -26,6 +26,7 @@ M.defaults = {
   postsSource = "auto",       -- "auto" = recorded map if one exists, else from geometry; "even"
   trackLimitWheels = 1,       -- NCR App.7 1.6b reading: any wheel beyond (1). 4 = AC's own cut rule
   trackLimitMinS = 0.3,
+  trackLimitMode = "situation", -- where the mod's own line runs wide: "situation" | "lenient" | "strict" (tlzones.lua)
   aiPitGuard = true,
   aiSingleFactor = 0.85,
   aiDoubleMaxKmh = 100,

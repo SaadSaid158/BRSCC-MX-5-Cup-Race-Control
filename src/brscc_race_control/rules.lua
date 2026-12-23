@@ -52,7 +52,20 @@ R.trackLimitsLadder = {
 R.trackLimitsQualifying = "delete_lap"            -- NCR Ch.12 App.7 Art.1.11(a)
 -- Track-limit spots that are really a mod's racing line (tlzones.lua). OURS: the regs have no such case; three
 -- different cars breaching within ~75 m make it the line, not an offence, for everyone from then on.
+-- ("lenient" in Settings; marginM and carsToLearn serve both)
 R.tlZones = { bucketM = 25, marginM = 10, carsToLearn = 3 }
+-- The default, "situation": judged on how the AI field really uses the circuit. All OURS, set on the 2026-12-22 test
+-- season (22 sessions, 6 circuits) by replaying its excursions: a higher share black-flagged most of the field at
+-- Cadwell and Oulton, since AC's AI can't tidy itself up after a warning as a driver would.
+R.tlUse = {
+  bucketM = 25,
+  minPasses = 20,       -- AI passes seen at a point before it can be judged there (just over a lap of a 16-car field)
+  lineShare = 0.04,     -- wide on this share of passes = the circuit's line...
+  depthShare = 0.95,    -- ...as many wheels wide as this share of those passes; further out is a breach
+  maxLapShare = 0.20,   -- never more of the lap than this (the most used spots win)
+  commonShare = 0.10,   -- wide this often without help: being off here doesn't show a car was forced off
+  memory = 600,         -- passes remembered per point: older ones fade, so a spot can be unlearnt
+}
 -- NCR Ch.12 App.6 Art.9.1(f): breaches on laps discounted by a red-flag roll-back don't count.
 -- Contact judgement (contact.lua): how the evidence maps to NCR Ch.12 App.7 1.5 / 1.8. All OURS:
 -- Motorsport UK publishes no formula for a clerk's judgement.

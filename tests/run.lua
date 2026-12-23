@@ -795,6 +795,54 @@ do
   eq("tl spot: saved spots apply from the start", TZ.exempt(saved, 800), true)
 end
 
+-- track limits by situation (tlzones.lua, the default since v0.6.19)
+do
+  local TZ, R = require("tlzones"), require("rules")
+  local L, dt = 1000, 0.1
+  -- one lap of a car at 25 m/s; wide(m) -> wheels beyond the kerbs there
+  local function lap(u, id, wide, clean)
+    for k = 0, 400 do local m = (k * 2.5) % L; TZ.sample(u, id, m, wide(m), dt, clean ~= false) end
+  end
+  local function at(a, b, w) return function(m) return m >= a and m < b and w or 0 end end
+  local none = function() return 0 end
+  local u = TZ.use(L)
+  eq("tl use: nothing to learn from on your own: judged", TZ.unknown(u, 300), false)
+  for id = 1, 4 do lap(u, id, at(300, 325, 2)) end
+  eq("tl use: too few passes yet", TZ.unknown(u, 300), true)
+  for n = 1, 9 do for id = 1, 4 do lap(u, id, at(300, 325, 2)) end end
+  eq("tl use: known after enough passes", TZ.unknown(u, 300), false)
+  eq("tl use: the field's usual line is allowed", TZ.isLine(u, 310, 2), true)
+  eq("tl use: further out than usual isn't", TZ.isLine(u, 310, 3), false)
+  eq("tl use: nor anywhere else", TZ.isLine(u, 600, 1), false)
+  eq("tl use: often wide there: no sign of being forced off", TZ.common(u, 310), true)
+  eq("tl use: elsewhere it is", TZ.common(u, 600), false)
+  -- the old rule's trap: three cars once each
+  for id = 1, 3 do lap(u, id, at(600, 625, 1)) end
+  for n = 1, 15 do for id = 1, 4 do lap(u, id, none) end end
+  eq("tl use: three cars once is still a mistake", TZ.isLine(u, 610, 1), false)
+  -- saved and loaded
+  local v = TZ.use(L, TZ.useSaved(u))
+  eq("tl use: saved and loaded", TZ.isLine(v, 310, 2) and not TZ.isLine(v, 610, 1) and not TZ.unknown(v, 310), true)
+  -- unlearnt when the field stops doing it
+  for n = 1, 600 do for id = 1, 4 do lap(v, id, none) end end
+  eq("tl use: unlearnt when the field stops", TZ.isLine(v, 310, 2), false)
+  -- never more of the lap than the cap
+  local w = TZ.use(L)
+  for n = 1, 10 do for id = 1, 4 do lap(w, id, function(m) return (m % 50) < 25 and 1 or 0 end) end end
+  eq("tl use: a limited share of the lap", TZ.lineShare(w) > 0 and TZ.lineShare(w) <= 100 * R.tlUse.maxLapShare + 0.01, true)
+  -- under a yellow, in the pits, or behind the Safety Car nothing is learnt
+  local x = TZ.use(L)
+  for n = 1, 10 do for id = 1, 4 do lap(x, id, at(300, 325, 2), false) end end
+  eq("tl use: nothing learnt under a yellow", next(x.b), nil)
+  -- the shipped data loads
+  local f = io.open("src/brscc_race_control/data/tracks/cadwell_park_fullcircuit_use.json")
+  local rows = {}
+  for r in f:read("*a"):gmatch("%[([%d%.,]+)%]") do local t = {}; for n in r:gmatch("[%d%.]+") do t[#t + 1] = tonumber(n) end; rows[#rows + 1] = t end
+  f:close()
+  local c = TZ.use(3601, { v = 2, b = rows })
+  eq("tl use: Cadwell's shipped line", TZ.isLine(c, 2980, 2) and not TZ.isLine(c, 1200, 1) and TZ.lineShare(c) <= 20, true)
+end
+
 -- timed races (BRSCC: 20-minute qualifying, 3 x 20-minute races) -------------------------------------------
 do
   local MT, RI = require("meeting"), require("raceini")
@@ -1037,6 +1085,9 @@ do -- driving standards without contact (conduct.lua; NCR Ch.12 App.7 1.5, 1.7, 
     local lat1 = math.min(0.4, f * 0.04)
     return { [1] = mk(0.3 + f * adv, 120, lat1), [2] = mk(0.3 + f * adv, 120, 0.5, { off = f > 12 }) } end)
   eq("conduct: forcing a car alongside off the track", kinds(ev), "forcing_off:1")
+  eq("conduct: the car forced off has its reason", CD.squeezed(st, 2, 0) and not CD.squeezed(st, 1, 0), true)
+  local open = { { a = 1, b = 2 } }
+  eq("contact: an open incident between two cars", require("contact").between(open, 2, 1) and not require("contact").between(open, 1, 3), true)
 
   -- reversing on the track
   st = CD.new()

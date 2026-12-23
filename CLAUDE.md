@@ -49,7 +49,8 @@ luajit tests/staging.lua
 ```
 - All five must pass.
 - Bump `VERSION` in both `manifest.ini` and `brscc_race_control.lua`: plain `X.Y.Z`, the patch number for every shipped
-  change (0.6.7, 0.6.8 ...). Never a `-rc`/`-beta` suffix. v1.0.0 follows Saad's full-season test.
+  change (0.6.7, 0.6.8 ...). Never a `-rc`/`-beta` suffix. v1.0.0 follows the automated full-season test
+  (2026-12-22) and a race weekend driven by Saad.
 - Run `scripts/package.sh` to build `dist/*-install.zip`.
 - CI runs the same checks. Pushing a tag `vX.Y.Z` makes Actions publish a release with the zip attached.
 

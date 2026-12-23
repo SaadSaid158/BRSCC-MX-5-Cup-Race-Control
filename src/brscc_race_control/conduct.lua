@@ -47,6 +47,14 @@ function M.learn(st, i, spline, kmh)
   if not cur or kmh < cur then st.base[i][k] = kmh end
 end
 
+-- Has another car just moved across onto this one, alongside? (forcing off, App.7 1.5: the victim has its reason, 1.6)
+function M.squeezed(st, id, now)
+  for i, c in pairs(st.cars) do
+    if i ~= id and c.squeeze and c.squeeze.other == id and now - c.squeeze.t <= R.conduct.squeezeWindowS then return true end
+  end
+  return false
+end
+
 local function prog(s) return s.lap + s.spline end
 
 -- speed lost over the last R.conduct.brakeWindowS

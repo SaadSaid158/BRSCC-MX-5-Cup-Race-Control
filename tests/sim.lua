@@ -238,6 +238,17 @@ _G.drawWindows = function()
 end
 _G.rgbm = setmetatable({ colors = {} }, { __call = function(_, r, g, b, m) return { r, g, b, m, r = r, g = g, b = b, mult = m } end })
 
+-- how the field uses this circuit (tlzones.lua): known already, nobody runs wide anywhere; line = { from, to, wheels }
+function USE(line)
+  local b = {}
+  for k = 0, math.ceil(L / 25) - 1 do
+    local o = { 0, 0, 0, 0 }
+    if line and k * 25 >= line[1] and k * 25 < line[2] then o[line[3]] = 100 end
+    b[#b + 1] = { k, 200, o[1], o[2], o[3], o[4] }
+  end
+  FILES[ac.getFolder(ac.FolderID.ACDocuments) .. "/brscc-race-control/tracklimits/fake_track_use.json"] = JSON.stringify({ v = 2, b = b })
+end
+USE()
 dofile(APP .. "brscc_race_control.lua")
 require("settings").set("standingStart", false)   -- scenarios 0-8 use AC's plain start; section 9 tests ours
 
@@ -1219,6 +1230,31 @@ do
     check("give back: done once clear of the incident", log():find("Driver 2 gave the place back to Driver 3") ~= nil, log():sub(-300))
     cars[9].stopped = false
   end
+  -- track limits by situation: where the circuit's own line runs two wheels wide, that's allowed, and no more
+  USE({ 0.50 * L, 0.54 * L, 2 })
+  set.set("trackLimitWheels", 1); set.set("trackLimitMode", "situation")   -- (the settings page was clicked through earlier)
+  reset()
+  do
+    for i = 0, N - 1 do cars[i].splinePosition = (0.9 - 0.02 * i) % 1 end
+    tick(math.ceil(8 / dt))
+    local function wide(i, at, w)
+      local n1 = #logs
+      cars[i].splinePosition = at
+      cars[i].wheelsOutside = w[1]; tick(10)
+      if w[2] then cars[i].wheelsOutside = w[2]; tick(3) end
+      cars[i].wheelsOutside = 0; tick(5)
+      return table.concat(logs, " | ", n1 + 1)
+    end
+    local a = wide(4, 0.505, { 2 })
+    check("track limits: the circuit's own line is allowed", not a:find("Driver 4: track limits", 1, true), a:sub(-300))
+    local b = wide(5, 0.505, { 2, 4 })
+    check("track limits: further out than the line isn't", b:find("Driver 5: track limits", 1, true) ~= nil, b:sub(-300))
+    local w0 = cars[0].wheels; cars[0].wheels = nil          -- (per-wheel surfaces from an earlier section)
+    local c = wide(0, 0.70, { 1 })
+    cars[0].wheels = w0
+    check("track limits: nor anywhere else, player included", c:find("Driver 0: track limits", 1, true) ~= nil, c:sub(-300))
+  end
+  USE()
   -- a banned player: the season offers to run the event without them, and moves on
   do
     local SF = root .. "seasons/active.json"

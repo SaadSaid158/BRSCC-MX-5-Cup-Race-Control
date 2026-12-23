@@ -1,6 +1,26 @@
 # Handoff: BRSCC MX-5 Cup Race Control
 
-**Last updated:** 2026-12-22 (v0.6.18).
+**Last updated:** 2026-12-23 (v0.6.19).
+
+### 2026-12-23 | v0.6.19: track limits judged by situation; one incident, one penalty
+
+- **Saad's decision:** limit what the app learns about track limits, make it depend on the situation, as the default,
+  and let people change it. Settings > Rules > Track limits: **by situation** (default), **lenient** (the old rule) or
+  **strict** (no allowance).
+- **By situation** (`tlzones.lua`, `R.tlUse`, OURS): the app counts how often, and how many wheels, the **AI** cars run
+  wide in each 25 m of the lap. Only where at least 4% of passes do is it the mod's own line, only that far out, and
+  never on more than 20% of the lap. Going wider there is a breach. Old passes fade, so a spot can be unlearnt. The
+  player's car teaches it nothing. The old rule had learnt 40% of Cadwell for good.
+- The numbers come from replaying the test season's excursions: a stricter share black-flagged most of the field at
+  Cadwell and Oulton, because AC's AI doesn't tidy up after a warning. Six circuits ship with that data
+  (`data/tracks/<id>_use.json`); a new one is learnt in about a lap and a half of a full field, not judged until then.
+- **Forced off by a car moving across** now counts as a justifiable reason (App.7 1.6), without needing contact.
+- **One incident, one penalty:** a car that forces another off by hitting it is judged once, with the contact
+  (Anglesey race 2: +5 s twice for the same thing).
+- Checked in-game: v0.6.16's give-back under yellow. Three cars at Anglesey gave places back within about 4 s.
+- **v1.0.0 (Saad, 2026-12-23):** the automated season of 2026-12-22 is the full-season test. Saad will drive a race
+  weekend at most, not a season.
+- Tests: 488 unit, 176 simulator (175 with OLD_CSP=1), broadcast and staging pass.
 
 ### 2026-12-22 | v0.6.18: the leaderboard gaps when the grid straddles the line
 
@@ -268,7 +288,7 @@ reference: open it when the task needs it.
 ## 2. Status
 | Item | State |
 |---|---|
-| `main` | v0.6.18. CI runs all five suites + package |
+| `main` | v0.6.19. CI runs all five suites + package |
 | Last tag | v0.6.0. v1.0.0 waits for the full season in `docs/TEST_PLAN_v1.0.md` |
 | Tests | Counts are in the newest entry above |
 | Milestones | M1 to M6 built; in-game verification partial. No championship season has been run in AC yet |

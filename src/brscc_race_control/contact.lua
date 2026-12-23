@@ -131,4 +131,12 @@ function M.sanction(session, severity)
   return t[math.max(1, math.min(4, severity))]
 end
 
+-- Is a contact between these two still open?
+function M.between(incidents, a, b)
+  for _, inc in ipairs(incidents or {}) do
+    if (inc.a == a and inc.b == b) or (inc.a == b and inc.b == a) then return true end
+  end
+  return false
+end
+
 return M
