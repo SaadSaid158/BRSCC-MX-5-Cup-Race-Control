@@ -48,7 +48,7 @@ local scnRelease      -- likewise
 local clerkPanel      -- the Race Control window's Clerk calls
 local clerkAct        -- voids the session (any Clerk call or test scenario)
 
-local VERSION = "0.6.25"
+local VERSION = "0.6.26"
 SET.load()
 local sim = ac.getSim()
 local G = nil
@@ -1067,9 +1067,23 @@ end
 local testDriver, testDriverApplied = SET.get("testDriver") or false, false
 local applyLayout   -- defined with the HUD windows below
 local layoutTried = false
+-- AC's "Session Over" text sits over our FINISHED banner. Hidden while race control runs the session; AC still goes on
+-- to its results (seen in-game 2026-12-23).
+local sessionOverBlock
+local function hideSessionOver(on)
+  if on == (sessionOverBlock ~= nil) or not ac.blockSystemMessages then return end
+  CX.guard("sessionOver", function()
+    if on then sessionOverBlock = ac.blockSystemMessages("[Ss]ession [Oo]ver|SESSION OVER") or false
+    else
+      if sessionOverBlock then sessionOverBlock() end
+      sessionOverBlock = nil
+    end
+  end)
+end
 function script.rcUpdate(dt)
   CX.guard("carSound", CSND.update, sim, dt, not sim.isPaused)     -- the Jaguar's engine, in replays too
   if sim.isOnlineRace or sim.isReplayActive then return end
+  if G then hideSessionOver(not G.off) end
   -- first launch: place the panels once, a couple of seconds in (the app windows exist by then); one try
   -- per session, so a CSP that lists the windows differently costs nothing
   if not SET.get("layoutApplied") and not layoutTried and G and G.clock > 2 then

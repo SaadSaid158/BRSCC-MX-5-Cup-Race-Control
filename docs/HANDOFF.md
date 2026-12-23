@@ -1,6 +1,18 @@
 # Handoff: BRSCC MX-5 Cup Race Control
 
-**Last updated:** 2026-12-23 (v0.6.25).
+**Last updated:** 2026-12-23 (v0.6.26).
+
+### 2026-12-23 | v0.6.26: AC's "Session Over" no longer covers our FINISHED banner
+
+- `hideSessionOver` blocks that one AC message (`ac.blockSystemMessages`) while race control runs the session, and
+  gives it back when race control is off. Online races are left alone.
+- **Seen in-game** with the same block in a temporary app (a one-minute race at Silverstone International): Saad saw
+  the finish without the text, and AC went on to its results. **Not yet:** from race control's own code, or launched
+  from Content Manager.
+- Content Manager's "Race cancelled" is not our bug: it shows when AC closes without a result (`Result: <NULL>` in its
+  log). Oulton and Silverstone were closed by hand; Donington was before v0.6.15. All three events left through AC's
+  results screen since then were scored. Leave with the X on the results screen, never Alt+F4.
+- Tests: 540 unit, 184 simulator (183 with OLD_CSP=1), broadcast and staging pass.
 
 ### 2026-12-23 | v0.6.25: the Safety Car's light bar flashes
 
@@ -387,7 +399,7 @@ reference: open it when the task needs it.
 ## 2. Status
 | Item | State |
 |---|---|
-| `main` | v0.6.25. CI runs all five suites + package |
+| `main` | v0.6.26. CI runs all five suites + package |
 | Last tag | v0.6.0. v1.0.0 waits for the full season in `docs/TEST_PLAN_v1.0.md` |
 | Tests | Counts are in the newest entry above |
 | Milestones | M1 to M6 built; in-game verification partial. No championship season has been run in AC yet |

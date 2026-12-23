@@ -75,6 +75,7 @@ _G.ac = {
   setMessage = function(t, d, ty) messages[#messages + 1] = d end,
   log = function(m) logs[#logs + 1] = tostring(m); if tostring(m):find("HUD error") then _G.hudError = m end end,
   onSessionStart = function(f) SESSION_START = f end,
+  blockSystemMessages = function(re) BLOCKED = (BLOCKED or 0) + 1; return function() BLOCKED = BLOCKED - 1 end end,
   restartAssettoCorsa = function(text) RESTARTS[#RESTARTS + 1] = text end,
   tryToStart = function(instant) TRYSTART = (TRYSTART or 0) + 1; return true end,
   getAppWindows = function()
@@ -981,6 +982,7 @@ end
 -- race control switched off in Settings: the next session runs as plain AC, nothing of ours touches a car
 do
   local SET = require("settings")
+  check("AC's Session Over text: hidden, asked for once", BLOCKED == 1, BLOCKED)
   SET.set("raceControl", false)
   SESSION_START()
   local c0 = #calls
@@ -988,8 +990,10 @@ do
   local touched = {}
   for k = c0 + 1, #calls do touched[#touched + 1] = calls[k][1] end
   check("race control off: no car touched in the next session", #touched == 0, table.concat(touched, ","))
+  check("AC's Session Over text: back with race control off", BLOCKED == 0, BLOCKED)
   SET.set("raceControl", true)
   SESSION_START(); tick(1)
+  check("AC's Session Over text: hidden again with it on", BLOCKED == 1, BLOCKED)
 end
 
 -- the Championship window (M5): a season with two rounds, every tab drawn
