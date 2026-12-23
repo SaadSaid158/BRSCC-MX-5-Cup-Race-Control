@@ -1,6 +1,13 @@
 # Handoff: BRSCC MX-5 Cup Race Control
 
-**Last updated:** 2026-12-23 (v0.6.19).
+**Last updated:** 2026-12-23 (v0.6.20).
+
+### 2026-12-23 | v0.6.20: the qualifying Leaderboard goes by valid laps
+
+- Outside a race the Leaderboard, your place and your best lap now use the best valid lap, as the results do. AC's own
+  best laps include the ones race control deleted, which gave gaps such as "+-6.477" and the wrong order (Silverstone).
+  Display only; the results were right. Still to see in-game.
+- Tests: 488 unit, 177 simulator (176 with OLD_CSP=1), broadcast and staging pass.
 
 ### 2026-12-23 | v0.6.19: track limits judged by situation; one incident, one penalty
 
@@ -288,7 +295,7 @@ reference: open it when the task needs it.
 ## 2. Status
 | Item | State |
 |---|---|
-| `main` | v0.6.19. CI runs all five suites + package |
+| `main` | v0.6.20. CI runs all five suites + package |
 | Last tag | v0.6.0. v1.0.0 waits for the full season in `docs/TEST_PLAN_v1.0.md` |
 | Tests | Counts are in the newest entry above |
 | Milestones | M1 to M6 built; in-game verification partial. No championship season has been run in AC yet |

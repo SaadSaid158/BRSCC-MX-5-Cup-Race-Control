@@ -47,7 +47,7 @@ local scnRelease      -- likewise
 local clerkPanel      -- the Race Control window's Clerk calls
 local clerkAct        -- voids the session (any Clerk call or test scenario)
 
-local VERSION = "0.6.19"
+local VERSION = "0.6.20"
 SET.load()
 local sim = ac.getSim()
 local G = nil
@@ -2126,7 +2126,15 @@ local function buildView()
   -- the competitors in AC's race order, the Safety Car left out (AC counts it as a car)
   local order = {}
   for _, c in ac.iterateCars() do if not isSC(c.index) and (c.racePosition or 0) > 0 then order[#order + 1] = c end end
-  table.sort(order, function(a, b) return a.racePosition < b.racePosition end)
+  -- outside a race: by the best valid lap, as the results are. AC's order and best laps still count the ones race
+  -- control deleted (seen in-game 2026-12-23, Silverstone: gaps of "+-6.477", and the wrong order)
+  local valid = {}
+  if G.kind ~= "race" then for _, c in ipairs(order) do valid[c.index] = bestValid(c.index) end end
+  table.sort(order, function(a, b)
+    local x, y = valid[a.index] or math.huge, valid[b.index] or math.huge
+    if x ~= y then return x < y end
+    return a.racePosition < b.racePosition
+  end)
   local myPlace
   for k, c in ipairs(order) do if c.index == 0 then myPlace = k end end
   local r = { total = #order > 0 and #order or sim.carsCount }
@@ -2172,7 +2180,8 @@ local function buildView()
     if bestA then r.aheadName, r.aheadNo, r.ahead = short(bestA[2]), G.numbers[bestA[2]], { value = bestA[1] / spd } end
     if bestB then r.behindName, r.behindNo, r.behind = short(bestB[2]), G.numbers[bestB[2]], { value = bestB[1] / spd } end
   end
-  r.last, r.best = lapTime(me.previousLapTimeMs), lapTime(CX.get(me, "bestLapTimeMs", nil))
+  r.last = lapTime(me.previousLapTimeMs)
+  r.best = lapTime(G.kind == "race" and CX.get(me, "bestLapTimeMs", nil) or bestValid(0))
   r.no = G.numbers[0]
   v.race = r
   -- the Leaderboard window: the whole running order (Practice view; HP.leaderboard hides it in Race mode)
@@ -2189,8 +2198,8 @@ local function buildView()
           row.gap = g and ("+%.3f"):format(g) or (down and ("+%d LAP%s"):format(down, down > 1 and "S" or "")) or ""
         end
       else
-        local best = CX.get(c, "bestLapTimeMs", 0)
-        if best and best > 0 then
+        local best = valid[i]
+        if best then
           bestLead = bestLead or best
           row.gap = k == 1 and lapTime(best) or ("+%.3f"):format((best - bestLead) / 1000)
         else row.gap = "NO TIME" end

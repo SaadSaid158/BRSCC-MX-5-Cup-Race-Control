@@ -589,6 +589,17 @@ do
     AUTOPRESSES == 1 and FILES[DOCS .. "/brscc-race-control/meetings/autostart.json"] == nil, AUTOPRESSES)
   cars[0].previousLapTimeMs = 61000                        -- the player qualifies slowest
   tick(3800)                                               -- 3+ laps each
+  -- the Leaderboard goes by valid laps: a quicker one that AC still holds but race control deleted doesn't count
+  do
+    local set = require("settings")
+    local mode, best = set.get("hudMode"), cars[3].bestLapTimeMs
+    set.set("hudMode", "practice"); cars[3].bestLapTimeMs, cars[0].bestLapTimeMs = 50000, 40000
+    tick(20)
+    local text = table.concat(draws, " ")
+    check("quali board: no negative gaps", not text:find(">+-", 1, true) and text:find(">+1.000<", 1, true) ~= nil,
+      (text:match(">%+[^<]*<") or "no gap drawn"))
+    set.set("hudMode", mode); cars[3].bestLapTimeMs, cars[0].bestLapTimeMs = best, nil
+  end
   -- red flag in qualifying (REGS 2.6.1): car 9 stops on the track -> red, every AI sent to the pit lane;
   -- the marshals recover car 9 (out of the session, REGS 2.3.4); circuit clear -> the session resumes
   do
