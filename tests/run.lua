@@ -657,6 +657,30 @@ do
   eq("going round: reduced speed, not catch-up (2.7)", AI.queueCap(500, 100, 100, 110), 110)
 end
 
+-- the Safety Car's engine sound (carsound.lua): which loops play, how loud and at what pitch
+do
+  local CS = require("carsound")
+  local function heard(rpm, gas)
+    local n, power, off = 0, 0, 0
+    for k, m in ipairs(CS.mix(rpm, gas or 0)) do
+      if m.volume > 1e-9 then n = n + 1; power = power + m.volume ^ 2; off = math.max(off, math.abs(m.pitch * CS.BASES[k] - rpm)) end
+    end
+    return n, math.sqrt(power), off
+  end
+  local most, worst = 0, 0
+  for rpm = 700, 6500, 25 do local n, _, off = heard(rpm); most = math.max(most, n); worst = math.max(worst, off) end
+  eq("engine sound: never more than two loops at once", most, 2)
+  eq("engine sound: every loop heard is at the engine's speed", worst < 1e-6, true)
+  eq("engine sound: there is always one", heard(700) >= 1 and heard(6500) >= 1, true)
+  local _, idle = heard(800, 0); local _, cruise = heard(1950, 0.2); local _, flat = heard(5500, 1)
+  eq("engine sound: louder with revs and throttle", idle < cruise and cruise < flat, true)
+  local step = 0
+  for rpm = 700, 6480, 20 do
+    local _, a = heard(rpm, 0.3); local _, b = heard(rpm + 20, 0.3); step = math.max(step, math.abs(b - a) / a)
+  end
+  eq("engine sound: no jump in level from one loop to the next", step < 0.05, true)
+end
+
 -- Safety Car wave-by (NCR App.8 2.7): cars between the SC and the leader go past it, then round to the queue
 do
   local N = require("neutral")

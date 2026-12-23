@@ -28,6 +28,7 @@ local TZ = require("tlzones")
 local BR = require("briefing")
 local LP = require("lightpanels")
 local SCC = require("sccar")
+local CSND = require("carsound")
 local WPK = require("windowpack")
 local RSC = require("rc_safetycar")
 local RRF = require("rc_redflag")
@@ -47,7 +48,7 @@ local scnRelease      -- likewise
 local clerkPanel      -- the Race Control window's Clerk calls
 local clerkAct        -- voids the session (any Clerk call or test scenario)
 
-local VERSION = "0.6.23"
+local VERSION = "0.6.24"
 SET.load()
 local sim = ac.getSim()
 local G = nil
@@ -1067,6 +1068,7 @@ local testDriver, testDriverApplied = SET.get("testDriver") or false, false
 local applyLayout   -- defined with the HUD windows below
 local layoutTried = false
 function script.rcUpdate(dt)
+  CX.guard("carSound", CSND.update, sim, dt, not sim.isPaused)     -- the Jaguar's engine, in replays too
   if sim.isOnlineRace or sim.isReplayActive then return end
   -- first launch: place the panels once, a couple of seconds in (the app windows exist by then); one try
   -- per session, so a CSP that lists the windows differently costs nothing

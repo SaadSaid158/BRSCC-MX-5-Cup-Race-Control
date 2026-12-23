@@ -1,6 +1,22 @@
 # Handoff: BRSCC MX-5 Cup Race Control
 
-**Last updated:** 2026-12-23 (v0.6.23).
+**Last updated:** 2026-12-23 (v0.6.24).
+
+### 2026-12-23 | v0.6.24: the Jaguar has an engine sound
+
+- `carsound.lua` plays the Safety Car's engine at the car: nine loops from its own folder
+  (`content/cars/brscc_jaguar_xf_sportbrake_sc/rc_sound/`), crossfaded and pitched to its engine speed, quieter from
+  inside. No FMOD bank is needed. Without the car or its files nothing changes. Levels and distances are OURS.
+- The loops come from TheLittleCrow's CC0 recordings of a 2019 Mini Cooper S (also a 2.0 turbo four), credited in the
+  car's `CREDITS.txt`. They ship with the car, never in this repo.
+- CSP trap: a new `ac.AudioEvent` says `isPlaying()` before it has ever been started. The loops are started once and only
+  their volume changes.
+- **Seen in-game:** Saad drove the car at Spa and approved the sound; a recording matched the loops. The Jaguar also
+  waited, joined and led as the Safety Car at Silverstone International (v0.6.23 code). **Not yet:** the sound on the
+  AI-driven Safety Car, from another car, or in a replay.
+- To do on the car: the light bar reads yellow, and race control doesn't switch it on (`ac.setExtraSwitch` is for the
+  player's car); body roll and cornering grip unmeasured; packaging as its own download.
+- Tests: 534 unit, 181 simulator (180 with OLD_CSP=1), broadcast and staging pass.
 
 ### 2026-12-23 | v0.6.23: wave-bys, red flags and restarts, tested in-game
 
@@ -359,7 +375,7 @@ reference: open it when the task needs it.
 ## 2. Status
 | Item | State |
 |---|---|
-| `main` | v0.6.23. CI runs all five suites + package |
+| `main` | v0.6.24. CI runs all five suites + package |
 | Last tag | v0.6.0. v1.0.0 waits for the full season in `docs/TEST_PLAN_v1.0.md` |
 | Tests | Counts are in the newest entry above |
 | Milestones | M1 to M6 built; in-game verification partial. No championship season has been run in AC yet |
