@@ -10,6 +10,7 @@ local RF = require("redflag")
 local SR = require("sessionred")
 local SP = require("startproc")
 local SET = require("settings")
+local LB = require("lightbar")
 local CX = require("compat")
 local TS = require("testscn")
 local JSON = _G.JSON
@@ -203,11 +204,11 @@ function M.update(E, dt, snap, L, running)
           end
           G.waving, G.scWasWaving, G.goingRound = {}, nil, {}
         end
-        -- the light bar: flashing while the SC leads, off from lights-off (NCR App.8 2.10). ac.highlightCar is
-        -- AC's "fake light" on the car body; a real light bar needs the SC car model (Jaguar XF) later.
-        if ac.highlightCar and scCar then
-          local on = G.scOut and G.scState and G.scState.phase == "deployed"
-            and math.floor(G.clock * R.sc.lightsHz * 2) % 2 == 0
+        -- the light bar: flashing from the order (NCR App.8 2.2, 2.3), off from lights-off (2.10). The Jaguar has a
+        -- real bar (lightbar.lua); on any other car ac.highlightCar, AC's "fake light" on the body, stands in.
+        local flash = G.scOut and G.scState and G.scState.phase == "deployed" or false
+        if scCar and not LB.update(sc, flash, G.clock) and ac.highlightCar then
+          local on = flash and math.floor(G.clock * R.sc.lightsHz * 2) % 2 == 0
           if on ~= G.scLightOn then
             CX.guard("scLights", ac.highlightCar, sc, on and rgb(1, 0.55, 0) or nil)
             G.scLightOn = on

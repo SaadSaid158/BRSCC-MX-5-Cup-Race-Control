@@ -1506,5 +1506,26 @@ do -- two Case B red flags: the second roll-back leaves part 1's counted breache
   eq("2 reds: part 1's +5 s and count stand", d.timePenaltyS .. "/" .. d.trackLimits, "5/3")
 end
 
+-- the Safety Car's light bar (lightbar.lua): the flash pattern
+do
+  local LB = require("lightbar")
+  local seen, together, most, dark = {}, true, 0, 0
+  for n = 0, 1599 do
+    local t, lit = n / 1000, 0
+    for k = 1, LB.LENSES do
+      if LB.lit(k, t) then lit = lit + 1; seen[k] = (seen[k] or 0) + 1 end
+      if LB.lit(k, t) ~= LB.lit(k <= 4 and 1 or 5, t) then together = false end
+    end
+    most = math.max(most, lit)
+    if lit == 0 then dark = dark + 1 end
+  end
+  eq("light bar: all eight lenses flash", #seen, 8)
+  eq("light bar: each half flashes as one", together, true)
+  eq("light bar: one half at a time", most, 4)
+  eq("light bar: both halves lit for as long", math.abs(seen[1] - seen[8]) <= 2, true)
+  eq("light bar: it goes dark between flashes", dark > 0, true)
+  eq("light bar: the pattern repeats", LB.lit(1, 0.05) and LB.lit(1, 0.05 + LB.periodS * 3), true)
+end
+
 print(("%d passed, %d failed"):format(pass, fail))
 os.exit(fail == 0 and 0 or 1)

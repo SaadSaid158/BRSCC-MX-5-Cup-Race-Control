@@ -1,6 +1,20 @@
 # Handoff: BRSCC MX-5 Cup Race Control
 
-**Last updated:** 2026-12-23 (v0.6.24).
+**Last updated:** 2026-12-23 (v0.6.25).
+
+### 2026-12-23 | v0.6.25: the Safety Car's light bar flashes
+
+- `lightbar.lua` lights the Jaguar's eight roof lenses (meshes `SC_LIGHT_01`..`08`) on any car, AI included: flashing
+  from the order (NCR App.8 2.2, 2.3), dark from "lights off" (2.10). One half and then the other, a double flash each;
+  the pattern and colour are OURS. A car without the lenses keeps the old tint (`ac.highlightCar`).
+- In AC, more green than about a seventh of the red turns a lit amber lens yellow.
+- **Seen in-game** at Silverstone International with the AI driving the Jaguar: flashing on the call, dark at lights off.
+  **Not yet:** other circuits, dusk, and a replay (the lights aren't replayed).
+- The Jaguar itself (separate download, not in this repo): amber lenses, stiffer suspension (3.66 deg/g of roll, 1.60 of
+  dive, measured) and a refitted driver. Saad: it still sways when driven, which is fine, as it only has to look calm
+  from outside. Left: packaging.
+- Open: one "HUD error: a" logged as a race loaded with AC in the background; not seen again after a reload.
+- Tests: 540 unit, 181 simulator (180 with OLD_CSP=1), broadcast and staging pass.
 
 ### 2026-12-23 | v0.6.24: the Jaguar has an engine sound
 
@@ -14,8 +28,6 @@
 - **Seen in-game:** Saad drove the car at Spa and approved the sound; a recording matched the loops. The Jaguar also
   waited, joined and led as the Safety Car at Silverstone International (v0.6.23 code). **Not yet:** the sound on the
   AI-driven Safety Car, from another car, or in a replay.
-- To do on the car: the light bar reads yellow, and race control doesn't switch it on (`ac.setExtraSwitch` is for the
-  player's car); body roll and cornering grip unmeasured; packaging as its own download.
 - Tests: 534 unit, 181 simulator (180 with OLD_CSP=1), broadcast and staging pass.
 
 ### 2026-12-23 | v0.6.23: wave-bys, red flags and restarts, tested in-game
@@ -375,7 +387,7 @@ reference: open it when the task needs it.
 ## 2. Status
 | Item | State |
 |---|---|
-| `main` | v0.6.24. CI runs all five suites + package |
+| `main` | v0.6.25. CI runs all five suites + package |
 | Last tag | v0.6.0. v1.0.0 waits for the full season in `docs/TEST_PLAN_v1.0.md` |
 | Tests | Counts are in the newest entry above |
 | Milestones | M1 to M6 built; in-game verification partial. No championship season has been run in AC yet |
