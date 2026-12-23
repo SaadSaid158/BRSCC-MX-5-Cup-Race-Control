@@ -1085,7 +1085,13 @@ do -- driving standards without contact (conduct.lua; NCR Ch.12 App.7 1.5, 1.7, 
     local lat1 = math.min(0.4, f * 0.04)
     return { [1] = mk(0.3 + f * adv, 120, lat1), [2] = mk(0.3 + f * adv, 120, 0.5, { off = f > 12 }) } end)
   eq("conduct: forcing a car alongside off the track", kinds(ev), "forcing_off:1")
-  eq("conduct: the car forced off has its reason", CD.squeezed(st, 2, 0) and not CD.squeezed(st, 1, 0), true)
+  local when = st.cars[1].squeeze.closeT
+  eq("conduct: the car forced off has its reason", CD.squeezed(st, 2, when) and not CD.squeezed(st, 1, when), true)
+  eq("conduct: ...but not a while later", CD.squeezed(st, 2, when + 1), false)
+  -- a car drifting over with room to spare forces nobody off
+  st = CD.new()
+  run(st, 30, function(f) return { [1] = mk(0.3 + f * adv, 120, math.min(0.1, f * 0.04 - 0.05)), [2] = mk(0.3 + f * adv, 120, 0.6) } end)
+  eq("conduct: drifting over with room to spare is no excuse", st.cars[1].squeeze ~= nil and not CD.squeezed(st, 2, st.cars[1].squeeze.t), true)
   local open = { { a = 1, b = 2 } }
   eq("contact: an open incident between two cars", require("contact").between(open, 2, 1) and not require("contact").between(open, 1, 3), true)
 

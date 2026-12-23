@@ -50,7 +50,8 @@ end
 -- Has another car just moved across onto this one, alongside? (forcing off, App.7 1.5: the victim has its reason, 1.6)
 function M.squeezed(st, id, now)
   for i, c in pairs(st.cars) do
-    if i ~= id and c.squeeze and c.squeeze.other == id and now - c.squeeze.t <= R.conduct.squeezeWindowS then return true end
+    local q = c.squeeze
+    if i ~= id and q and q.other == id and now - (q.closeT or -math.huge) <= R.conduct.excuseWithinS then return true end
   end
   return false
 end
@@ -133,7 +134,9 @@ function M.update(st, cars, dt, ctx)
             local prev = c.prevLat
             local towards = prev and ((s.lat - prev) / dt) * ((o.lat > s.lat) and 1 or -1) or 0
             if towards > C.squeezeLatS and not o.off then
-              c.squeeze = { other = j2, t = now }       -- the other car was on the track when squeezed
+              local closeT = c.squeeze and c.squeeze.other == j2 and c.squeeze.closeT or nil
+              if math.abs(o.lat - s.lat) <= C.excuseLat then closeT = now end
+              c.squeeze = { other = j2, t = now, closeT = closeT }       -- the other car was on the track when squeezed
             end
           end
         end

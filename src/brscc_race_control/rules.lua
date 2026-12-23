@@ -122,6 +122,8 @@ R.conduct = {
   maxMoves = 2,            -- one defensive move plus the move back to the line are allowed; a third = weaving
   alongsideLat = 0.6,      -- this close across the track (half-widths) and overlapping = alongside
   squeezeLatS = 0.25,      -- moving across onto a car alongside this fast (half-widths per second)
+  excuseLat = 0.35,        -- a track-limits excuse (App.7 1.6) needs more: this close (about half a metre between the
+  excuseWithinS = 0.75,    -- doors) and this recently. Any car drifting over nearby excused 24 of 41 at Silverstone
   squeezeWindowS = 2,      -- ...and it goes off within this long = forced off
   brakeWindowS = 1.0,      -- braking measured over this window
   brakeTestBehindM = 20,   -- a car this close behind

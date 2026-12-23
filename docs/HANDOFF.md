@@ -1,6 +1,13 @@
 # Handoff: BRSCC MX-5 Cup Race Control
 
-**Last updated:** 2026-12-23 (v0.6.20).
+**Last updated:** 2026-12-23 (v0.6.21).
+
+### 2026-12-23 | v0.6.21: "forced off" has to mean it
+
+- v0.6.19's new track-limits excuse was too generous: in the first eight minutes of Silverstone race 1 it excused 24
+  excursions against 17 counted, for any car drifting over nearby in the last 2 s. It now takes a car about half a metre
+  away, moving across, within 0.75 s (`R.conduct.excuseLat`, `excuseWithinS`, OURS). To check in-game.
+- Tests: 490 unit, 177 simulator (176 with OLD_CSP=1), broadcast and staging pass.
 
 ### 2026-12-23 | v0.6.20: the qualifying Leaderboard goes by valid laps
 
@@ -295,7 +302,7 @@ reference: open it when the task needs it.
 ## 2. Status
 | Item | State |
 |---|---|
-| `main` | v0.6.20. CI runs all five suites + package |
+| `main` | v0.6.21. CI runs all five suites + package |
 | Last tag | v0.6.0. v1.0.0 waits for the full season in `docs/TEST_PLAN_v1.0.md` |
 | Tests | Counts are in the newest entry above |
 | Milestones | M1 to M6 built; in-game verification partial. No championship season has been run in AC yet |
