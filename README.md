@@ -9,7 +9,7 @@ Every rule comes from the **2026 BRSCC MX-5 Championship regulations** and the *
 
 I'm using it to train for a real MX-5 Cup season, so the aim is realism over convenience.
 
-> **Status: v0.6.26, early development.** Expect rough edges. See the [roadmap](docs/ROADMAP.md).
+> **Status: v1.0.0.** A full 2026 season has been run in the game with the AI driving. No person has driven a whole race weekend on this version yet, so expect the odd bug and please [report it](../../issues).
 
 ## Features
 - **Marshal posts and flags:** posts are placed automatically from the track layout. A stopped car brings out yellow and double yellow; the track goes green after the incident; overtaking under yellow is penalised unless the place is given back.
@@ -28,7 +28,7 @@ I'm using it to train for a real MX-5 Cup season, so the aim is realism over con
 1. You need Assetto Corsa, Content Manager and **Custom Shaders Patch** 0.2.11 or newer.
 2. Download the latest install zip from [Actions](../../actions) (open the newest run and download *install-zip*) or from [Releases](../../releases).
 3. Unzip it into your Assetto Corsa folder, the one containing `acs.exe`. It adds the app and the **BRSCC Race Weekend** mode (Content Manager > Drive > Quick > More).
-4. The car (Mazda MX-5 NA BRSCC 2026 Training) is attached to each release: unzip it into the same folder. The seven calendar circuits are other people's mods: **[docs/CONTENT.md](docs/CONTENT.md)** lists each one, its authors and where to download it.
+4. The cars are attached to the [v1.0.0 release](../../releases/tag/v1.0.0): the Mazda MX-5 NA BRSCC 2026 Training, which you need, and the Jaguar Safety Car, which is optional. Unzip them into the same folder. The seven calendar circuits are other people's mods: **[docs/CONTENT.md](docs/CONTENT.md)** lists each one, its authors and where to download it.
 5. **Disable any other race-control or AI apps**, such as FIA-style race control apps. They fight over the AI and the flags.
 6. Start any **offline** session. The app runs automatically. Its windows are in the CSP app bar on the right of the screen, all named **BRSCC …**.
 
@@ -42,7 +42,7 @@ Untick it before you drive. **Preview every signal** cycles through flags, board
 **Race** keeps the marshal signals, line boards and pit board, with results after the session.
 
 **Safety Car.** *Settings → Rules → Safety Car* picks the car: **Automatic** uses the BRSCC Jaguar XF Sportbrake
-when it's installed (a separate download) and the BMW 1M otherwise, which comes with Assetto Corsa, so there's
+when it's installed (a separate download on the release page) and the BMW 1M otherwise, which comes with Assetto Corsa, so there's
 always a Safety Car.
 Use **Reduce motion** for instant changes.
 

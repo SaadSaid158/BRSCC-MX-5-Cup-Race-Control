@@ -98,4 +98,4 @@ Each milestone is a complete feature release.
 - A final pass on the UI design, plus an option for briefing sheets and Final Instructions for each event.
 
 ## v1.0
-A full 2026 season, playable from start to finish.
+A full 2026 season, playable from start to finish. Released 2026-12-23.

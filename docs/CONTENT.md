@@ -23,7 +23,10 @@ each circuit by its folder and layout.
 Physics tuned towards the 2026 BRSCC specification: gear ratios, final drive, track widths and a Kumho HS52
 shaved-tyre approximation (details in the car's `BRSCC_TRAINING_README.txt`).
 
-The Safety Car is the BMW 1M (`bmw_1m`), which comes with Assetto Corsa.
+The Safety Car is the Jaguar XF Sportbrake (`brscc_jaguar_xf_sportbrake_sc`) when it's installed: this project's
+release, `BRSCC-Safety-Car-Jaguar-XF-v*.zip`. It is based on "Jaguar XF Wagon" by Nieve5677 (CC-BY-4.0), with engine
+recordings by TheLittleCrow (CC0); see its `CREDITS.txt`. Without it, race control uses the BMW 1M (`bmw_1m`), which
+comes with Assetto Corsa.
 
 ## The 2026 calendar
 

@@ -1,6 +1,16 @@
 # Handoff: BRSCC MX-5 Cup Race Control
 
-**Last updated:** 2026-12-23 (v0.6.26).
+**Last updated:** 2026-12-23 (v1.0.0).
+
+### 2026-12-23 | v1.0.0
+
+- The same code as v0.6.26 with the version, README and docs brought up to date. Saad chose to release without the race
+  weekend first: bugs are fixed as they turn up.
+- The release carries three zips: race control, the MX-5 (0.1, unchanged) and the Jaguar Safety Car (0.7.0).
+- **Not tested when it was released:** a race weekend driven by a person; the Safety Car anywhere but Silverstone
+  International; the second part of a stopped race (Case B) launched from Content Manager; a person being waved by.
+- **Known limit:** after a session restart an AI car that was in its pit box can get stuck by the pit wall.
+- Tests: 540 unit, 184 simulator (183 with OLD_CSP=1), broadcast and staging pass.
 
 ### 2026-12-23 | v0.6.26: AC's "Session Over" no longer covers our FINISHED banner
 
@@ -399,10 +409,10 @@ reference: open it when the task needs it.
 ## 2. Status
 | Item | State |
 |---|---|
-| `main` | v0.6.26. CI runs all five suites + package |
-| Last tag | v0.6.0. v1.0.0 waits for the full season in `docs/TEST_PLAN_v1.0.md` |
+| `main` | v1.0.0. CI runs all five suites + package |
+| Last tag | v1.0.0 |
 | Tests | Counts are in the newest entry above |
-| Milestones | M1 to M6 built; in-game verification partial. No championship season has been run in AC yet |
+| Milestones | M1 to M6 built. A full season was run in AC on 2026-12-22 with the AI driving; in-game verification is partial |
 | Branch | worktree `claude/mcp-access-check-f71546`; pushes go straight to `main` (`git push origin HEAD:main`) |
 
 **Verified in-game (2026-11-30 / 12-01):**
