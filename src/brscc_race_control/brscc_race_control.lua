@@ -47,7 +47,7 @@ local scnRelease      -- likewise
 local clerkPanel      -- the Race Control window's Clerk calls
 local clerkAct        -- voids the session (any Clerk call or test scenario)
 
-local VERSION = "0.6.22"
+local VERSION = "0.6.23"
 SET.load()
 local sim = ac.getSim()
 local G = nil
@@ -755,7 +755,9 @@ local function caseBRelaunch(red)
   local plan = RF.caseBPlan(names, order, G.out, scheduled, red.leaderLaps)
   local entries = {}
   for _, e in ipairs(m and m.entries or RI.entries(ini)) do
-    if e.name ~= SC_NAME and not out[e.name] then entries[#entries + 1] = e end
+    -- the player's car always goes in, at the back and still out of the race: without it AC put a stranger in the player's
+    -- seat and the Safety Car fell off the end of the grid (seen in-game 2026-12-23)
+    if e.name ~= SC_NAME and (e.isPlayer or not out[e.name]) then entries[#entries + 1] = e end
   end
   if G.scIndex and SET.get("neutralisation") ~= "code60" then
     entries[#entries + 1] = { name = SC_NAME, keys = { MODEL = scCarModel(), DRIVER_NAME = SC_NAME,
@@ -768,7 +770,7 @@ local function caseBRelaunch(red)
     or { name = sec.NAME or "Race", type = 3, laps = plan.laps, raceLaps = plan.laps }
   local text = RI.forSession(entries, plan.grid, spec)
   io.save(caseBFile(), JSON.stringify({ track = G.trackId, session = sec.NAME, t = os.time(), voided = G.voided,
-    counted = plan.counted, drivers = carry }))
+    counted = plan.counted, drivers = carry, playerOut = out[names[0]] or nil }))
   say(("Case B: part 1 counted to lap %d; the race restarts over %s from that order (REGS 2.6.3) - " ..
     "restarting the session"):format(plan.counted, mins and (mins .. " min") or (plan.laps .. " laps")), true)
   restartWith(text)
@@ -791,6 +793,7 @@ local function caseBPickUp()
     end
   end
   if data.voided then G.voided = data.voided end
+  if data.playerOut then G.out = G.out or {}; G.out[0] = true end
   say(("Case B restart: part 2 of the race, after %d laps of part 1 - penalties carried (REGS 2.6.3)%s")
     :format(data.counted or 0, data.voided and "; still void (" .. data.voided .. ")" or ""), true)
 end
@@ -1310,6 +1313,7 @@ update = function(dt)
       end
       G.startDone, G.startView, G.gridRef = true, nil, nil
       G.lightsOutAt = G.clock
+      AI.freshStart(sim.carsCount, G.scIndex)
       say("Lights out - race start", true)
     end)
   end
@@ -1447,7 +1451,8 @@ update = function(dt)
       CX.guard("marshals", function()
         G.recT = G.recT or {}
         for i, sn in pairs(snap) do
-          local held = (G.red and G.red.held[i]) or (G.held and G.held[i] and not G.startDone)
+          -- under a red flag the cars wait at the grid (REGS 2.6.1): two were taken away while queuing for it (2026-12-23)
+          local held = (G.red ~= nil) or (G.held and G.held[i] and not G.startDone)
             or (G.scn and G.scn.recover and G.scn.recover.i == i)   -- "stop my car": it restarts, not recovered
           -- a car waiting in a queue behind another stopped car isn't the incident: only the first is recovered
           local queued = false
@@ -1826,12 +1831,32 @@ update = function(dt)
             -- not a car that owes this one its place: it may go by, even under the yellow (App.8 1.10). Held behind it
             -- the two crept round together at 30 km/h, a yellow going with them (seen in-game 2026-12-22, Cadwell)
             local owesMe = (G.yp.open[j] and G.yp.open[j][i]) or (G.cd2 and CD.owes(G.cd2, j) == i)
-            if dist > 0 and dist < 200 and not owesMe and (not gap or dist < gap) then gap, aheadKmh = dist, o.speed end
+            -- nor a car stopped on the track: it's driven round, not followed (four cars sat behind one under the Safety
+            -- Car: seen in-game 2026-12-23, Silverstone)
+            local stopped = D.isHazard(G.det, j)
+            if dist > 0 and dist < 400 and not owesMe and not stopped and (not gap or dist < gap) then gap, aheadKmh = dist, o.speed end
           end
         end
+        local hzId
         for _, h in ipairs(hazards) do
           local dist = S.ahead(s.spline, h.spline, L)
-          if h.id ~= i and (not hz or dist < hz) then hz = dist end
+          if h.id ~= i and (not hz or dist < hz) then hz, hzId = dist, h.id end
+        end
+        -- stuck behind a stopped car: steer round it on its open side (R.goRound), back to the line once past
+        if physics.setAISplineOffset and ac.worldCoordinateToTrack and car.isAIControlled then
+          G.dodge = G.dodge or {}
+          local near = hz and hz < R.goRound.withinM and not s.inPit and not (G.waving and G.waving[i])
+            and not (G.scn and G.scn.stopped[i])
+          if near and s.speed < R.goRound.belowKmh and G.dodge[i] ~= hzId then
+            CX.guard("goRound", function()
+              local x = ac.worldCoordinateToTrack(ac.getCar(hzId).position).x
+              physics.setAISplineOffset(i, x > 0 and -R.goRound.offset or R.goRound.offset, true)
+              G.dodge[i] = hzId
+            end)
+          elseif G.dodge[i] and not near then
+            G.dodge[i] = nil
+            CX.guard("goRound", physics.setAISplineOffset, i, 0, false)
+          end
         end
         -- under the Safety Car it is the car ahead for whoever is right behind it (not in the snapshot)
         local waved = G.waving and G.waving[i]

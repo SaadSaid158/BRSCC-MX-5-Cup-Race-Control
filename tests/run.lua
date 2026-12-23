@@ -625,8 +625,12 @@ do
   _G.physics = _G.physics or {}
   local AI = require("ai")
   local Q = require("rules").sc.queue
-  local cap = AI.queueCap(200, 100, 100)
+  local cap = AI.queueCap(400, 100, 100)
   eq("queue: far back -> catch-up pace", cap, require("rules").sc.catchUpKmh)
+  -- eases off in time: lifting off from there brings it down to the queue's pace by the target gap
+  local c200, c80 = AI.queueCap(200, 70, 70), AI.queueCap(80, 70, 70)
+  eq("queue: catching up, already easing off 200 m back", c200 < 115 and c200 > 100, true)
+  eq("queue: ...and close to the queue's pace 80 m back", c80 < 90 and c80 > 70, true)
   cap = AI.queueCap(Q.targetM, 100, 100)
   eq("queue: at the target gap -> the SC's speed", cap, 100)
   local capFar = AI.queueCap(40, 100, 100)
@@ -658,8 +662,8 @@ do
   local N = require("neutral")
   local L = 2000
   local w = {}
-  -- SC at 0.50; car 3 (not the leader) 50 m behind it; car 1 is the leader
-  local cars = { [1] = { spline = 0.10 }, [3] = { spline = 0.50 - 50 / L } }
+  -- SC at 0.50; car 3 (not the leader) 30 m behind it; car 1 is the leader
+  local cars = { [1] = { spline = 0.10 }, [3] = { spline = 0.50 - 30 / L } }
   local ctx = { L = L, dt = 0.1, sc = 0.50, deployed = true, active = true, queueLead = 3, leader = 1, cars = cars }
   local st, en, any = N.waveStep(w, ctx)
   eq("wave: a non-leader right behind the SC is waved by", st, 3)
@@ -689,6 +693,26 @@ do
   end
   eq("wave: none with the incident 200 m ahead", near(0.60), nil)
   eq("wave: goes on with the incident behind", near(0.45), 3)
+  -- only on a straight, and once a period
+  local function on(straight, done)
+    return (N.waveStep({}, { L = L, dt = 0.1, sc = 0.50, deployed = true, active = true, queueLead = 3, leader = 1,
+      cars = cars, straight = straight, done = done }))
+  end
+  eq("wave: not in a bend", on(false), nil)
+  eq("wave: on a straight", on(true), 3)
+  eq("wave: not a second time", on(true, { [3] = true }), nil)
+  -- a stadium-shaped 2 km circuit: straights of 600 m and two 400 m half circles
+  local function pos(t)
+    local m = (t % 1) * 2000
+    local r = 400 / math.pi
+    if m < 600 then return m, 0 elseif m < 1000 then local a = (m - 600) / r; return 600 + r * math.sin(a), r - r * math.cos(a)
+    elseif m < 1600 then return 600 - (m - 1000), 2 * r end
+    local a = (m - 1600) / r; return -r * math.sin(a), r + r * math.cos(a)
+  end
+  eq("straight: at the start of one", N.isStraight(pos, 0.01, 250, 2000), true)
+  eq("straight: not with the bend coming", N.isStraight(pos, 0.25, 250, 2000), false)
+  eq("straight: not in the bend", N.isStraight(pos, 0.4, 250, 2000), false)
+  eq("straight: the longest the circuit has", N.waveStraight(pos, 2000), 250)
   -- the leader crosses the line: his position resets before his lap count goes up
   local st2 = {}
   local two = { [1] = { lap = 3, spline = 0.999, ok = true }, [2] = { lap = 3, spline = 0.99, ok = true } }

@@ -237,16 +237,29 @@ function M.update(E, dt, snap, L, running)
         local anyWave = false
         if canWave then
           local started, ended
+          local straight
+          if ac.trackProgressToWorldCoordinate and G.scSpline then
+            CX.guard("waveStraight", function()
+              local function pos(t) local v = ac.trackProgressToWorldCoordinate(t); return v.x, v.z end
+              if G.waveLen == nil then G.waveLen = NT.waveStraight(pos, L) or false end
+              if G.waveLen then straight = NT.isStraight(pos, G.scSpline, G.waveLen, L) end
+            end)
+          end
+          if not G.scOut then G.wavedBy = nil end
           started, ended, anyWave = NT.waveStep(G.waving, { L = L, dt = dt, sc = G.scSpline,
             deployed = G.scState and G.scState.phase == "deployed" and G.scJoined or false, active = NT.scActive(G.scState),
-            queueLead = G.scQueueLead, leader = leadI, cars = snap, hazards = G.hazards })
+            queueLead = G.scQueueLead, leader = leadI, cars = snap, hazards = G.hazards, straight = straight, done = G.wavedBy })
           if started then say(("%s waved past the Safety Car to the back of the queue (NCR App.8 2.7)"):format(name(started))) end
           for _, i in ipairs(ended) do
             CX.guard("waveEnd", physics.setAISplineOffset, i, 0, false)
+            if G.scSpline and snap[i] and S.ahead(G.scSpline, snap[i].spline, L) < L / 2 then     -- it got past
+              G.wavedBy = G.wavedBy or {}; G.wavedBy[i] = true
+            end
             G.goingRound = G.goingRound or {}; G.goingRound[i] = true     -- 2.7: reduced speed to the queue
           end
-          -- the waved car goes round on the side the Safety Car isn't on
-          if started then
+          -- the Safety Car keeps to the side it is already on, the waved car takes the other; AC's AI won't pass it otherwise
+          -- (it sat 5 m behind and dropped back: seen in-game 2026-12-23). One side for the whole period.
+          if started and not G.waveSide then
             G.waveSide = 1
             CX.guard("waveSide", function()
               if ac.worldCoordinateToTrack(scCar.position).x > 0 then G.waveSide = -1 end
@@ -254,9 +267,12 @@ function M.update(E, dt, snap, L, running)
           end
           for i in pairs(G.waving) do CX.guard("wave", physics.setAISplineOffset, i, R.sc.waveOffset * (G.waveSide or 1), true) end
         end
-        if canWave and scCar and G.scOut then
-          if G.scWasWaving ~= anyWave then
-            physics.setAITopSpeed(sc, anyWave and R.sc.waveKmh or R.sc.paceKmh)
+        if not G.scOut then G.waveSide = nil end
+        if canWave and scCar and G.scJoined then
+          CX.guard("waveSC", physics.setAISplineOffset, sc, anyWave and -R.sc.waveSideOffset * (G.waveSide or 1) or 0, anyWave)
+          -- the pace while it waves a car by; afterwards the pace below takes over again (gathering or up to speed)
+          if (G.scWasWaving or false) ~= anyWave then
+            physics.setAITopSpeed(sc, anyWave and R.sc.waveKmh or R.sc.gatherKmh)
             G.scWasWaving = anyWave
           end
         end

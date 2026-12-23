@@ -898,6 +898,7 @@ do
   check("red B: AC relaunched for the restart (REGS 2.6.3)", #RESTARTS > r0 and log():find("Case B: part 1 counted") ~= nil,
     log():match("Case [^|]*"))
   local text = RESTARTS[#RESTARTS] or ""
+  check("red B: the player's car is in the restart", text:find("[CAR_0]", 1, true) ~= nil)
   check("red B: the relaunch is a race over the rest of the distance", text:find("TYPE=3") ~= nil and text:find("LAPS=%d") ~= nil)
   FILES[ac.getFolder(ac.FolderID.ACDocuments) .. "/cfg/race.ini"] = text   -- what AC starts from
   for i = 0, N - 1 do local c = cars[i]; c.lapCount, c.isRaceFinished, c.stopped, c.parked, c.gentle = 0, false, false, false, nil end
@@ -966,6 +967,9 @@ do
   SESSION_START()
   check("restart: no leftover pit request or parked car", not cars[3].wantsPit and not cars[4].parked)
   tick(2)
+  cars[3].wantsPit = true                              -- AC's own decision, from the 1 litre it starts with
+  tick(30)
+  check("restart: AC's own pit decision is withdrawn", not cars[3].wantsPit)
   check("red A: the restarted race is still void",
     table.concat(logs, " | ", n0 + 1):find("the restarted race will not count") ~= nil)
   local frozen = 0
@@ -1179,7 +1183,13 @@ do
     tick(1)
   end
   local start = #calls
-  _G.press = "Red flag"; tick(30)
+  for i=0,N-1 do cars[i].splinePosition = .5 - .02 * i end           -- mid-lap when the red comes out
+  local logged = #logs
+  _G.press = "Red flag"; tick(3)
+  check("red flag: nothing decided before the field is back at the grid (REGS 2.6.1)",
+    not table.concat(logs, " | ", logged + 1):find("Case %u:"))
+  for i=0,N-1 do cars[i].lapCount = 9 end                            -- back over the line: this lap doesn't count
+  tick(30)
   local report
   for k=start+1,#calls do
     local c = calls[k]

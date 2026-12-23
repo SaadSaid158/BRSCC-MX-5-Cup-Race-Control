@@ -174,6 +174,8 @@ R.meetingAutoContinueS = 60
 
 -- Safety Car, NCR Ch.12 App.8 Art.2 (M3). AC has no SC car: race control runs a virtual one by
 -- pacing the leader and queueing the field (the AI caps the yellows already use).
+-- OURS: an AI car stuck right behind one that has stopped steers round it (AC's own AI waits behind it for good)
+R.goRound = { withinM = 50, belowKmh = 40, offset = 0.6 }
 R.marshal = { recoverAfterS = 60, queueM = 60 }     -- OURS: a car stopped on track this long is recovered (not one queued within 60 m behind another); it can't rejoin (REGS 2.4.2)
 R.sc = {
   deployAfterS = 12,          -- OURS: a car stopped ON track (double yellow) this long -> the CoC deploys the SC (AC sweeps a stopped AI car into its box after ~20 s)
@@ -188,7 +190,8 @@ R.sc = {
   gatherKmh = 70,             -- OURS: ...and until most of the field has lined up behind it, so they can catch up
   catchUpKmh = 140,
   -- the queue behind the SC (ai.lua M.queueCap). All OURS, to tune in-game:
-  queue = { targetM = 10, catchUpFromM = 60, gainKmhPerM = 1.5, belowKmh = 30, aboveKmh = 25, tooCloseM = 4 },
+  queue = { targetM = 10, catchUpFromM = 60, gainKmhPerM = 1.5, belowKmh = 30, aboveKmh = 25, tooCloseM = 4,
+    approachMs2 = 1.5 },      -- how hard a car catching the queue slows: about what lifting off gives
   extraGrip = 1.0,            -- OURS: the SC's AI grip (AC gives AI 120%): at MX-5 cornering pace so it doesn't
                               -- pull away from the queue in every corner (setExtraAIGrip; 1 = normal)
   lightsHz = 1.25,            -- OURS: light bar flash rate while the SC's lights are on (ac.highlightCar)
@@ -208,12 +211,15 @@ R.sc = {
   -- OURS: let the field clear before the initial trip to the pits. No teleport on lap zero.
   staging = { delayS = 6, followM = 60, minKmh = 20, gainKmhPerM = 1.5 },
   -- Waving cars by (NCR App.8 2.7: cars between the SC and the leader are waved past it). OURS: how the AI
-  -- does it in AC (physics.setAISplineOffset): the SC stays on its line at waveKmh, the waved car goes round it
+  -- does it in AC (physics.setAISplineOffset): the SC keeps to one side at waveKmh, the waved car takes the other
   waveBy = true,              -- wave by any car between the SC and the leader
   releaseAtOnce = true,       -- true = SC out the moment it's called, cars ahead of the leader waved by (NCR App.8
                               -- 2.7; verified in-game 2026-12-01); false = OURS: held until the leader is near
-  waveStartM = 80,            -- OURS: a non-leader within this behind the SC is waved by
-  waveKmh = 70,               -- OURS: the SC's pace while a car goes by
+  waveStraights = { 250, 180, 120 },  -- OURS: only on a straight at least this long ahead of the SC (the longest the
+  waveBendDeg = 12,                   -- circuit has); "straight" = no more than this change of direction
+  waveStartM = 40,            -- OURS: a non-leader within this behind the SC is waved by
+  waveSideOffset = 0.5,       -- OURS: the SC keeps this far to the other side while a car goes by (-1..1), on the circuit
+  waveKmh = 60,               -- OURS: the SC's pace while a car goes by
   wavePassKmh = 100,          -- OURS: the waved car's pace past the SC
   waveIncidentM = 500,        -- OURS: nobody is waved by with the incident this close ahead (two were sent into the stopped car)
   waveClearM = 40,            -- OURS: waved car this far ahead of the SC -> back to its line, round to the queue
@@ -397,6 +403,8 @@ R.redFlag = {
   autoStoppedCars = 3,                      -- OURS: the circuit counts as blocked (REGS 2.6.1 "the need arise") with this many stopped ON track ...
   autoAfterS = 30,                          -- ... for this long. A single stopped car is the Safety Car (NCR App.8 Art.2), not a red
   slowKmh = 60,                             -- OURS: REGS 2.6.1 "slow to a safe and reasonable pace"
+  gridZoneM = 300,                          -- OURS: slowed and this close to the line = back at the grid (it's put on its slot)
+  gridWaitLaps = 1.2,                       -- OURS: ... or, on a longer circuit, this much of a lap at slowKmh
   gridWaitS = 150,                          -- OURS: at most this long for the field to reach the grid
   -- practice / qualifying (REGS 2.6.1: back to the pit lane; 2.3.1: no obligation to resume). All OURS:
   sessionAutoAfterS = 20,                   -- a car stopped ON track this long: red (there's no Safety Car in qualifying)

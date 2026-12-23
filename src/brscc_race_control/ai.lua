@@ -25,11 +25,17 @@ end
 -- -> cap (km/h), throttleLimit (0..1)
 function M.queueCap(gapM, aheadKmh, scKmh, catchUpKmh)
   local Q = R.sc.queue
-  if not gapM or gapM > Q.catchUpFromM then return catchUpKmh or R.sc.catchUpKmh, 1 end
+  local catchUp = catchUpKmh or R.sc.catchUpKmh
+  if not gapM then return catchUp, 1 end
+  -- ease off early enough to arrive at the pace of the car ahead: a cap only makes the AI lift, so from full catch-up
+  -- pace it needs about 300 m (late arrivals ran into the queue at Club: seen in-game 2026-12-23)
+  local v = (aheadKmh or scKmh or R.sc.paceKmh) / 3.6
+  local approach = math.sqrt(v * v + 2 * Q.approachMs2 * math.max(0, gapM - Q.targetM)) * 3.6
+  if gapM > Q.catchUpFromM then return math.max(20, math.min(catchUp, approach)), 1 end
   local ref = math.min(scKmh or aheadKmh or R.sc.paceKmh, aheadKmh or math.huge)
   local cap = ref + Q.gainKmhPerM * (gapM - Q.targetM)
   cap = math.max(ref - Q.belowKmh, math.min(ref + Q.aboveKmh, cap))
-  cap = math.max(cap, 20)
+  cap = math.max(math.min(cap, math.max(approach, ref - Q.belowKmh)), 20)
   -- far too close: off the throttle altogether so it doesn't run into the car ahead
   local thr = gapM < Q.tooCloseM and 0 or 1
   return cap, thr
@@ -129,7 +135,7 @@ M.diag = diag
 
 function M.pitGuard(i, car, ctx)
   local c = get(i)
-  if ctx.rcWantsPit or c.parked then c.guardActive = false; return nil end
+  if ctx.rcWantsPit or c.pitRequested or c.parked then c.guardActive = false; return nil end
   local msg = nil
   -- Fuel: a real car starts with enough for the race. Only top up if AC under-fuelled the AI.
   local fpl = CX.get(car, "fuelPerLap", 0)            -- not in every CSP version: compat.lua
@@ -143,6 +149,13 @@ function M.pitGuard(i, car, ctx)
       physics.setCarFuel(i, math.min(maxFuel, need + fpl))
       if not c.fuelNoted then c.fuelNoted = true; msg = "under-fuelled by AC, topped up: " .. diag(car) end
     end
+  end
+  -- AC decides on a pit stop by itself from the 1 litre it starts a timed race with, once it knows the car's use (after a
+  -- session restart), and topping up doesn't take that back: the field turned into the pits on lap 1 (seen in-game
+  -- 2026-12-23, Silverstone). Its decision can't be read in CSP 0.2.11, so it's withdrawn every second.
+  if not car.isInPitlane and (not c.noPitT or ctx.now - c.noPitT >= 1 or ctx.now < c.noPitT) then
+    c.noPitT = ctx.now
+    physics.setAIPitStopRequest(i, false)
   end
   if CX.get(car, "isRequestingPitStop", false) or (car.isInPitlane and not car.isInPit and not c.guardActive) then
     physics.setAIPitStopRequest(i, false)
@@ -169,8 +182,7 @@ function M.pitGuard(i, car, ctx)
 end
 
 -- Keep an AI car standing where it is, or let it go again. AC's forced-braking counter, never physics.setAINoInput: that
--- one can't be undone in CSP 0.2.11 (the car stays in neutral with the handbrake on, after a session restart too: seen
--- in-game 2026-12-23, a car the marshals had recovered stood on the grid of the next race).
+-- one can't be undone in CSP 0.2.11 (the car stays in neutral with the handbrake on: seen in-game 2026-12-23).
 M.holdS = 1e5
 function M.hold(i, on)
   if physics.setAIStopCounter then physics.setAIStopCounter(i, on and M.holdS or 0) end
@@ -192,16 +204,18 @@ end
 -- A session starts: every order a car may still have from the one before. They outlive a restart: the field turned into
 -- the pits with no reason, the Safety Car steered into the pit wall and a car the marshals had parked stayed on the
 -- grid (seen in-game 2026-12-23, Silverstone, after Restart Session and after a red flag's rerun).
-function M.freshStart(n)
+-- Sent when the session starts and again at lights out: AC drops some of it while it is still restarting (a car told to
+-- pull over drove along the edge into the pit wall). skip: the Safety Car, which has its own orders by then.
+function M.freshStart(n, skip)
   for i = 0, n - 1 do
-    CX.guard("freshStart", function()
+    if i ~= skip then CX.guard("freshStart", function()
       physics.setAIPitStopRequest(i, false)
       if physics.setGentleStop then physics.setGentleStop(i, false) end
       M.hold(i, false)
       if physics.setAISplineOffset then physics.setAISplineOffset(i, 0, false) end
       if physics.disableCarCollisions then physics.disableCarCollisions(i, false) end
       physics.setAITopSpeed(i, 1e9)
-    end)
+    end) end
   end
 end
 

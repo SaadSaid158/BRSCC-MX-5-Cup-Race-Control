@@ -33,7 +33,8 @@ function M.race(E, dt, snap, L, running)
           if G.redRequest then
             local lead = 0
             for _, sn in pairs(snap) do lead = math.max(lead, sn.lap - (G.lapOffset or 0)) end
-            G.red = { leaderLaps = lead, held = {}, t = 0, running = {}, timeLeftS = (sim.sessionTimeLeft or 0) / 1000 }
+            G.red = { leaderLaps = lead, held = {}, lapAt = {}, t = 0, running = {}, timeLeftS = (sim.sessionTimeLeft or 0) / 1000 }
+            for i, sn in pairs(snap) do G.red.lapAt[i] = ac.getCar(i).lapCount end
             for i, sn in pairs(snap) do G.red.running[i] = not sn.retired and not (G.out and G.out[i]) and sn.speed > 5 end
             G.nst, G.neutralKmh, G.nStopT = nil, nil, 0      -- a red flag ends any Code 60 / FCY (seen in-game: it ran on into the restart)
             say("RED FLAG - " .. G.redRequest .. ". Slow down, no overtaking, return to the grid (REGS 2.6.1)", true)
@@ -48,15 +49,18 @@ function M.race(E, dt, snap, L, running)
         for i, sn in pairs(snap) do
           local car = ac.getCar(i)
           if not red.held[i] and not sn.inPit and not sn.retired then
-            if car.lapCount - (G.lapOffset or 0) > red.leaderLaps or (G.cross and G.cross[i] and
-                G.cross[i][car.lapCount - (G.lapOffset or 0)] and car.lapCount - (G.lapOffset or 0) >= red.leaderLaps) then
+            -- it has driven back to the grid (REGS 2.6.1): over the line since the red was shown. Any earlier crossing used
+            -- to count, so from lap 2 the whole field was put on the grid the moment the red came out (seen 2026-12-23)
+            -- or slowed down and into the grid area: cars already on their slots blocked the way to the line for the rest
+            if car.lapCount > (red.lapAt[i] or 0)
+              or ((1 - sn.spline) * L <= R.redFlag.gridZoneM and sn.speed <= R.redFlag.slowKmh + 10) then
               physics.teleportCarTo(i, "START")              -- stops on the grid, held (parc ferme)
               physics.setGentleStop(i, true)
               red.held[i] = true
             else all = false end
           end
         end
-        if not all and red.t < R.redFlag.gridWaitS then return end
+        if not all and red.t < math.max(R.redFlag.gridWaitS, L / (R.redFlag.slowKmh / 3.6) * R.redFlag.gridWaitLaps) then return end
         red.decided = true
         local sess = ac.getSession(sim.currentSessionIndex)
         local progress

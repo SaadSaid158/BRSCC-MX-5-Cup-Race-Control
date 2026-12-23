@@ -1,6 +1,29 @@
 # Handoff: BRSCC MX-5 Cup Race Control
 
-**Last updated:** 2026-12-23 (v0.6.22).
+**Last updated:** 2026-12-23 (v0.6.23).
+
+### 2026-12-23 | v0.6.23: wave-bys, red flags and restarts, tested in-game
+
+Six scripted races at Silverstone International (test driver on), each fault below seen in-game first.
+
+- **Wave-bys (NCR App.8 2.7):** on a straight only (`waveStraights`, `waveBendDeg`, OURS), from right behind the Safety
+  Car, once a car per period; the Safety Car slows and keeps to the other side while a car goes by (`waveSideOffset`).
+- **Red flag (REGS 2.6.1):** the field drives back to the grid. From lap 2 it was put there the moment the red came out:
+  any earlier crossing of the line counted. A car is back once it's slowed and near the line (`gridZoneM`, OURS). The
+  marshals don't recover cars waiting there.
+- **Case B restart:** the player's car is always in it, at the back and still out if it was out. Without it AC put a
+  stranger in the player's seat and the Safety Car fell off the grid.
+- **Stray pit stops after a session restart:** AC decides on a stop from the 1 litre it starts a timed race with, once it
+  knows the car's fuel use. Race control now withdraws it every second unless it ordered the stop itself.
+- **Joining the queue:** cars ease off from about 400 m (`approachMs2`, OURS) instead of 60 m. A stopped car is driven
+  round (`R.goRound`, OURS), not followed.
+- **Known limit:** an AI car that was in its pit box (recovered, or black-flagged) gets stuck by the pit wall if the
+  session is then restarted from AC's menu, or by a Case A red flag. Clearing its orders, its grid slot and placing it
+  without the teleport didn't help. Launching the race again is fine.
+- **Not yet in-game:** part 2 of a Case B restart (AC only relaunches itself when Content Manager started it), a player
+  who is waved by, other circuits. The test driver, waved by, hit the Safety Car: AC's autopilot takes no speed or line
+  orders, so that says nothing about an AI car.
+- Tests: 529 unit, 181 simulator (180 with OLD_CSP=1), broadcast and staging pass.
 
 ### 2026-12-23 | v0.6.22: the Safety Car works in timed races
 
@@ -336,7 +359,7 @@ reference: open it when the task needs it.
 ## 2. Status
 | Item | State |
 |---|---|
-| `main` | v0.6.22. CI runs all five suites + package |
+| `main` | v0.6.23. CI runs all five suites + package |
 | Last tag | v0.6.0. v1.0.0 waits for the full season in `docs/TEST_PLAN_v1.0.md` |
 | Tests | Counts are in the newest entry above |
 | Milestones | M1 to M6 built; in-game verification partial. No championship season has been run in AC yet |

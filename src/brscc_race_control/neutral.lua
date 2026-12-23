@@ -246,6 +246,30 @@ end
 --   cars = id -> { spline, inPit } }
 -- -> started (id or nil), ended ({ ids }), any (true while a car is going by)
 local function ahead(a, b, L) return ((b - a) % 1) * L end
+
+-- Is the track straight for lenM from spline s? pos(t) -> x, z at a lap fraction.
+function M.isStraight(pos, s, lenM, L)
+  local first
+  local x0, z0 = pos(s % 1)
+  for k = 1, 5 do
+    local x, z = pos((s + lenM * k / 5 / L) % 1)
+    local h = math.atan2(z - z0, x - x0)
+    first = first or h
+    local d = math.abs((h - first + math.pi) % (2 * math.pi) - math.pi)
+    if math.deg(d) > R.sc.waveBendDeg then return false end
+    x0, z0 = x, z
+  end
+  return true
+end
+
+-- The longest of the wanted straights this circuit has (R.sc.waveStraights), or nil.
+function M.waveStraight(pos, L)
+  for _, len in ipairs(R.sc.waveStraights) do
+    for k = 0, 199 do if M.isStraight(pos, k / 200, len, L) then return len end end
+  end
+  return nil
+end
+
 function M.waveStep(waving, ctx)
   local W, L, started, ended = R.sc, ctx.L, nil, {}
   local q = ctx.queueLead
@@ -253,7 +277,9 @@ function M.waveStep(waving, ctx)
   for _, h in ipairs(ctx.hazards or {}) do
     if ctx.sc and ahead(ctx.sc, h.spline, L) <= W.waveIncidentM then near = true end
   end
-  if ctx.sc and ctx.deployed and not near and q and q ~= ctx.leader and not waving[q] and ctx.cars[q]
+  -- ctx.straight = false: not in or before a bend (a car sent wide in one went off: seen in-game 2026-12-23);
+  -- ctx.done: cars already waved by this period
+  if ctx.sc and ctx.deployed and not near and ctx.straight ~= false and not (ctx.done and ctx.done[q]) and q and q ~= ctx.leader and not waving[q] and ctx.cars[q]
       and ahead(ctx.cars[q].spline, ctx.sc, L) <= W.waveStartM then
     waving[q] = { t = 0 }
     started = q
