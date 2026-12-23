@@ -93,7 +93,7 @@ function M.race(E, dt, snap, L, running)
           local order = RF.order(G.cross or {}, red.leaderLaps, red.running)
           for k, id in ipairs(order) do
             local slot = G.slots[k]
-            if slot then physics.setCarPosition(id, slot.pos, slot.look) end
+            if slot then physics.setCarPosition(id, slot.pos, vec3(-slot.look.x, -slot.look.y, -slot.look.z)) end   -- AC takes the tail direction
           end
         end
         say(("Case %s: restart from %s (REGS 2.6.%s)"):format(red.case,

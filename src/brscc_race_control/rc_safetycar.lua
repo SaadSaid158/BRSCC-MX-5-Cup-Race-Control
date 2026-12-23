@@ -14,7 +14,68 @@ local CX = require("compat")
 local TS = require("testscn")
 local JSON = _G.JSON
 local sim = ac.getSim()
+local PE = require("pitexit")
 local M = {}
+
+-- Where it waits, as a real one does: the end of the pit lane (pitexit.lua), or false if the track's paths can't say.
+local function waitAt(G)
+  if G.scWaitAt == nil then
+    G.scWaitAt = false
+    CX.guard("scWaitAt", function()
+      if not (physics.setCarPosition and physics.setCarVelocity and ac.getFolder and ac.FolderID and vec3) then return end
+      for _, id in ipairs({ ac.FolderID.CurrentTrackLayout, ac.FolderID.CurrentTrack }) do
+        local dir = ac.getFolder(id) .. "/ai/"
+        if io.fileExists(dir .. "pit_lane.ai") and io.fileExists(dir .. "fast_lane.ai") then
+          local line, pit = PE.parse(io.load(dir .. "fast_lane.ai")), PE.parse(io.load(dir .. "pit_lane.ai"))
+          local function off(p)
+            return math.abs(ac.worldCoordinateToTrack(vec3(p.x, p.y, p.z)).x) >= R.sc.exitAcross
+          end
+          local pos, look = PE.find(line, pit, R.sc.exitM, ac.worldCoordinateToTrack and off or nil)
+          if pos then G.scWaitAt = { pos = pos, dir = look, entry = PE.entry(line, pit, R.sc.exitM) } end
+          return
+        end
+      end
+    end)
+  end
+  return G.scWaitAt
+end
+
+-- Its pit request, sent only when it changes.
+local function pitRequest(G, sc, on)
+  if (G.scPitReq or false) == on then return end
+  G.scPitReq = on
+  physics.setAIPitStopRequest(sc, on)
+end
+
+-- Held at the end of the pit lane under the AI braking counter (the AI stays in charge, so it can drive off again). It
+-- never uses its box: once AC has a car in its box it pins it there, and in a timed race it sends it out with 1 litre,
+-- so it stopped again for good, or drove for the racing line through the pit wall (seen in-game 2026-12-23,
+-- Silverstone). Nothing can hit it until it's released.
+local function park(G, sc, w)
+  pitRequest(G, sc, false)
+  -- AC takes the direction the car's tail points: given the direction of travel, it faced back up the pit lane and turned
+  -- round through the run-off to join (seen in-game 2026-12-23)
+  physics.setCarPosition(sc, vec3(w.pos.x, w.pos.y, w.pos.z), vec3(-w.dir.x, -w.dir.y, -w.dir.z))
+  physics.setCarVelocity(sc, vec3(0, 0, 0))
+  physics.setAIStopCounter(sc, R.sc.holdS)
+  if physics.disableCarCollisions then CX.guard("scGhost", physics.disableCarCollisions, sc, true) end
+  G.scParked, G.scBoxed, G.scStaging, G.scHoldT, G.scLaneT = true, false, nil, 0, 0
+  G.scPlacedAt = G.clock
+  G.scHeld = true                                   -- until it's released: also at the end of a Safety Car period
+  if not G.scReplaced then ac.log("BRSCC RC: Safety Car held at the pit exit, ready") end
+end
+
+-- The hold doesn't take in the frame it's moved (it drove off into the field: seen in-game), so it's renewed until the
+-- car stands still, and put back if it has crept away.
+local function settle(G, sc, c, w, dt)
+  if c.speedKmh < 1 then G.scMoveT = 0; return end
+  G.scMoveT = (G.scMoveT or 0) + dt
+  if G.scMoveT < 0.25 then return end
+  G.scMoveT = 0
+  physics.setAIStopCounter(sc, R.sc.holdS)
+  local dx, dz = c.position.x - w.pos.x, c.position.z - w.pos.z
+  if dx * dx + dz * dz > 16 then G.scReplaced = true; park(G, sc, w); G.scReplaced = nil end
+end
 
 function M.update(E, dt, snap, L, running)
   local G, say, name, isSC, writeReport, caseBRelaunch, meetingDir = E.G, E.say, E.name, E.isSC, E.writeReport, E.caseBRelaunch, E.meetingDir
@@ -32,18 +93,34 @@ function M.update(E, dt, snap, L, running)
           -- pit lane, AC sweeps it back to its box and retires it after a few minutes. So the Safety Car does
           -- a delayed lap behind the field and an ordinary pit stop, then waits under the AI braking counter.
           -- Even in Code 60 a car already entered in race.ini needs to be taken out of the race.
-          G.scState, G.scParked = NT.newSC(L), false
+          G.scState, G.scParked = NT.newSC(L, (waitAt(G) or {}).entry), false
           physics.setAITopSpeed(sc, R.sc.outLapKmh)
-          physics.setAIPitStopRequest(sc, true)
+          pitRequest(G, sc, not waitAt(G))
           if scCar and scCar.lapCount == 0 and not scCar.isInPitlane then
             G.scStaging = 0
             physics.setAIStopCounter(sc, R.sc.staging.delayS)
             ac.log("BRSCC RC: Safety Car waiting for the field to clear")
+          elseif scCar and not scCar.isInPitlane and waitAt(G) then
+            G.scStaging = R.sc.staging.delayS                  -- the app was reloaded mid-race: straight back to its place
           end
           -- MX-5 cornering pace, not AC's 120% AI grip: it pulled away from the queue in every corner
           if physics.setExtraAIGrip then CX.guard("scGrip", physics.setExtraAIGrip, sc, R.sc.extraGrip) end
           -- lap 1 it drives round behind the racing field: nobody can hit it (only its own lap is invalidated)
           if physics.disableCarCollisions then CX.guard("scGhost", physics.disableCarCollisions, sc, true) end
+        end
+        -- never short of fuel: AC gives an AI car 1 litre in a timed race
+        if scCar and CX.get(scCar, "maxFuel", 0) > 0 and CX.get(scCar, "fuel", math.huge) < R.sc.minFuelL then
+          physics.setCarFuel(sc, math.min(CX.get(scCar, "maxFuel", 0), R.sc.fuelL))
+        end
+        local w0 = waitAt(G)
+        if w0 and not G.scHeld and scCar then
+          -- its lap behind the field is done (a car moved while its lap count is 0 loses its AI for good), or it has come
+          -- in after a Safety Car period: to the pit exit, before it gets to its box
+          G.scLaneT = (G.scPitReq and scCar.isInPitlane and scCar.lapCount >= 1) and (G.scLaneT or 0) + dt or 0
+          if (G.scStaging and scCar.lapCount >= 1 and not scCar.isInPitlane and scCar.splinePosition < 0.5)
+              or G.scLaneT >= R.sc.laneS then
+            park(G, sc, w0)
+          end
         end
         if G.scStaging and scCar then
           local cfg = R.sc.staging
@@ -57,8 +134,8 @@ function M.update(E, dt, snap, L, running)
             if prev < cfg.delayS then
               physics.setAIStopCounter(sc, 0)
               physics.awakeCar(sc)
-              physics.setAIPitStopRequest(sc, true)
-              ac.log("BRSCC RC: Safety Car following the field to the pits")
+              if not w0 then physics.setAIPitStopRequest(sc, true) end
+              ac.log("BRSCC RC: Safety Car following the field" .. (w0 and "" or " to the pits"))
             end
             local gap, speed
             for i, sn in pairs(snap) do
@@ -71,12 +148,12 @@ function M.update(E, dt, snap, L, running)
             physics.setAITopSpeed(sc, NT.stagingCap(gap, speed))
           end
         end
-        if not G.scParked and scCar then
+        if not w0 and not G.scParked and scCar then
           if scCar.isInPit then G.scBoxed = true end
           if G.scBoxed and not scCar.isInPit and scCar.isInPitlane and scCar.speedKmh > 5 then
             -- AC's own "wait after an incident" (forced braking): the AI stays in charge, so it can drive off
             -- again (a car held with no input never restarts; a gentle stop gets swept: both seen in-game)
-            physics.setAIStopCounter(sc, R.sc.holdS); physics.setAIPitStopRequest(sc, false)
+            physics.setAIStopCounter(sc, R.sc.holdS); pitRequest(G, sc, false)
             G.scHoldT = 0
             G.scParked, G.scBoxed = true, false
             ac.log("BRSCC RC: Safety Car held in the pit lane, ready (lap " .. scCar.lapCount .. ")")
@@ -84,18 +161,20 @@ function M.update(E, dt, snap, L, running)
           end
         end
         -- keep the hold topped up while it waits
-        if G.scParked and not G.scOut and not NT.scActive(G.scState) then
+        if G.scHeld or (G.scParked and not G.scOut and not NT.scActive(G.scState)) then
+          if w0 and scCar then settle(G, sc, scCar, w0, dt) end
           G.scHoldT = (G.scHoldT or 0) + dt
           if G.scHoldT > R.sc.holdS / 2 then G.scHoldT = 0; physics.setAIStopCounter(sc, R.sc.holdS) end
         end
         -- the Safety Car has come out onto the track: from then until the green the field runs behind it
         -- (only once released from the pit lane: on its staging lap it's on track too, but behind the field)
         if scCar and G.scParked and not G.scWait and NT.scActive(G.scState) and not scCar.isInPitlane
-          and scCar.speedKmh > 20 then G.scOut = true end
+          and not G.scHeld and scCar.speedKmh > 20 then G.scOut = true end
+        if not G.scOut then G.scJoined = nil elseif scCar.speedKmh >= R.sc.joinedKmh then G.scJoined = true end
         G.scOnTrack = G.scOut and NT.scActive(G.scState) or false
         -- where the Safety Car is for the field: on the track only (in the pit lane on its in-lap, the
         -- leader sets the pace, NCR App.8 2.11); and which car is first in the queue behind it
-        G.scSpline = (scCar and G.scOnTrack and not scCar.isInPitlane) and scCar.splinePosition or nil
+        G.scSpline = (scCar and G.scOnTrack and not scCar.isInPitlane and not G.scHeld) and scCar.splinePosition or nil
         G.scQueueLead = nil
         if G.scOnTrack then
           local best
@@ -107,16 +186,15 @@ function M.update(E, dt, snap, L, running)
                 if not best or d < best then best, G.scQueueLead = d, i end
               end
             end
+            G.scLeadGap = best
           else                                       -- SC in the pit lane: the race leader leads the queue
-            for i, sn in pairs(snap) do
-              if not sn.inPit and (not best or sn.lap + sn.spline > best) then best, G.scQueueLead = sn.lap + sn.spline, i end
-            end
+            G.scQueueLead = G.scLeader and G.scLeader.id
           end
         end
         if G.red and NT.scActive(G.scState) then        -- a red flag replaces the Safety Car
           G.scState.phase, G.scOut, G.scDiag, G.scWait = "none", false, nil, nil
           G.scOnTrack, G.scSpline, G.restartLine = false, nil, nil
-          physics.setAIPitStopRequest(sc, true); G.scParked = false
+          if not G.scHeld then pitRequest(G, sc, true); G.scParked = false end
           -- back to the racing line: waved cars and the SC kept their side-offsets to the pits otherwise
           if physics.setAISplineOffset then
             for i in pairs(G.waving or {}) do CX.guard("waveEnd", physics.setAISplineOffset, i, 0, false) end
@@ -139,12 +217,13 @@ function M.update(E, dt, snap, L, running)
         if (SET.get("standingStart") and not G.startDone) or G.red then return end
         -- the leader the SC picks up: a car still racing (not in the pits, retired, stopped or the incident car):
         -- otherwise every car came up as "between the SC and the leader" and was waved by (review, 2026-12-02)
-        local lead, leadI, leadS = -1, nil, 0
+        local runners = {}
         for i, sn in pairs(snap) do
-          if not sn.inPit and not sn.retired and not D.isHazard(G.det, i) and sn.lap + sn.spline > lead then
-            lead, leadI, leadS = sn.lap + sn.spline, i, sn.spline
-          end
+          runners[i] = { lap = sn.lap, spline = sn.spline, ok = not sn.inPit and not sn.retired and not D.isHazard(G.det, i) }
         end
+        G.scLeader = G.scLeader or {}
+        local leadI = NT.leader(G.scLeader, runners, dt)
+        local leadS = leadI and snap[leadI].spline or 0
         local leadLap = leadI and snap[leadI].lap or 0
         local stopped, any = false, false
         for _, h in ipairs(G.hazards or {}) do any = true; if h.severity == 2 then stopped = true end end
@@ -159,17 +238,23 @@ function M.update(E, dt, snap, L, running)
         if canWave then
           local started, ended
           started, ended, anyWave = NT.waveStep(G.waving, { L = L, dt = dt, sc = G.scSpline,
-            deployed = G.scState and G.scState.phase == "deployed", active = NT.scActive(G.scState),
-            queueLead = G.scQueueLead, leader = leadI, cars = snap })
+            deployed = G.scState and G.scState.phase == "deployed" and G.scJoined or false, active = NT.scActive(G.scState),
+            queueLead = G.scQueueLead, leader = leadI, cars = snap, hazards = G.hazards })
           if started then say(("%s waved past the Safety Car to the back of the queue (NCR App.8 2.7)"):format(name(started))) end
           for _, i in ipairs(ended) do
             CX.guard("waveEnd", physics.setAISplineOffset, i, 0, false)
             G.goingRound = G.goingRound or {}; G.goingRound[i] = true     -- 2.7: reduced speed to the queue
           end
-          for i in pairs(G.waving) do CX.guard("wave", physics.setAISplineOffset, i, R.sc.waveOffset, true) end
+          -- the waved car goes round on the side the Safety Car isn't on
+          if started then
+            G.waveSide = 1
+            CX.guard("waveSide", function()
+              if ac.worldCoordinateToTrack(scCar.position).x > 0 then G.waveSide = -1 end
+            end)
+          end
+          for i in pairs(G.waving) do CX.guard("wave", physics.setAISplineOffset, i, R.sc.waveOffset * (G.waveSide or 1), true) end
         end
         if canWave and scCar and G.scOut then
-          CX.guard("waveSC", physics.setAISplineOffset, sc, anyWave and -R.sc.waveOffset or 0, anyWave)
           if G.scWasWaving ~= anyWave then
             physics.setAITopSpeed(sc, anyWave and R.sc.waveKmh or R.sc.paceKmh)
             G.scWasWaving = anyWave
@@ -179,11 +264,23 @@ function M.update(E, dt, snap, L, running)
         -- The Clerk can deploy at any time (NCR App.8 2.3: on the CoC's order, regardless of where the leader is).
         -- Before the car is ready (lap 1: still on its staging lap; or on its way back in), the boards go out
         -- at once and the car joins as soon as it's held in the pit lane (OURS: AC can't start it at pit exit).
+        local cars = {}
+        for i, sn in pairs(snap) do
+          cars[i] = { spline = sn.spline, running = not sn.inPit and not sn.retired and not sn.finished and not D.isHazard(G.det, i) }
+        end
+        local linedUp = nil
+        if G.scSpline then linedUp = NT.linedUp(cars, G.scSpline, L) end
+        -- slow until the field is together, then up to pace (while a car is waved by, the wave-by sets it)
+        if G.scOut and scCar and G.scState.phase == "deployed" and linedUp ~= nil and not anyWave then
+          local v = linedUp and R.sc.paceKmh or R.sc.gatherKmh
+          if G.scPace ~= v then G.scPace = v; physics.setAITopSpeed(sc, v) end
+        else G.scPace = nil end
         local ev = NT.updateSC(G.scState, dt, { started = next(G.finished) == nil and not G.scOut,
           stoppedOnTrack = neut == "sc" and stopped, hazards = any,
           leaderLap = leadLap, leaderSpline = leadS, leaderCrossed = crossed,
           clerkDeploy = G.clerkSC == "deploy" or (G.escalateSC and stopped), clerkIn = G.clerkSC == "in",
-          waitingForExit = not G.scOut })
+          waitingForExit = not G.scOut, linedUp = linedUp,
+          scSpline = G.scSpline, scOnTrack = G.scOut and scCar and not scCar.isInPitlane and not G.scHeld })
         if G.escalateSC and NT.scActive(G.scState) then G.escalateSC = nil end
         G.clerkSC = nil
         if ev == "deploy" then
@@ -206,30 +303,40 @@ function M.update(E, dt, snap, L, running)
           w.t = w.t + dt                                -- still on its way: nothing to release yet
         elseif w and NT.scActive(G.scState) then
           w.t = w.t + dt
+          -- its place is read once it stands there: in the frame it's put there AC still gives the old one, so it set off
+          -- into the middle of the field (seen in-game 2026-12-23)
+          local still = not G.scPlacedAt or G.clock - G.scPlacedAt >= 1
+          if G.scHeld and still and scCar then w.park = scCar.splinePosition end
           -- metres the leader still has to cover to reach the Safety Car's place alongside the track
           local toSC = leadI and S.ahead(leadS, w.park, L) or 0
           -- with wave-bys the SC goes at once and the cars ahead of the leader are waved past (App.8 2.7)
-          if (canWave and R.sc.releaseAtOnce) or toSC <= R.sc.releaseLeadM or w.t >= R.sc.releaseMaxS then
+          local go
+          if canWave and R.sc.releaseAtOnce then go = NT.canJoin(cars, w.park, L) else go = toSC <= R.sc.releaseLeadM end
+          if (go and still) or w.t >= R.sc.releaseMaxS then
             -- AI back on, the forced braking hold ended
-            physics.setAINoInput(sc, false); physics.setAIPitStopRequest(sc, false)
+            G.scHeld = false
+            physics.setAINoInput(sc, false); pitRequest(G, sc, false)
             physics.awakeCar(sc); physics.setAIStopCounter(sc, 0)
             physics.setAITopSpeed(sc, R.sc.paceKmh)
+            if w0 and physics.disableCarCollisions then CX.guard("scGhost", physics.disableCarCollisions, sc, false) end
             -- deployed before it was ready: count its laps out from now (2.9: until the field is behind it)
             if w.rebase then G.scState.deployLap, G.scState.deploySpline = leadLap or 0, leadS or 0 end
             G.scParked, G.scWait = true, nil        -- out on track now; only a new pit request parks it again
             G.scDiag = { t = 0, next = 0, placed = false }
             ac.log(("BRSCC RC: Safety Car released %s (%s, %.0f m away, waited %.0f s)")
-              :format((canWave and R.sc.releaseAtOnce) and "at once, cars ahead of the leader to be waved by" or "to pick up the leader",
+              :format((canWave and R.sc.releaseAtOnce) and "on the order (NCR App.8 2.3), any cars before the leader to be waved by" or "to pick up the leader",
                 leadI and name(leadI) or "?", toSC, w.t))
           end
         elseif w then G.scWait = nil end
         if ev == "lights_off" then
-          physics.setAIPitStopRequest(sc, true)      -- in at the end of this lap (NCR App.8 2.11)
+          pitRequest(G, sc, true)      -- in at the end of this lap (NCR App.8 2.11)
+          physics.setAITopSpeed(sc, R.sc.paceKmh)
           say("Safety Car lights off - in this lap; the leader sets the pace (NCR App.8 Art.2.10-2.11)", true)
         elseif ev == "green" then
           -- it went in on its in-lap (a pit request, never a teleport); racing from the line
-          physics.setAIPitStopRequest(sc, true); physics.setAITopSpeed(sc, R.sc.paceKmh)
-          G.scParked, G.scOut, G.scDiag = false, false, nil
+          if not G.scHeld then pitRequest(G, sc, true); G.scParked = false end
+          physics.setAITopSpeed(sc, R.sc.paceKmh)
+          G.scOut, G.scDiag = false, nil
           G.scOnTrack, G.scSpline, G.restartLine = false, nil, {}
           for id, sn in pairs(snap) do
             local prev = G.prev and G.prev[id]
@@ -250,7 +357,11 @@ function M.update(E, dt, snap, L, running)
           dg.t = dg.t + dt
           if dg.t >= dg.next and dg.t <= 30 then
             dg.next = dg.next + 3
-            ac.log(("BRSCC RC: SC diag t=%.0f inPit=%s pitlane=%s speed=%.0f retired=%s lap=%d spline=%.3f"):format(dg.t,
+            local okx, tx = pcall(function() return ac.worldCoordinateToTrack(scCar.position).x end)
+            local w0 = waitAt(G)
+            local facing = w0 and (scCar.look.x * w0.dir.x + scCar.look.z * w0.dir.z) or 0
+            ac.log(("BRSCC RC: SC diag facing=%.2f across=%.2f wheelsOut=%s t=%.0f inPit=%s pitlane=%s speed=%.0f retired=%s lap=%d spline=%.3f"):format(facing, okx and tx or 0,
+              tostring(CX.get(scCar, "wheelsOutside", "?")), dg.t,
               tostring(scCar.isInPit), tostring(scCar.isInPitlane), scCar.speedKmh, tostring(scCar.isRetired),
               scCar.lapCount, scCar.splinePosition))
           end

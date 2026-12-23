@@ -168,12 +168,20 @@ function M.pitGuard(i, car, ctx)
   return msg
 end
 
--- Black flag (DSQ): once in its pit box, park it.
+-- Keep an AI car standing where it is, or let it go again. AC's forced-braking counter, never physics.setAINoInput: that
+-- one can't be undone in CSP 0.2.11 (the car stays in neutral with the handbrake on, after a session restart too: seen
+-- in-game 2026-12-23, a car the marshals had recovered stood on the grid of the next race).
+M.holdS = 1e5
+function M.hold(i, on)
+  if physics.setAIStopCounter then physics.setAIStopCounter(i, on and M.holdS or 0) end
+end
+
+-- Black flag (DSQ), or recovered by the marshals: once in its pit box, park it.
 function M.parkIfInBox(i, car)
   local c = get(i)
   if c.parked then return true end
   if car.isInPit or (car.isInPitlane and car.speedKmh < 5) then   -- in its box, or stopped in the lane
-    physics.setAINoInput(i, true, false)
+    M.hold(i, true)
     c.parked = true
     return true
   end
@@ -181,11 +189,27 @@ function M.parkIfInBox(i, car)
   return false
 end
 
+-- A session starts: every order a car may still have from the one before. They outlive a restart: the field turned into
+-- the pits with no reason, the Safety Car steered into the pit wall and a car the marshals had parked stayed on the
+-- grid (seen in-game 2026-12-23, Silverstone, after Restart Session and after a red flag's rerun).
+function M.freshStart(n)
+  for i = 0, n - 1 do
+    CX.guard("freshStart", function()
+      physics.setAIPitStopRequest(i, false)
+      if physics.setGentleStop then physics.setGentleStop(i, false) end
+      M.hold(i, false)
+      if physics.setAISplineOffset then physics.setAISplineOffset(i, 0, false) end
+      if physics.disableCarCollisions then physics.disableCarCollisions(i, false) end
+      physics.setAITopSpeed(i, 1e9)
+    end)
+  end
+end
+
 -- Give every car back to AC (session change / app unload).
 function M.releaseAll()
   for i, c in pairs(cars) do
     if c.limited then release(i, c) end
-    if c.parked then physics.setAINoInput(i, false, false) end
+    if c.parked then M.hold(i, false) end
   end
   cars = {}
 end

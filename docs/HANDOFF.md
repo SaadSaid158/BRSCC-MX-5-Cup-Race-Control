@@ -1,6 +1,40 @@
 # Handoff: BRSCC MX-5 Cup Race Control
 
-**Last updated:** 2026-12-23 (v0.6.21).
+**Last updated:** 2026-12-23 (v0.6.22).
+
+### 2026-12-23 | v0.6.22: the Safety Car works in timed races
+
+The first Safety Car periods since races became timed (Silverstone, test driver on). It had never been needed in the
+20-race season, and could not have come out: it was stuck in its pit box.
+
+- **It waits in the pit exit road** (NCR App.8 2.2; `pitexit.lua`, `R.sc.exitM`, `exitAcross`, OURS), off the circuit
+  and facing the way it will go; the place is found from the track's own AI paths. It does its lap behind the field,
+  then is placed there. It never uses its box: AC pins a car there and sends it out with 1 litre in a timed race.
+  Without usable paths it falls back to the old way.
+- **It joins on the order, wherever the leader is** (2.3), giving way only to a car passing the pit exit
+  (`joinClearM`, `joinAheadM`, OURS). An earlier draft of this version waited for the leader: against 2.3, removed.
+- **It keeps to its line.** The earlier drafts parked it backwards on the edge of the live track, so it turned round
+  through the run-off to get going, and they moved it aside for wave-bys. `physics.setCarPosition` takes the
+  direction of the car's *tail*: also corrected in the red flag's re-grid and the contact test.
+- **Waved cars (2.7)** go round it on the other side at reduced speed, once it is up to speed (`joinedKmh`), and never
+  with the incident just ahead (`waveIncidentM`, OURS). The leader is no longer waved past, with everyone after him, as
+  he crosses the line (AC resets his position just before his lap count: `neutral.lua`, `M.leader`).
+- **It stays out until most of the field has lined up** (NCR App.8 2.9; `R.sc.linedUpShare`, `linedUpGapM`, OURS), slower
+  until then (`gatherKmh`), and for four laps at most. It was one lap whatever the field was doing.
+- **Lights off are counted from the pit entry** (2.10), not the finish line. At Silverstone the pit lane starts 660 m
+  before the line, so it missed it and led the field for another lap under green. **No green while it's on the track.**
+- The 5-car-lengths warning (2.6) is only for cars that have joined the queue behind it; cars being waved past aren't
+  judged on how they rejoin.
+- **Leaderboard gaps:** right when AC freezes at the start (the first look at the grid can come late), never negative.
+- **After a session restart** nothing race control ordered in the session before lives on (`AI.freshStart`). Cars were
+  heading for the pits with no reason. A recovered or black-flagged car also stood on the next grid for good:
+  `physics.setAINoInput` can't be undone in CSP 0.2.11, so cars are held on AC's braking counter now (`AI.hold`).
+- **Seen in-game (Silverstone International):** a whole period: waiting in the exit road, joining on its line, the queue
+  behind it, lights off, in before the green. **Not yet:** a session restart after a marshals' recovery with the new
+  hold, wave-bys with the new rules, a red flag under the Safety Car, other circuits. The field also bunches hard into
+  slow corners behind it: at Club cars touched and stopped.
+- For testing: writing `meetings/autostart.json` before launching AC makes race control press Drive itself.
+- Tests: 520 unit, 178 simulator (177 with OLD_CSP=1), broadcast and staging pass.
 
 ### 2026-12-23 | v0.6.21: "forced off" has to mean it
 
@@ -302,7 +336,7 @@ reference: open it when the task needs it.
 ## 2. Status
 | Item | State |
 |---|---|
-| `main` | v0.6.21. CI runs all five suites + package |
+| `main` | v0.6.22. CI runs all five suites + package |
 | Last tag | v0.6.0. v1.0.0 waits for the full season in `docs/TEST_PLAN_v1.0.md` |
 | Tests | Counts are in the newest entry above |
 | Milestones | M1 to M6 built; in-game verification partial. No championship season has been run in AC yet |

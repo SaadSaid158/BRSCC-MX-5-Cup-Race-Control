@@ -22,8 +22,10 @@ function M.stagingCap(gapM, speedKmh)
     speedKmh - cfg.gainKmhPerM * (cfg.followM - gapM)))
 end
 
-function M.newSC(trackLengthM)
+-- pitEntry: where the pit lane begins, as a fraction of the lap (pitexit.lua), or nil if not known
+function M.newSC(trackLengthM, pitEntry)
   return { phase = "none", stoppedT = 0, clearT = 0, deployLap = nil,
+    pitEntry = pitEntry, lightsOffBefore = R.scLightsOffLapFraction(trackLengthM or 0),
     lightsOffAt = 1 - R.scLightsOffLapFraction(trackLengthM or 0),   -- 2.10: lap fraction where lights go off
     greenRacing = false }
 end
@@ -32,6 +34,58 @@ end
 --       yellow), hazards = bool (any hazard), leaderLap = int, leaderSpline = 0..1, leaderCrossed = bool,
 --       clerkDeploy / clerkIn = bool (Race Control panel: deploy now / bring it in this lap) }
 -- Returns an event or nil: "deploy" | "lights_off" | "green".
+-- The place to turn the lights off (2.10: at least a quarter, on a short circuit half, of a lap before it pits). Counted
+-- from the pit entry: at Silverstone that is 660 m before the line, and counted from the line it was past its own pit
+-- entry by then and led the field round for another lap under green (seen in-game 2026-12-23).
+function M.lightsOffPoint(st, scSpline, leaderSpline)
+  if st.pitEntry and scSpline then
+    local before = (st.pitEntry - scSpline) % 1
+    return before >= st.lightsOffBefore and before <= st.lightsOffBefore + R.sc.lightsWindow
+  end
+  return (leaderSpline or 0) >= st.lightsOffAt
+end
+
+-- Are most of the cars lined up behind the Safety Car (NCR App.8 2.9)? cars: { [id] = { spline=, running=bool } }.
+-- Counted back from the Safety Car, stopping at the first big gap.
+function M.linedUp(cars, scSpline, L)
+  local d = {}
+  for _, c in pairs(cars) do if c.running then d[#d + 1] = ((scSpline - c.spline) % 1) * L end end
+  if #d == 0 then return true end
+  table.sort(d)
+  local n, prev = 0, 0
+  for _, m in ipairs(d) do
+    if m - prev > R.sc.linedUpGapM then break end
+    n, prev = n + 1, m
+  end
+  return n >= R.sc.linedUpShare * #d
+end
+
+-- The race leader for the Safety Car: st keeps the last one ({ id, new, t }), cars = id -> { lap, spline, ok }. At the
+-- line AC resets a car's position a moment before its lap count goes up, so the leader looked nearly a lap down and
+-- was waved past, and everyone after him (seen in-game 2026-12-23, Silverstone): a change has to last R.sc.leaderS.
+function M.leader(st, cars, dt)
+  local best, id = -1, nil
+  for i, c in pairs(cars) do
+    if c.ok and c.lap + c.spline > best then best, id = c.lap + c.spline, i end
+  end
+  if id == st.id then st.new, st.t = nil, 0; return id end
+  if not st.id or not (cars[st.id] and cars[st.id].ok) then st.id, st.new, st.t = id, nil, 0; return id end
+  if st.new ~= id then st.new, st.t = id, 0 end
+  st.t = st.t + dt
+  if st.t >= R.sc.leaderS then st.id, st.new, st.t = id, nil, 0 end
+  return st.id
+end
+
+-- Is there a gap for the Safety Car to join at spline `at`? Only traffic counts, never where the leader is (App.8 2.3).
+function M.canJoin(cars, at, L)
+  for _, c in pairs(cars) do
+    if c.running and (((at - c.spline) % 1) * L < R.sc.joinClearM or ((c.spline - at) % 1) * L < R.sc.joinAheadM) then
+      return false
+    end
+  end
+  return true
+end
+
 function M.updateSC(st, dt, ev)
   if ev.started and st.phase == "none" then st.greenRacing = true end
   if st.phase == "none" then
@@ -45,12 +99,13 @@ function M.updateSC(st, dt, ev)
     st.clearT = ev.hazards and 0 or st.clearT + dt
     local lapsOut = (ev.leaderLap or 0) - st.deployLap + (ev.leaderSpline or 0) - (st.deploySpline or 0)
     -- 2.9 + 2.10: out for at least R.sc.minLaps, hazards gone, then lights off at the 2.10 point of the lap
-    if not ev.waitingForExit and (ev.clerkIn or (lapsOut >= R.sc.minLaps and st.clearT >= R.sc.clearForS and (ev.leaderSpline or 0) >= st.lightsOffAt)) then
+    if not ev.waitingForExit and (ev.clerkIn or (lapsOut >= R.sc.minLaps and (ev.linedUp ~= false or lapsOut >= R.sc.maxWaitLaps) and st.clearT >= R.sc.clearForS and M.lightsOffPoint(st, ev.scSpline, ev.leaderSpline))) then
       st.phase = "in_lap"
       return "lights_off"
     end
   elseif st.phase == "in_lap" then
-    if ev.leaderCrossed then
+    -- 2.12: green at the line as it enters the pits; never with it still on the track ahead of them
+    if ev.leaderCrossed and not ev.scOnTrack then
       st.phase = "none"
       return "green"
     end
@@ -194,7 +249,11 @@ local function ahead(a, b, L) return ((b - a) % 1) * L end
 function M.waveStep(waving, ctx)
   local W, L, started, ended = R.sc, ctx.L, nil, {}
   local q = ctx.queueLead
-  if ctx.sc and ctx.deployed and q and q ~= ctx.leader and not waving[q] and ctx.cars[q]
+  local near = false                                  -- an incident just ahead of the Safety Car: they stay behind it
+  for _, h in ipairs(ctx.hazards or {}) do
+    if ctx.sc and ahead(ctx.sc, h.spline, L) <= W.waveIncidentM then near = true end
+  end
+  if ctx.sc and ctx.deployed and not near and q and q ~= ctx.leader and not waving[q] and ctx.cars[q]
       and ahead(ctx.cars[q].spline, ctx.sc, L) <= W.waveStartM then
     waving[q] = { t = 0 }
     started = q

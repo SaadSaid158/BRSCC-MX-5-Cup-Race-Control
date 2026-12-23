@@ -47,7 +47,7 @@ local scnRelease      -- likewise
 local clerkPanel      -- the Race Control window's Clerk calls
 local clerkAct        -- voids the session (any Clerk call or test scenario)
 
-local VERSION = "0.6.21"
+local VERSION = "0.6.22"
 SET.load()
 local sim = ac.getSim()
 local G = nil
@@ -1461,7 +1461,7 @@ update = function(dt)
             G.recT[i] = (G.recT[i] or 0) + dt
             if G.recT[i] >= R.marshal.recoverAfterS then
               G.recT[i] = 0
-              physics.setGentleStop(i, false); physics.setAINoInput(i, false)
+              physics.setGentleStop(i, false); AI.hold(i, false)
               if G.scn then G.scn.stopped[i] = nil end
               physics.teleportCarTo(i, "PIT")
               -- REGS 2.4.2 / 2.3.4: a car the marshals remove by mechanical means can't rejoin the session;
@@ -1487,7 +1487,7 @@ update = function(dt)
         if c and c.isInPitlane then
           scnRelease(i); scnNote(name(i) .. " was moved to the pits by AC: hold released")
         elseif c and type(h) == "table" and h.phase == "braking" and c.speedKmh < 2 and c.isAIControlled then
-          physics.setGentleStop(i, false); physics.setAINoInput(i, true); h.phase = "held"
+          physics.setGentleStop(i, false); AI.hold(i, true); h.phase = "held"
         end
       end
     end)
@@ -1619,13 +1619,16 @@ update = function(dt)
         -- 5-place grid penalty for a "brake test" just past the qualifying flag)
         local eligible = not sn.inPit and not sn.retired and not sn.finished and not G.black[i]
           and not (G.out and G.out[i]) and not (G.scn and G.scn.stopped[i])
+          -- nor while race control is waving it past the Safety Car (seen in-game: +5 s for how it "rejoined")
+          and not (G.waving and G.waving[i]) and not (G.goingRound and G.goingRound[i])
         local calm = eligible and (sn.level or 0) == 0 and not D.isHazard(G.det, i) and not G.scRestricted
           and not G.neutralKmh and AI.capOf(i) == nil
         cars[i] = { spline = sn.spline, lap = sn.lap, kmh = sn.speed, fwdMs = fwd, lat = lat, yawDegS = yaw,
           off = sn.off, eligible = eligible, calm = calm }
         -- Judge against earlier clean samples before learning this frame.
       end
-      local events = CD.update(G.cd2, cars, dt, { now = G.clock, L = L, scLead = G.scQueueLead, waved = G.waving,
+      local events = CD.update(G.cd2, cars, dt, { now = G.clock, L = L, scLead = G.scQueueLead,
+        scLeadClose = G.scLeadGap ~= nil and G.scLeadGap <= R.sc.linedUpGapM, waved = G.waving,
         -- the 5 car lengths apply while the SC leads (App.8 2.6); with its lights off the leader sets the pace and
         -- the queue opens up behind it (2.11), so nobody is judged on the gap then (seen in-game: warnings on the in-lap)
         sc = G.scOnTrack and G.scState and G.scState.phase == "deployed" })
@@ -2195,7 +2198,8 @@ local function buildView()
         if k == 1 then row.gap = "LEADER"
         else
           local g, down = GP.interval(G.gaps, order[k - 1].index, i)
-          row.gap = g and ("+%.3f"):format(g) or (down and ("+%d LAP%s"):format(down, down > 1 and "S" or "")) or ""
+          -- (negative for a moment when AC's order and the timing disagree, as when a car stops)
+          row.gap = g and (g >= 0 and ("+%.3f"):format(g) or "") or (down and ("+%d LAP%s"):format(down, down > 1 and "S" or "")) or ""
         end
       else
         local best = valid[i]
@@ -2599,7 +2603,7 @@ local function v3(t) return V3(t.x, t.y, t.z) end
 local function tv(p) return { x = p.x, y = p.y, z = p.z } end
 
 -- A scenario's stopped car: brought to a halt with a gentle stop, then (AI-driven, the test driver too)
--- held with its AI switched off, which AC's own recovery leaves alone (a gentle-stopped car gets swept
+-- held on AC's braking counter, which AC's own recovery leaves alone (a gentle-stopped car gets swept
 -- into its box after ~20 s: seen in-game).
 local function scnHold(i)
   physics.setGentleStop(i, true)
@@ -2615,7 +2619,7 @@ local function scnHold(i)
 end
 scnRelease = function(i)
   if physics.setAISplineOffset then CX.guard("scnPullOver", physics.setAISplineOffset, i, 0, false) end
-  physics.setGentleStop(i, false); physics.setAINoInput(i, false)
+  physics.setGentleStop(i, false); AI.hold(i, false)
   if G.scn then G.scn.stopped[i] = nil end
 end
 
@@ -2641,7 +2645,7 @@ local function scnContact(kind)
   if not att then scnNote("no pair of AI cars running together for a " .. kind .. " contact"); return end
   local c = ac.getCar(tgt)
   local pos, dir, vel = TS.place(kind, { pos = tv(c.position), vel = tv(c.velocity), look = tv(c.look), side = tv(c.side) })
-  physics.setCarPosition(att, v3(pos), v3(dir))
+  physics.setCarPosition(att, v3(pos), V3(-dir.x, -dir.y, -dir.z))        -- AC takes the direction of the tail
   physics.setCarVelocity(att, v3(vel))
   scnNote(("%s contact: %s onto %s"):format(kind, name(att), name(tgt)))
 end
@@ -3133,14 +3137,7 @@ ac.onSessionStart(function(idx)
     return
   end
   init()
-  -- a Case A rerun: nothing race control held in the stopped race may stay held (gentle stops, no input, caps)
-  if carry and carry.release then
-    for i = 0, sim.carsCount - 1 do
-      CX.guard("restartRelease", function()
-        physics.setGentleStop(i, false); physics.setAINoInput(i, false); physics.setAITopSpeed(i, 1e9)
-      end)
-    end
-  end
+  AI.freshStart(sim.carsCount)          -- nothing race control ordered in the session before may live on in this one
   -- a Case A rerun is the same race: a Clerk intervention still voids it
   if carry and carry.voided and G then
     G.voided = carry.voided

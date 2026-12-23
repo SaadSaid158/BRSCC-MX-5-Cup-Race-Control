@@ -235,7 +235,9 @@ function M.update(st, cars, dt, ctx)
         -- waved past the SC going round to the back (2.7), isn't dropping back (OURS; seen in-game: the
         -- whole field was warned while the queue formed)
         if ctx.waved and ctx.waved[i] then c.scQueued = false
-        elseif gap and gap <= maxGap then c.scQueued = true end
+        -- in the queue only once the car it's behind is, and the first one once it's up with the Safety Car: close to another car still on its way there isn't lined up
+        -- (seen in-game 2026-12-23, Silverstone: nine cars warned while they were catching up)
+        elseif gap and gap <= maxGap and ((k == ctx.scLead and ctx.scLeadClose ~= false) or car(st, k).scQueued) then c.scQueued = true end
         if c.scQueued and gap and gap > maxGap and closing < C.scClosingMs then c.scGapT = c.scGapT + dt else c.scGapT = 0 end
         c.prevGap = gap
         if c.scGapT >= C.scGapForS and not c.flagged.scGap then

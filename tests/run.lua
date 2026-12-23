@@ -682,6 +682,26 @@ do
   eq("wave: none on the in-lap", st, nil)
   st = N.waveStep({}, { L = L, dt = 0.1, sc = 0.50, deployed = true, active = true, queueLead = 4, leader = 1, cars = cars })
   eq("wave: none while the car is still catching up", st, nil)
+  -- an incident just ahead of the SC: nobody is sent past into it; once it is behind, they go
+  local function near(at)
+    return (N.waveStep({}, { L = L, dt = 0.1, sc = 0.50, deployed = true, active = true, queueLead = 3, leader = 1,
+      cars = cars, hazards = { { spline = at } } }))
+  end
+  eq("wave: none with the incident 200 m ahead", near(0.60), nil)
+  eq("wave: goes on with the incident behind", near(0.45), 3)
+  -- the leader crosses the line: his position resets before his lap count goes up
+  local st2 = {}
+  local two = { [1] = { lap = 3, spline = 0.999, ok = true }, [2] = { lap = 3, spline = 0.99, ok = true } }
+  eq("leader: car 1", N.leader(st2, two, 0.1), 1)
+  two[1].spline = 0.001
+  eq("leader: still car 1 at the line", N.leader(st2, two, 0.1), 1)
+  two[1].lap = 4
+  eq("leader: still car 1 once the lap counts", N.leader(st2, two, 0.1), 1)
+  two[2] = { lap = 4, spline = 0.01, ok = true }
+  for _ = 1, 15 do N.leader(st2, two, 0.1) end
+  eq("leader: a real change of leader counts", st2.id, 2)
+  two[2].ok = false
+  eq("leader: out of the race, the next one at once", N.leader(st2, two, 0.1), 1)
   -- a wave-by that never completes is given up
   w = { [3] = { t = 0 } }
   cars = { [1] = { spline = 0.1 }, [3] = { spline = 0.50 - 5 / L } }
@@ -1126,6 +1146,13 @@ do -- driving standards without contact (conduct.lua; NCR Ch.12 App.7 1.5, 1.7, 
     end
     local gap = GP2.interval(g, 1, 2)
     eq("gaps: across the line on the grid", gap and math.floor(gap + 0.5), 1)
+    local late = GP2.new()                                 -- AC froze at the start: the first look comes at 12 s
+    for k = 120, 600 do
+      local t = k * 0.1
+      GP2.update(late, 1, 0, 0.001 + (t - 12) / 100, t); GP2.update(late, 2, 0, (0.991 + (t - 12) / 100) % 1, t)
+    end
+    local g2 = GP2.interval(late, 1, 2)
+    eq("gaps: a late first look at the grid", g2 and math.floor(g2 + 0.5), 1)
     eq("gaps: nobody a lap down", select(2, GP2.interval(g, 1, 2)), 0)
   end
   st = CD.new()
@@ -1182,6 +1209,58 @@ end
 do -- Clerk calls (Race Control panel) and voided races
   local NT, MT, SN = require("neutral"), require("meeting"), require("season")
   local st = NT.newSC(3000)
+  do -- NCR App.8 2.9: out until most cars are lined up
+    local function field(gaps) local d, t = 0, {}; for i, g in ipairs(gaps) do d = d + g; t[i] = { spline = (0.5 - d / 1000) % 1, running = true } end return t end
+    eq("sc 2.9: lined up", NT.linedUp(field({ 10, 12, 12, 12 }), 0.5, 1000), true)
+    eq("sc 2.9: a straggler doesn't count against most of them", NT.linedUp(field({ 10, 12, 12, 200 }), 0.5, 1000), true)
+    eq("sc 2.9: half the field still catching up", NT.linedUp(field({ 10, 12, 200, 12 }), 0.5, 1000), false)
+    local function out(laps, up)
+      local s2 = NT.newSC(1000)
+      NT.updateSC(s2, 0.1, { started = true, clerkDeploy = true, leaderLap = 0 })
+      return NT.updateSC(s2, 60, { started = true, hazards = false, leaderLap = laps, leaderSpline = 0.99, linedUp = up })
+    end
+    eq("sc 2.9: stays out while they line up", out(2, false), nil)
+    eq("sc 2.9: in once they have", out(2, true), "lights_off")
+    eq("sc 2.9: but not for ever", out(4, false), "lights_off")
+  end
+  do -- when the Safety Car leaves the pit exit (OURS)
+    local function f(lead, others) local t = { [0] = { spline = lead, running = true } }; for i, s in ipairs(others) do t[i] = { spline = s, running = true } end return t end
+    eq("sc join (2.3): clear track, it goes wherever the leader is", NT.canJoin(f(0.3, { 0.28, 0.26 }), 0.2, 3000), true)
+    eq("sc join: the leader half a lap away changes nothing", NT.canJoin(f(0.7, { 0.68 }), 0.2, 3000), true)
+    eq("sc join: gives way to a car about to pass the pit exit", NT.canJoin(f(0.6, { 0.19 }), 0.2, 3000), false)
+    eq("sc join: ...and to one alongside", NT.canJoin(f(0.6, { 0.202 }), 0.2, 3000), false)
+  end
+  do -- 2.10 / 2.12, counted from the pit entry (Silverstone: 0.776 of the lap, under 2 miles)
+    local function out(sp, onTrack)
+      local s2 = NT.newSC(2943, 0.776)
+      NT.updateSC(s2, 0.1, { started = true, clerkDeploy = true, leaderLap = 0 })
+      return s2, NT.updateSC(s2, 60, { started = true, hazards = false, leaderLap = 2, leaderSpline = (sp - 0.01) % 1, linedUp = true, scSpline = sp })
+    end
+    local _, a = out(0.25); eq("sc 2.10: lights off half a lap before it pits", a, "lights_off")
+    local _, b = out(0.6);  eq("sc 2.10: too late this time round, so another lap", b, nil)
+    local _, c = out(0.95); eq("sc 2.10: not a lap early either", c, nil)
+    local s3 = out(0.25)
+    eq("sc 2.12: no green with the Safety Car still on the track", NT.updateSC(s3, 0.1, { started = true, leaderCrossed = true, scOnTrack = true }), nil)
+    eq("sc 2.12: green once it's in", NT.updateSC(s3, 0.1, { started = true, leaderCrossed = true, scOnTrack = false }), "green")
+  end
+  do -- where the pit lane leaves and joins the racing line (pitexit.lua)
+    local PE = require("pitexit")
+    local line, pit = {}, {}
+    for k = 0, 99 do line[#line + 1] = { x = k * 10, y = 0, z = 0 } end                    -- 1 km, straight
+    for k = 60, 90 do pit[#pit + 1] = { x = k * 10, y = 0, z = (k < 65 or k > 85) and 2 or 12 } end
+    local pos, dir = PE.find(line, pit, 7)
+    eq("pit exit: the last place clear of the racing line", pos and pos.x, 850)
+    eq("pit exit: facing the way the pit lane goes", dir and dir.x > 0.9, true)
+    pos = PE.find(line, pit, 7, function(p) return p.x <= 800 end)
+    eq("pit exit: further back if that is still on the circuit", pos and pos.x, 800)
+    eq("pit entry: where it leaves the racing line", PE.entry(line, pit, 7), 0.65)
+    eq("pit exit: a pit lane on the racing line has none", PE.find(line, line, 7), nil)
+    local f = "\7\0\0\0\2\0\0\0" .. ("\0"):rep(8)                                      -- two points, little-endian floats
+      .. "\0\0\128\63\0\0\0\64\0\0\128\191" .. ("\0"):rep(8) .. "\0\0\32\65\0\0\0\0\0\0\0\63" .. ("\0"):rep(8)
+    local p = PE.parse(f)
+    eq("ai path: read", p and table.concat({ p[1].x, p[1].y, p[1].z, p[2].x, p[2].z }, " "), "1 2 -1 10 0.5")
+    eq("ai path: a cut-off file is refused", PE.parse(f:sub(1, 40)), nil)
+  end
   eq("clerk: deploy the SC with no incident", NT.updateSC(st, 0.1, { started = true, clerkDeploy = true }), "deploy")
   eq("clerk: SC in this lap", NT.updateSC(st, 0.1, { started = true, clerkIn = true, leaderLap = 0 }), "lights_off")
   eq("clerk: green at the line", NT.updateSC(st, 0.1, { started = true, leaderCrossed = true }), "green")

@@ -101,7 +101,9 @@ _G.physics = {
   setGentleStop = function(i, on) rec("gentle", i, on); cars[i].gentle = on or nil; if not on then cars[i].parked = false end end,
   setCarVelocity = function(i, v) rec("setvel", i) end,
   preventAIFromRetiring = function(i) rec("noretire", i) end,
-  setAIStopCounter = function(i, s) rec("stopcounter", i, s) end,
+  setAIStopCounter = function(i, s) rec("stopcounter", i, s)      -- a long hold (AI.hold), ended by 0
+    if s >= 1000 then cars[i].parked, cars[i].longHold = true, true
+    elseif s == 0 and cars[i].longHold then cars[i].parked, cars[i].longHold = false, nil end end,
   blockTeleportingToPits = function() rec("pitblock", true); return function() rec("pitblock", false) end end,
   setAITopSpeed = function(i, v) rec("top", i, v); cars[i].topCap = v end,
   setAIThrottleLimit = function(i, v) rec("throttle", i, v) end,
@@ -348,7 +350,7 @@ check("marshals recovered the car stopped on track (R.marshal.recoverAfterS)",
   table.concat(logs, " | "):find("Driver 9: car recovered by the marshals %- out of the race") ~= nil)
 tick(2)
 local parked9 = false
-for _, c in ipairs(calls) do if c[1] == "noinput" and c[2] == 9 and c[3] == true then parked9 = true end end
+for _, c in ipairs(calls) do if c[1] == "stopcounter" and c[2] == 9 and c[3] >= 1000 then parked9 = true end end
 check("marshals: the recovered car stays parked in its box (out of the race)", parked9)
 cars[9].stopped, cars[9].parked, cars[9].isInPit, cars[9].isInPitlane = false, false, false, false   -- rejoins
 tick(400)
@@ -401,7 +403,7 @@ for _, m in ipairs(messages) do if m:find("Driver 4: drive%-through served") the
 -- (AI messages aren't sent to setMessage; check via the window log instead)
 check("AI drive-through registered served (no DSQ later)", (function()
   tick(20 * 60 * 2)   -- 2 more minutes: would be > 3 laps if unserved
-  for _, c in ipairs(calls) do if c[1] == "noinput" and c[2] == 4 then return false end end
+  for _, c in ipairs(calls) do if c[1] == "stopcounter" and c[2] == 4 and c[3] >= 1000 then return false end end
   return true end)())
 
 -- 6b. pit guard: car 6 asks to pit with no reason and is short of fuel
@@ -960,7 +962,10 @@ do
   local asked = false
   for _, c in ipairs(calls) do if c[1] == "restartSession" then asked = true end end
   check("red A: AC asked to restart the session", asked)
-  SESSION_START(); tick(2)
+  cars[3].wantsPit = true; physics.setAIStopCounter(4, 1e5)        -- orders left over from the stopped race
+  SESSION_START()
+  check("restart: no leftover pit request or parked car", not cars[3].wantsPit and not cars[4].parked)
+  tick(2)
   check("red A: the restarted race is still void",
     table.concat(logs, " | ", n0 + 1):find("the restarted race will not count") ~= nil)
   local frozen = 0

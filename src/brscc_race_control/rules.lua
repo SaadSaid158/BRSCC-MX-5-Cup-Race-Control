@@ -178,8 +178,14 @@ R.marshal = { recoverAfterS = 60, queueM = 60 }     -- OURS: a car stopped on tr
 R.sc = {
   deployAfterS = 12,          -- OURS: a car stopped ON track (double yellow) this long -> the CoC deploys the SC (AC sweeps a stopped AI car into its box after ~20 s)
   clearForS = 10,             -- OURS: all hazards gone this long -> the SC can come in
-  minLaps = 1,                -- OURS (2.9: out until most cars are lined up): at least one full lap
+  minLaps = 1,                -- OURS: at least one full lap
+  -- NCR App.8 2.9: out at least until most cars are lined up behind it. OURS: "most" and "lined up"
+  linedUpShare = 0.75,        -- this share of the cars still running...
+  linedUpGapM = 40,           -- ...each this close to the car in front, all the way back from the Safety Car
+  maxWaitLaps = 4,            -- a car that can't keep up doesn't hold everyone out longer than this
   paceKmh = 100,              -- OURS: Safety Car pace
+  lightsWindow = 0.1,         -- OURS: lights off within this much of a lap after the 2.10 point, or it waits another lap
+  gatherKmh = 70,             -- OURS: ...and until most of the field has lined up behind it, so they can catch up
   catchUpKmh = 140,
   -- the queue behind the SC (ai.lua M.queueCap). All OURS, to tune in-game:
   queue = { targetM = 10, catchUpFromM = 60, gainKmhPerM = 1.5, belowKmh = 30, aboveKmh = 25, tooCloseM = 4 },
@@ -188,18 +194,28 @@ R.sc = {
   lightsHz = 1.25,            -- OURS: light bar flash rate while the SC's lights are on (ac.highlightCar)
   boardKmh = 120,             -- OURS: the field's pace once the SC boards are out, before the SC has joined
   releaseLeadM = 250,         -- OURS: the SC leaves the pit lane when the leader is this far from its place
+  -- App.8 2.3: it joins on the order, "regardless of where the Race leader is". OURS: it only gives way to a car about to
+  -- pass the pit exit (this far behind it) or just past it, as any car joining from the pit lane has to
+  joinClearM = 75, joinAheadM = 15,
+  joinedKmh = 50,             -- OURS: up to speed on the track; nobody is waved by before that
+  leaderS = 1,                -- OURS: a new leader counts for the Safety Car after this long (see neutral.lua, M.leader)
   releaseMaxS = 90,           -- OURS: ...or after this long whatever happens           -- OURS: cars behind the queue may close up to it this fast, no overtaking
   outLapKmh = 110,
+  exitAcross = 1.25,          -- OURS: ...and beyond the edge of the circuit (0 = middle, 1 = edge), never on the live track
+  exitM = 7,                  -- OURS: it waits at the end of the pit lane, where that is still this far from the racing line
+  laneS = 1.5,                -- OURS: this long in the pit lane after a Safety Car period, then back to the pit exit
+  minFuelL = 10, fuelL = 30,  -- OURS: topped up to fuelL under minFuelL (AC leaves it 1 litre after its pit stop)
   -- OURS: let the field clear before the initial trip to the pits. No teleport on lap zero.
   staging = { delayS = 6, followM = 60, minKmh = 20, gainKmhPerM = 1.5 },
   -- Waving cars by (NCR App.8 2.7: cars between the SC and the leader are waved past it). OURS: how the AI
-  -- does it in AC (physics.setAISplineOffset): the SC keeps one side at waveKmh, the waved car takes the other
+  -- does it in AC (physics.setAISplineOffset): the SC stays on its line at waveKmh, the waved car goes round it
   waveBy = true,              -- wave by any car between the SC and the leader
   releaseAtOnce = true,       -- true = SC out the moment it's called, cars ahead of the leader waved by (NCR App.8
                               -- 2.7; verified in-game 2026-12-01); false = OURS: held until the leader is near
   waveStartM = 80,            -- OURS: a non-leader within this behind the SC is waved by
   waveKmh = 70,               -- OURS: the SC's pace while a car goes by
-  wavePassKmh = 130,          -- OURS: the waved car's pace past the SC
+  wavePassKmh = 100,          -- OURS: the waved car's pace past the SC
+  waveIncidentM = 500,        -- OURS: nobody is waved by with the incident this close ahead (two were sent into the stopped car)
   waveClearM = 40,            -- OURS: waved car this far ahead of the SC -> back to its line, round to the queue
   waveOffset = 0.7,           -- OURS: lateral offset (-1..1) each side while passing
   waveMaxS = 25,
