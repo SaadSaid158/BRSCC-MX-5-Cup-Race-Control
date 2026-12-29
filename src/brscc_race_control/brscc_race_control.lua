@@ -50,7 +50,7 @@ local scnRelease      -- likewise
 local clerkPanel      -- the Race Control window's Clerk calls
 local clerkAct        -- voids the session (any Clerk call or test scenario)
 
-local VERSION = "1.0.4"
+local VERSION = "1.0.5"
 SET.load()
 local sim = ac.getSim()
 local G = nil
@@ -149,10 +149,12 @@ local function say(text, toPlayer, illegal, signal)
   if #G.messages > 60 then table.remove(G.messages, 1) end
   note(text)
   -- the log and the reports keep the rule references; on screen only decisions do
-  local shown = illegal and text or A2.driverText(text)
+  local shown = (illegal and text or A2.driverText(text)):gsub("%s*%(severity %d+%)", "")   -- our own scale: for the report
   if toPlayer then
     -- AC's own bar covers our flags, so it's only used when our panel can't show it (Race mode, or a closed window)
-    if panelOpenT <= 0 or SET.get("hudMode") == "race" then ac.setMessage("Race Control", shown, illegal and "illegal" or nil, 7) end
+    if SET.get("hudMode") == "race" or (panelOpenT <= 0 and G.clock > 1) then
+      ac.setMessage("Race Control", shown, illegal and "illegal" or nil, 7)
+    elseif panelOpenT <= 0 then G.barLater = { shown, illegal } end       -- too early to tell: the panels aren't drawn yet
     chime()
   end
   A2.postMessage(G, shown, toPlayer, illegal, signal)
@@ -256,9 +258,11 @@ local function init()
   end)
   if G.kind then
     if SET.get("testDriver") then say("TEST DRIVER ON - the AI drives your car (Settings > Testing to turn it off)", true, true) end
-    say(("Briefing (%s): pit limit %d km/h. Yellow = slow, no overtaking until the green. " ..
-      "Track limits per NCR App.7 1.11. Marshal posts: %s.")
-      :format(G.kind, R.pitLimitKmh, #map .. " " .. mapSource), true)
+    note(("Briefing (%s): track limits per NCR App.7 1.11; marshal posts: %s"):format(G.kind, #map .. " " .. mapSource))
+    -- not on the grid: AC draws its own start lights over it, and they can't be switched off (seen in-game 2026-12-29)
+    if G.kind ~= "race" then
+      say(("Race control is on. Pit lane %d km/h. Yellow flag: slow down, no overtaking until the green."):format(R.pitLimitKmh), true)
+    end
   end
 end
 
@@ -1135,6 +1139,12 @@ function script.rcUpdate(dt)
   if sim.isOnlineRace or sim.isReplayActive then return end
   if G then hideSessionOver(not G.off) end
   panelOpenT = panelOpenT - dt
+  -- a session's first messages: by now our panel has been drawn, or it's closed and AC's bar has to do (it used to cover the
+  -- start lights at every start, seen in-game 2026-12-29)
+  if G and G.barLater and G.clock > 1 then
+    if panelOpenT <= 0 then ac.setMessage("Race Control", G.barLater[1], G.barLater[2] and "illegal" or nil, 7) end
+    G.barLater = nil
+  end
   -- first launch: place the panels once, a couple of seconds in (the app windows exist by then); one try
   -- per session, so a CSP that lists the windows differently costs nothing
   if not SET.get("layoutApplied") and not layoutTried and G and G.clock > 2 then
@@ -1437,7 +1447,9 @@ update = function(dt)
         if not G.finished[i] and not si.inPit then
           for j, sj in pairs(snap) do
             local d = (sj.lap + sj.spline) - p0          -- one lap up and physically behind = lapping it
-            if j ~= i and not sj.inPit and d > 0.5 and d < 1 then
+            -- a car that hasn't done a lap can't be lapping anyone: at the start the cars still behind the line looked nearly a
+            -- lap up on the ones over it, and those were shown a blue flag (seen in-game 2026-12-29)
+            if j ~= i and not sj.inPit and sj.lap > (G.lapOffset or 0) and d > 0.5 and d < 1 then
               local g = (1 - d) * L / math.max(sj.speed / 3.6, 10)
               if not best or g < best then best = g end
             end
@@ -2348,8 +2360,11 @@ local function buildView()
       line1 = r.best and ("Best lap " .. r.best) or "Return to the pit lane at reduced speed",
       line2 = "Provisional · subject to the stewards" }
   end
-  if G.homeAt and G.meetingRecorded and G.meeting and not (course or G.red) then
+  -- parked, with the race over: what comes next matters more than a yellow or a Safety Car still coming in (it hid the
+  -- countdown after a race that ended under the Safety Car, seen in-game 2026-12-29)
+  if G.homeAt and G.meetingRecorded and G.meeting and not G.red then
     local nxt = MT.nextSession(G.meeting)
+    v.globalFlag, v.flag, v.postFlag, v.lineBoard = nil, nil, nil, nil
     v.finish = RE.parked(nxt and nxt.name, G.autoAt and not G.stayHere and G.autoAt - os.time() or nil)
   end
 
@@ -2591,46 +2606,48 @@ script.rcSettings = A2.window("Settings", VERSION, function(dt)
   end
   ui.tabBar("rcTabs", nil, function()
     ui.tabItem("Display", nil, function()
-      A2.section("HUD mode")
-      radio("Practice  /  Full timing, intervals and marshal sectors", "hudMode", "practice")
-      radio("Race  /  Marshal signals, line boards and pit board", "hudMode", "race")
-      A2.section("Size")
+      A2.section("What you see while driving")
+      radio("Practice: timing, gaps, flags and messages", "hudMode", "practice")
+      radio("Race: only what a real driver gets, the flags, the line boards and your pit board", "hudMode", "race")
+      A2.section("Panels")
       local previousScale = SET.get("hudScale")
-      slider("HUD scale", "hudScale", 0.6, 1.5, "%.2f")
+      slider("Size", "hudScale", 0.6, 1.5, "%.2f")
       if previousScale ~= SET.get("hudScale") then viewCache = nil end
-      A2.section("Broadcast A2")
-      if ui.button(previewAt and "Previewing every signal..." or "Preview every signal (flags, boards, start lights; ~50 s)") then
-        previewAt = G and G.clock or 0
-      end
-      if ui.button("Open and arrange all BRSCC panels (Broadcast A2 layout)") then
+      if ui.button("Put every panel in its place") then
         viewCache = nil
         CX.guard("layout", applyLayout, true, true)
       end
-      ui.textWrapped("Opens every BRSCC panel and puts it in place: flags and messages top centre, start lights and the leaderboard on the left, timing bottom left, lap & sectors bottom right, track limits and the pit board top right. Panels with nothing to show stay out of sight.")
-      if ui.checkbox("Arrange panels: show every panel with sample content", arrange) then arrange = not arrange end
-      if ui.button("Show everything: open every window and arrange all apps (developer)") then CX.guard("showAll", showEverything) end
+      ui.textWrapped("Opens all the BRSCC panels and lays them out. To make your own layout, drag any panel where you want it; " ..
+        "it stays there. Turn single panels on or off in the app bar on the right of the screen.")
+      if ui.checkbox("Show sample content in every panel, while I move them", arrange) then arrange = not arrange end
+      if ui.button(previewAt and "Showing every flag and board..." or "Show me every flag and board (about 50 seconds)") then
+        previewAt = G and G.clock or 0
+      end
       if packAt and uiNow() >= packAt then packAt = nil; CX.guard("packAll", function() packNote = packEverything() end) end
-      ui.textWrapped(packNote or ("Turns on developer mode and sample content, opens every BRSCC window, puts our panels in " ..
-        "their A2 spots and arranges every other open app around them with the road kept clear. Nothing is closed."))
-      check("Reduce motion (no animations: boards, flags and numbers change instantly)", "reduceMotion")
-      A2.section("Between sessions")
-      check("Straight to the car after race control relaunches AC (off: AC's setup screen, press Drive yourself)", "autoStart")
+      check("Less movement: flags, boards and numbers change at once", "reduceMotion")
       A2.section("Sound")
-      check("Chime with race control messages to me", "sounds")
-      ui.textWrapped("Each panel is its own app window: drag it where you want it, and switch it on or off " ..
-        "from the app bar like any other app. CSP remembers where you put them.")
+      check("A chime with each message to me", "sounds")
+      A2.section("Between sessions")
+      check("Go straight to the car when the next session loads", "autoStart")
       A2.section("Developer")
-      if ui.checkbox("Developer mode (testing tools: test driver, test scenarios, Clerk of the Course calls, AI tuning)", SET.get("developer")) then
+      if ui.checkbox("Developer mode: let the AI drive my car, stage incidents, tune the AI", SET.get("developer")) then
         SET.set("developer", not SET.get("developer"))
         if not SET.get("developer") and testDriver then testDriver = false; SET.set("testDriver", false) end   -- never left on, hidden
       end
+      if SET.get("developer") then
+        if ui.button("Show everything: open every window and arrange all apps") then CX.guard("showAll", showEverything) end
+        ui.textWrapped(packNote or "Opens every BRSCC window with sample content and arranges all the other open apps round them. Nothing is closed.")
+      end
     end)
     ui.tabItem("Rules", nil, function()
-      A2.section("You, for the championship trophies (REGS 1.4.1; set before starting a season)")
-      check("Cool-down lap after a race: drive back to the pits (AC's own clock then reads 15 min too long)", "coolDownLap")
+      A2.section("After the chequered flag")
+      check("Drive a cool-down lap back to the pits (REGS 2.8)", "coolDownLap")
+      ui.textWrapped("While this is on, the time on Assetto Corsa's own apps runs 15 minutes long in races. Ours is right. " ..
+        "Applies from the next race.")
+      A2.section("Championship trophies (REGS 1.4.1): set these before a season starts")
       check("Masters Trophy: I'm 45 or over by the end of the season", "playerMasters")
       check("Rookie Trophy: fewer than 4 circuit races since my first race licence", "playerRookie")
-      A2.section("Neutralisation (what the event's Final Instructions allow)")
+      A2.section("When a car is stopped on the track")
       radio("Safety Car (REGS 2.12, NCR App.8 Art.2): every BRSCC event", "neutralisation", "sc")
       radio("Code 60 (NCR App.8 Art.3): only if the event names it", "neutralisation", "code60")
       radio("Full Course Yellow (NCR App.8 Art.4): only if the event names it; escalates to the SC", "neutralisation", "fcy")
@@ -3039,7 +3056,8 @@ script.rcChampionship = A2.window("Championship", VERSION, function(dt)
   if sim.isOnlineRace then ui.text("BRSCC Race Control is offline-only."); return end
   local s = champSeason()
   if not s then
-    ui.textWrapped("No 2026 season yet. Start one from the Race Control window (BRSCC meeting > 2026 championship).")
+    ui.textWrapped("No season running. To start one, load any race with the drivers you want to race all year, then press " ..
+      "\"Start the 2026 season\" in the BRSCC Race Control window. Standings, rounds and penalty points appear here.")
     return
   end
   if ui.button("Open the championship page") then

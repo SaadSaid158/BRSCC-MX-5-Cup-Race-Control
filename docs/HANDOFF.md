@@ -1,6 +1,23 @@
 # Handoff: BRSCC MX-5 Cup Race Control
 
-**Last updated:** 2026-12-29 (v1.0.4).
+**Last updated:** 2026-12-29 (v1.0.5).
+
+### 2026-12-29 | v1.0.5: readable windows, plain settings, MIT licence
+
+- The four control windows draw a solid background and an edge round boxes and buttons (`hud_broadcast.lua` M.window): the
+  HUD showed through the text and an unticked box couldn't be seen. Seen in-game.
+- Settings > Display and Rules reworded and regrouped; "Show everything" only shows in developer mode.
+- **MIT licence** (Saad's choice) for the app. The cars are not covered.
+- Saad has dropped the full race weekend from Content Manager as a condition for the listing: publish, then fix what people report.
+- **Later (Saad's idea):** other series (GT3, NLS, GT World Challenge, Formula 1) as separate downloads, not one big app.
+- **A blue flag at every start:** a car still behind the line has nearly a whole lap more by lap count + position than one
+  that has just crossed it. Only a car with a lap done can be lapping (test in `tests/sim.lua`; not run in-game since).
+- Session starts: messages wait 1 s to see whether our panel is open, or AC's bar covered the start lights. No opening
+  message on the grid: AC draws its own start lights there and nothing in CSP hides them.
+- The countdown in the pits wins over a yellow or a Safety Car still coming in (not seen in-game since).
+- Listing pictures and text are in `dist/overtake/` (not in git); three of the pictures are in `docs/images/`.
+- Not looked at in-game: the Rules tab after the rewording.
+- Tests: 558 unit, 209 simulator (208 with OLD_CSP=1), broadcast and staging pass.
 
 ### 2026-12-29 | Getting ready for a public listing
 
@@ -480,7 +497,7 @@ reference: open it when the task needs it.
 ## 2. Status
 | Item | State |
 |---|---|
-| `main` | v1.0.4. CI runs all five suites + package |
+| `main` | v1.0.5. CI runs all five suites + package |
 | Last tag | v1.0.0 |
 | Tests | Counts are in the newest entry above |
 | Milestones | M1 to M6 built. A full season was run in AC on 2026-12-22 with the AI driving; in-game verification is partial |

@@ -1,5 +1,12 @@
 # What's changed
 
+## 1.0.5
+- **Settings in plain words**, grouped by what you'd look for. The settings, race control and championship windows are solid now, and you can see every box and button.
+- **Fixed:** at the start of a session, Assetto Corsa's message bar covered the start lights and flags.
+- **Fixed:** a blue flag appeared just after the start, though nobody was being lapped.
+- **Fixed:** a Safety Car still coming in after the finish hid the countdown to the next race.
+- Released under the MIT licence.
+
 ## 1.0.4 (29 December 2026)
 - **A cool-down lap:** after the chequered flag you slow down and drive back to the pits, and the next race loads once you're in. The time on Assetto Corsa's own apps runs 15 minutes long in these races; **Settings > Rules** turns the lap off.
 - The HUD counts down to the next race. Your finishing place is fixed at the line.

@@ -504,7 +504,7 @@ do
   local shown0 = 0
   for _, c in ipairs(calls) do if c[1] == "show" then shown0 = shown0 + 1 end end
   check("layout: first launch only places panels, never opens ones the driver closed", shown0 == 0, shown0)
-  _G.press = "Open and arrange all BRSCC panels (Broadcast A2 layout)"
+  _G.press = "Put every panel in its place"
   pcall(script.rcSettings, 0)
   local shown, otherShown = 0, false
   for _, c in ipairs(calls) do if c[1] == "show" then shown = shown + 1; if c[2] == "some_other_app" then otherShown = true end end end
@@ -515,7 +515,8 @@ end
 do
   SHOW_ALL_APPS = true
   local c0 = #calls
-  _G.press = "Show everything: open every window and arrange all apps (developer)"
+  require("settings").set("developer", true)
+  _G.press = "Show everything: open every window and arrange all apps"
   pcall(script.rcSettings, 0)
   local function since(kind, who)
     local n = 0
@@ -530,7 +531,7 @@ do
     and since("show", "realtime") == 0, since("move", "realtime"))
   check("show everything: developer mode on", require("settings").get("developer") == true)
   SHOW_ALL_APPS = false
-  _G.tickBox = "Arrange panels: show every panel with sample content"; pcall(script.rcSettings, 0)   -- untick it again
+  _G.tickBox = "Show sample content in every panel, while I move them"; pcall(script.rcSettings, 0)   -- untick it again
   require("settings").set("developer", false)
 end
 
@@ -1032,6 +1033,35 @@ do
   if os.getenv("HUD_SNAPSHOTS") then drawsSVG(os.getenv("HUD_SNAPSHOTS") .. "/championship.svg", 900, 420) end
 end
 
+-- the start: a car still behind the line isn't lapping the one that has just crossed it
+do
+  sim.raceSessionType, session.type, sim.isSessionFinished = ac.SessionType.Race, ac.SessionType.Race, false
+  for i = 0, N - 1 do
+    local c = cars[i]
+    c.isInPit, c.isInPitlane, c.isRetired, c.isRaceFinished, c.stopped, c.parked = false, false, false, false, false, false
+    c.lapCount, c.splinePosition = 0, (0.004 - i * 0.008) % 1
+  end
+  sim.sessionTimeLeft = 600000
+  SESSION_START(); script.rcUpdate(0.05); script.rcUpdate(0.05); clearDraws(); script.rcWinFlags()
+  check("start: no blue flag from the cars still behind the line", not table.concat(draws, " "):find("BLUE", 1, true), table.concat(draws, " "):match(">BLUE[^<]*<"))
+  sim.sessionTimeLeft = 0
+end
+
+-- a session's first message: on AC's bar only if our Messages panel turns out to be closed
+do
+  sim.raceSessionType, session.type = ac.SessionType.Practice, ac.SessionType.Practice
+  local n0 = #messages
+  SESSION_START(); script.rcUpdate(0.05); script.rcWinMessages()
+  for _ = 1, 40 do script.rcUpdate(0.05); script.rcWinMessages() end
+  check("first message: not on AC's bar with our panel open", #messages == n0, messages[#messages])
+  n0 = #messages
+  for _ = 1, 40 do script.rcUpdate(0.05) end                -- the panel isn't drawn: closed
+  n0 = #messages
+  SESSION_START()
+  for _ = 1, 60 do script.rcUpdate(0.05) end
+  check("first message: on AC's bar with our panel closed", #messages == n0 + 1 and messages[#messages]:find("Race control is on", 1, true) ~= nil, messages[#messages])
+end
+
 -- one design for every flag and board, at every circuit
 do
   local H = require("hud_common")
@@ -1117,7 +1147,7 @@ end
 
 -- Settings > Display > "Preview every signal": the flag panel runs through every signal, then stops
 do
-  _G.press = "Preview every signal (flags, boards, start lights; ~50 s)"; script.rcSettings(0)
+  _G.press = "Show me every flag and board (about 50 seconds)"; script.rcSettings(0)
   local seen = {}
   for _ = 1, math.ceil(52 / dt) do
     tick(1)
@@ -1181,10 +1211,10 @@ end
 
 -- HUD preview: every panel in Arrange mode (sample content), as laid out on a 1920x1080 screen
 if SNAP then
-  _G.tickBox = "Arrange panels"; script.rcSettings(0)
+  _G.tickBox = "Show sample content in every panel, while I move them"; script.rcSettings(0)
   tick(80)                                    -- let the boards finish dropping in
   FRAME = 19; clearDraws(); drawWindows(); drawsSVG(SNAP .. "/arrange_all.svg", 1920, 1080)
-  _G.tickBox = "Arrange panels"; script.rcSettings(0)
+  _G.tickBox = "Show sample content in every panel, while I move them"; script.rcSettings(0)
 end
 
 -- Run the actual app with a named SC, including the gap between release and pit exit.

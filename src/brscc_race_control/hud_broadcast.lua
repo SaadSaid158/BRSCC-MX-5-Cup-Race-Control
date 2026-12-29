@@ -94,9 +94,9 @@ function M.arrangeTag(y, s)
 end
 
 local theme = {
-  Text = C.ink, TextDisabled = C.mute, FrameBg = C.strip, FrameBgHovered = C.plate,
-  FrameBgActive = C.plate, CheckMark = C.white, SliderGrab = C.stripe, SliderGrabActive = C.red,
-  Button = C.plate, ButtonHovered = C.stripe, ButtonActive = rgbm(0.62, 0.03, 0.12, 1),
+  Text = C.ink, TextDisabled = C.mute, FrameBg = rgbm(0.15, 0.19, 0.27, 1), FrameBgHovered = rgbm(0.24, 0.30, 0.41, 1),
+  Border = rgbm(0.62, 0.68, 0.78, 0.55), FrameBgActive = rgbm(0.24, 0.30, 0.41, 1), CheckMark = C.white, SliderGrab = C.stripe, SliderGrabActive = C.red,
+  Button = rgbm(0.20, 0.25, 0.35, 1), ButtonHovered = C.stripe, ButtonActive = rgbm(0.62, 0.03, 0.12, 1),
   Header = C.strip, HeaderHovered = C.plate, HeaderActive = C.stripe, Separator = C.rule,
   Tab = C.strip, TabHovered = C.plate, TabActive = C.stripe,
 }
@@ -124,7 +124,7 @@ function M.section(title) banner(title) end
 
 function M.window(title, version, content)
   return function(dt)
-    local count = 0
+    local count, vars = 0, 0
     local prev, alpha, oy, motion = H.ctx, H.alpha, H.oy, H.motion
     H.oy, H.alpha = 0, 1
     local ok, err = pcall(function()
@@ -137,10 +137,21 @@ function M.window(title, version, content)
           end
         end
       end
+      -- solid behind the text (CSP's own window lets the HUD and the road show through), and an edge round every box and
+      -- button: an unticked box couldn't be seen (seen in-game 2026-12-29)
+      if ui.windowSize and ui.drawRectFilled then
+        local size, top = ui.windowSize(), tonumber(ui.getScrollY and ui.getScrollY()) or 0
+        if size then ui.drawRectFilled(vec2(-40, top - 40), vec2(size.x + 40, top + size.y + 40), rgbm(0.035, 0.045, 0.08, 1)) end
+      end
+      if type(ui.StyleVar) == "table" and ui.StyleVar.FrameBorderSize and ui.pushStyleVar and ui.popStyleVar then
+        ui.pushStyleVar(ui.StyleVar.FrameBorderSize, 1)
+        vars = 1
+      end
       banner(title, version)
       content(dt)
     end)
     H.ctx, H.alpha, H.oy, H.motion = prev, alpha, oy, motion
+    if vars > 0 then ui.popStyleVar(vars) end
     if count > 0 then ui.popStyleColor(count) end
     if not ok then error(err, 0) end
   end
