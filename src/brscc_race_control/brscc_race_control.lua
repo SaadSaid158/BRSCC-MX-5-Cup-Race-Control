@@ -48,7 +48,7 @@ local scnRelease      -- likewise
 local clerkPanel      -- the Race Control window's Clerk calls
 local clerkAct        -- voids the session (any Clerk call or test scenario)
 
-local VERSION = "1.0.1"
+local VERSION = "1.0.2"
 SET.load()
 local sim = ac.getSim()
 local G = nil
@@ -136,13 +136,24 @@ local function chime()
 end
 
 local viewCache, viewAt, viewSession
+local panelOpenT = 0      -- s left in which the Messages panel counts as on screen (set each time it's drawn)
+-- into the log and the evidence files only: nothing a driver needs to read
+local function note(text)
+  G.log[#G.log + 1] = "[" .. fmtTime(sim.currentSessionTime) .. "] " .. text
+  ac.log("BRSCC RC: " .. text)
+end
 local function say(text, toPlayer, illegal, signal)
   G.messages[#G.messages + 1] = { t = sim.currentSessionTime, text = text }
   if #G.messages > 60 then table.remove(G.messages, 1) end
-  G.log[#G.log + 1] = "[" .. fmtTime(sim.currentSessionTime) .. "] " .. text
-  ac.log("BRSCC RC: " .. text)
-  if toPlayer then ac.setMessage("Race Control", text, illegal and "illegal" or nil, 7); chime() end
-  A2.postMessage(G, text, toPlayer, illegal, signal)
+  note(text)
+  -- the log and the reports keep the rule references; on screen only decisions do
+  local shown = illegal and text or A2.driverText(text)
+  if toPlayer then
+    -- AC's own bar covers our flags, so it's only used when our panel can't show it (Race mode, or a closed window)
+    if panelOpenT <= 0 or SET.get("hudMode") == "race" then ac.setMessage("Race Control", shown, illegal and "illegal" or nil, 7) end
+    chime()
+  end
+  A2.postMessage(G, shown, toPlayer, illegal, signal)
   viewCache = nil   -- same-frame events can arrive while the session clock is paused
 end
 
@@ -1014,7 +1025,8 @@ local function writeReport(force)
       trackLimits = d.trackLimits, dsq = d.dsq, gridDrop = d.gridDrop, log = d.log }
   end
   io.save(base .. ".json", JSON.stringify({ version = VERSION, track = G.trackId, session = G.kind, drivers = ledger }))
-  say("Provisional report written: Documents/Assetto Corsa/brscc-race-control/reports", true)
+  note("Provisional report written: Documents/Assetto Corsa/brscc-race-control/reports")
+  say("Provisional results are out", true)
   if not force then
     recordMeeting()
     if G.tlu then saveTlUse() end
@@ -1084,6 +1096,7 @@ function script.rcUpdate(dt)
   CX.guard("carSound", CSND.update, sim, dt, not sim.isPaused)     -- the Jaguar's engine, in replays too
   if sim.isOnlineRace or sim.isReplayActive then return end
   if G then hideSessionOver(not G.off) end
+  panelOpenT = panelOpenT - dt
   -- first launch: place the panels once, a couple of seconds in (the app windows exist by then); one try
   -- per session, so a CSP that lists the windows differently costs nothing
   if not SET.get("layoutApplied") and not layoutTried and G and G.clock > 2 then
@@ -1462,7 +1475,10 @@ update = function(dt)
   end
 
   if running then
-    holdPitTeleports(not G.reportWritten)
+    -- Not once the player has taken the flag: 5 s later AC fades out and sends their car to its box, and while that was
+    -- refused it tried again every frame: the screen strobed and the car stood on its brakes on the track until the
+    -- last car was home (Saad, 2026-12-29; measured in-game with and without the block)
+    holdPitTeleports(not G.reportWritten and not G.finishedAt)
     if G.kind ~= "race" or G.startDone or not SET.get("standingStart") then
       CX.guard("marshals", function()
         G.recT = G.recT or {}
@@ -1940,7 +1956,7 @@ update = function(dt)
           local msg = AI.pitGuard(i, car, { lapsLeft = lapsLeft, rcWantsPit = #d.pending > 0 or (G.scn and G.scn.pit[i]) or false,
             fallbackFpl = (sim.trackLengthM or 0) / 1000 * R.aiFallbackFuelLPerKm,
             now = sim.currentSessionTime / 1000, dt = dt })
-          if msg then say(("%s: %s"):format(name(i), msg)) end
+          if msg then note(("%s: %s"):format(name(i), msg)) end
         end
         AI.apply(i, car, { level = (G.finished[i] or s.inPit or D.isHazard(G.det, i)) and 0 or s.level, hazardAheadM = hz,
           aheadGapM = gap, aheadKmh = aheadKmh, giveBackKmh = gb,
@@ -2468,7 +2484,7 @@ local packNote
 
 function script.rcWinFlags() hudWindow(HP.flags) end
 function script.rcWinStrip() hudWindow(HP.strip) end
-function script.rcWinMessages() hudWindow(HP.messages) end
+function script.rcWinMessages() panelOpenT = 1; hudWindow(HP.messages) end
 function script.rcWinTiming() hudWindow(HP.timing) end
 function script.rcWinRecord() hudWindow(HP.record) end
 function script.rcWinPitBoard() hudWindow(HP.pitBoard) end

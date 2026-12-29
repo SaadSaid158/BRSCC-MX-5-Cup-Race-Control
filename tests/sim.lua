@@ -678,7 +678,10 @@ do
   _G.press = "Write report now"; tick(2)
   require("settings").set("developer", false)
   check("diagnostic export keeps Race 1 live", active().results.race1 == nil and #RESTARTS == 2)
-  cars[0].isRaceFinished = true; sim.isSessionFinished = true; tick(20)   -- the player finishes first
+  local function pitBlocked() local on; for _, c in ipairs(calls) do if c[1] == "pitblock" then on = c[2] end end return on end
+  check("race end: AC can't send cars to the pits while the player races", pitBlocked() == true, tostring(pitBlocked()))
+  cars[0].isRaceFinished = true; sim.isSessionFinished = true; tick(40)   -- the player finishes first (past R.finishSettleS)
+  check("race end: AC may take the player in after their flag (or its fade strobes)", pitBlocked() == false, tostring(pitBlocked()))
   check("meeting: race not called when only the player has finished", active().results.race1 == nil)
   for i = 1, N - 1 do cars[i].isRaceFinished = true end   -- then the rest take the flag
   tick(30)    -- no lap comes with it here: past R.finishSettleS

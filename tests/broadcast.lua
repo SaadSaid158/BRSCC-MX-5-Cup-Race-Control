@@ -69,6 +69,11 @@ do
   -- a second driver notice keeps the news waiting behind it
   do
     local h = { clock = 0 }
+    assert(A.driverText("SAFETY CAR deployed - no overtaking, close up behind it (NCR App.8 Art.2.6)")
+      == "SAFETY CAR deployed - no overtaking, close up behind it")
+    assert(A.driverText("Championship round: Croft. To qualifying (REGS 2.3.3).") == "Championship round: Croft. To qualifying.")
+    assert(A.driverText("Incident: A / B (Post 4)") == "Incident: A / B (Post 4)")
+    assert(A.driverText("X: warning - too far back (Hadley) - NCR Ch.12 App.8 2.6") == "X: warning - too far back (Hadley)")
     local function hp(t, ...) h.clock = t; A.postMessage(h, ...); return A.message(h) end
     hp(0, "Notice A", true); hp(1, "Other car", false); hp(2, "Notice B", true)
     h.clock = 9.9; assert(A.message(h).text == "Notice B")

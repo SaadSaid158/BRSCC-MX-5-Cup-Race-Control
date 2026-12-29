@@ -112,3 +112,32 @@ do
   assert(g.scOut and g.scOnTrack)
   print("deploy before ready passed")
 end
+
+-- Called on the last lap but still in the pit lane when the chequered flag falls: it stays there.
+do
+  SET.set("neutralisation", "sc")
+  local g = {kind="race", scIndex=1, clock=0, startDone=true, det=require("detect").new(), finished={}}
+  local env = {G=g, name=tostring, say=function() end}
+  local pack = {[0]={spline=0.30, lap=1, speed=120}}
+  sc = {lapCount=0, splinePosition=0.20, speedKmh=0, isInPit=false, isInPitlane=false, isRetired=false}
+  wakes, hold, cap, pit, ghost = 0, nil, nil, nil, nil
+  local function tick(dt)
+    g.clock = g.clock + dt
+    SC.update(env, dt, pack, 1000, true)
+    assert(not CX.errorOrder[1], CX.errorOrder[1])
+  end
+  tick(0.1); tick(R.sc.staging.delayS)
+  sc.speedKmh = 100
+  g.clerkSC = "deploy"
+  tick(0.1)
+  assert(g.scState.phase == "deployed" and g.scWait)
+  g.finished[0] = 60000                             -- the winner takes the flag
+  tick(0.1)
+  assert(not g.scWait and g.scState.phase == "none", "still called after the flag")
+  sc.isInPitlane, sc.isInPit, sc.lapCount, sc.speedKmh, sc.splinePosition = true, true, 1, 0, 0.95
+  tick(1)
+  sc.isInPit, sc.speedKmh = false, 10
+  tick(0.1); tick(R.sc.releaseMaxS + 5)
+  assert(wakes <= 1 and not g.scOut, "sent out after the flag")
+  print("no Safety Car after the flag passed")
+end

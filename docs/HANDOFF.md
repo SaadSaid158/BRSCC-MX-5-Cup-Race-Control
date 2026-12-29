@@ -1,6 +1,25 @@
 # Handoff: BRSCC MX-5 Cup Race Control
 
-**Last updated:** 2026-12-29 (v1.0.1).
+**Last updated:** 2026-12-29 (v1.0.2).
+
+### 2026-12-29 | v1.0.2: no more strobing at the end of a race, and the HUD in its own font
+
+- **The end of a race (Saad):** the screen strobed and the car stood on its brakes on the track until the last car was
+  home. 5 s after the player's flag AC fades out and sends the car to its box; race control's pit-teleport block refused
+  it, so AC tried again every frame. The block now ends when the player takes the flag. Measured in-game with one car
+  left crawling: the player is in the box after about 5 s and the screen fades once.
+- **There is no cool-down lap for the player.** AC takes the car 5 s after the flag and nothing in CSP turns that off. REGS
+  2.8 wants one: it needs AC's race to run longer than ours, with race control calling the flag. Not started.
+- **The HUD's font:** Barlow Condensed never loaded. `"Barlow Condensed:fonts/..."` isn't found and CSP falls back to Segoe
+  UI without a word; the file's path on its own works. Texts that were cut off or squashed now fit.
+- **Messages:** AC's grey bar no longer covers our flags; it is used only when the Messages panel can't show (Race mode, or
+  the window is closed). Rule references stay in the log, the reports and penalty decisions. The AI fuel and pit
+  diagnostics go to the log only.
+- The black, black/white and mechanical flags have an edge, so they show on the dark panel.
+- A Safety Car called on the last lap that hasn't left the pit lane when the winner takes the flag is stood down; it used
+  to go out after the results. Covered by the staging test, not yet seen in-game.
+- Open: "HUD error: a" has been logged once as a race loaded (2026-12-23) and in none of the launches since.
+- Tests: 540 unit, 186 simulator (185 with OLD_CSP=1), broadcast and staging pass.
 
 ### 2026-12-29 | v1.0.1: where the MX-5 comes from, and a quick start
 
@@ -418,7 +437,7 @@ reference: open it when the task needs it.
 ## 2. Status
 | Item | State |
 |---|---|
-| `main` | v1.0.1. CI runs all five suites + package |
+| `main` | v1.0.2. CI runs all five suites + package |
 | Last tag | v1.0.0 |
 | Tests | Counts are in the newest entry above |
 | Milestones | M1 to M6 built. A full season was run in AC on 2026-12-22 with the AI driving; in-game verification is partial |

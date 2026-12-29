@@ -310,6 +310,11 @@ function M.update(E, dt, snap, L, running)
           say("SAFETY CAR deployed - no overtaking, close up behind it (NCR App.8 Art.2.6)", true)
           if not ready then ac.log("BRSCC RC: Safety Car deployed before it was ready - boards out, it joins from the pit lane once it's there") end
         end
+        -- called on the last lap but not out yet when the flag falls: the race is over, so it stays in the pit lane
+        if G.scWait and not G.scOut and next(G.finished) then
+          G.scWait, G.scState.phase = nil, "none"
+          ac.log("BRSCC RC: Safety Car stood down - the race has finished")
+        end
         local w = G.scWait
         if w and w.preReady and G.scParked then
           -- now held in the pit lane: the normal wait for the leader starts here, and so does its time out

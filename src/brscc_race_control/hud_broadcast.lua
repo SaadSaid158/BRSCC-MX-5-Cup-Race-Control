@@ -49,6 +49,12 @@ function M.postMessage(g, text, player, illegal, signal)
   end
 end
 
+-- What the driver reads: the same words without the rule references, which stay in the log and the reports.
+function M.driverText(text)
+  local out = text:gsub("%s*%b()", function(p) if p:find("^%s*%(NCR ") or p:find("^%s*%(REGS ") then return "" end end)
+  return (out:gsub("%s+%- NCR .*$", ""):gsub("%s+%- REGS .*$", ""):gsub("%s+([%.,:])", "%1"))
+end
+
 function M.message(g)
   local m = current(g)
   if m then return { id = m.id, text = m.text, col = m.col, age = g.clock - m.t } end

@@ -19,7 +19,9 @@ M.C = {
 }
 local C = M.C
 
-local condensed = "Barlow Condensed:fonts/BarlowCondensed-Bold.ttf;Weight=Bold"
+-- By file, not by name: "Barlow Condensed:fonts/..." isn't found and CSP silently uses Segoe UI instead, which is half as
+-- wide again (measured in-game 2026-12-29: "WHITMORE" at size 100 is 380 wide in this font, 557 in the stand-in).
+local condensed = "fonts/BarlowCondensed-Bold.ttf"
 M.F = { num = condensed, label = condensed, mono = "DM Mono:fonts/DMMono-Regular.ttf", body = "Segoe UI" }
 M.ctx, M.oy = nil, 0
 
@@ -293,6 +295,10 @@ function M.flagStation(f, s, t)
       M.lightPanel(kind, cx - 32 * s, 20 * s, 64 * s, 64 * s, M.waved(kind, f) or (kind == "sc" and not f.inLap), t)
     else
       local a = math.min(cell - 10, 96) * s
+      -- a black flag on a black panel needs an edge to be seen
+      if k == "black" or k == "bw" or k == "mechanical" then
+        M.rect(cx - a / 2 - 2 * s, 50 * s - a * 0.36, a + 4 * s, a * 0.72 + 4 * s, C.mute)
+      end
       M.flag(k, cx - a / 2, 52 * s - a * 0.36, a, a * 0.72, M.waved(k, f) and 1 or 0.25)
     end
   end
@@ -305,7 +311,7 @@ function M.flagStation(f, s, t)
     end
   end
   local x = kit + 34 * s
-  local right = (sc and 485 or 566) * s
+  local right = (sc and 485 or 550) * s      -- clear of the three edge marks
   local post = f.post and ("POST " .. f.post)
   local pw = post and (M.measure(post, 18 * s, M.F.label) + 14 * s) or 0
   M.fit(f.title, 33 * s, x, (f.line2 and 5 or 14) * s, right - x - pw, accent, M.F.num)
