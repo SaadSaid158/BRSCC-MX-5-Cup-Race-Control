@@ -18,7 +18,7 @@ each circuit by its folder and layout.
 
 | What | Folder | Where |
 |---|---|---|
-| Mazda MX-5 NA BRSCC 2026 Training | `brscc_mazda_mx5_na_2026` | This project's release: `BRSCC-MX5-NA-2026-Training-car-*.zip`, made by the project's author. Unzip into your Assetto Corsa folder |
+| Mazda MX-5 NA BRSCC 2026 Training | `brscc_mazda_mx5_na_2026` | This project's release: `BRSCC-MX5-NA-2026-Training-car-*.zip`. Based on an older mod, the MaX5 Cup NA, shared with its owner's permission; the BRSCC physics are by Saad Said. Unzip into your Assetto Corsa folder |
 
 Physics tuned towards the 2026 BRSCC specification: gear ratios, final drive, track widths and a Kumho HS52
 shaved-tyre approximation (details in the car's `BRSCC_TRAINING_README.txt`).

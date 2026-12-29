@@ -1,6 +1,15 @@
 # Handoff: BRSCC MX-5 Cup Race Control
 
-**Last updated:** 2026-12-23 (v1.0.0).
+**Last updated:** 2026-12-29 (v1.0.1).
+
+### 2026-12-29 | v1.0.1: where the MX-5 comes from, and a quick start
+
+- The MX-5 was described as Saad's own work throughout. It is based on an older mod, the MaX5 Cup NA, whose owner has
+  said Saad may share the modified car on any site, with no conditions (Saad, 2026-12-29). `docs/CONTENT.md`, the car's
+  readme and its in-game description now say so. Car zip v0.1.1: those two files changed, nothing else.
+- README: a quick start at Silverstone International, which comes with Assetto Corsa, so no track download is needed.
+  **Not yet:** followed from start to finish on a clean install.
+- No change to race control's behaviour. Tests: 540 unit, 184 simulator (183 with OLD_CSP=1), broadcast and staging pass.
 
 ### 2026-12-23 | v1.0.0
 
@@ -409,7 +418,7 @@ reference: open it when the task needs it.
 ## 2. Status
 | Item | State |
 |---|---|
-| `main` | v1.0.0. CI runs all five suites + package |
+| `main` | v1.0.1. CI runs all five suites + package |
 | Last tag | v1.0.0 |
 | Tests | Counts are in the newest entry above |
 | Milestones | M1 to M6 built. A full season was run in AC on 2026-12-22 with the AI driving; in-game verification is partial |

@@ -9,7 +9,7 @@ Every rule comes from the **2026 BRSCC MX-5 Championship regulations** and the *
 
 I'm using it to train for a real MX-5 Cup season, so the aim is realism over convenience.
 
-> **Status: v1.0.0.** A full 2026 season has been run in the game with the AI driving. No person has driven a whole race weekend on this version yet, so expect the odd bug and please [report it](../../issues).
+> **Status: v1.0.1.** A full 2026 season has been run in the game with the AI driving. No person has driven a whole race weekend on this version yet, so expect the odd bug and please [report it](../../issues).
 
 ## Features
 - **Marshal posts and flags:** posts are placed automatically from the track layout. A stopped car brings out yellow and double yellow; the track goes green after the incident; overtaking under yellow is penalised unless the place is given back.
@@ -28,9 +28,19 @@ I'm using it to train for a real MX-5 Cup season, so the aim is realism over con
 1. You need Assetto Corsa, Content Manager and **Custom Shaders Patch** 0.2.11 or newer.
 2. Download the latest install zip from [Actions](../../actions) (open the newest run and download *install-zip*) or from [Releases](../../releases).
 3. Unzip it into your Assetto Corsa folder, the one containing `acs.exe`. It adds the app and the **BRSCC Race Weekend** mode (Content Manager > Drive > Quick > More).
-4. The cars are attached to the [v1.0.0 release](../../releases/tag/v1.0.0): the Mazda MX-5 NA BRSCC 2026 Training, which you need, and the Jaguar Safety Car, which is optional. Unzip them into the same folder. The seven calendar circuits are other people's mods: **[docs/CONTENT.md](docs/CONTENT.md)** lists each one, its authors and where to download it.
+4. The cars are attached to the [latest release](../../releases/latest): the Mazda MX-5 NA BRSCC 2026 Training, which you need, and the Jaguar Safety Car, which is optional. Unzip them into the same folder. Silverstone, the final round, comes with Assetto Corsa. The other six circuits are other people's mods: **[docs/CONTENT.md](docs/CONTENT.md)** lists each one, its authors and where to download it.
 5. **Disable any other race-control or AI apps**, such as FIA-style race control apps. They fight over the AI and the flags.
 6. Start any **offline** session. The app runs automatically. Its windows are in the CSP app bar on the right of the screen, all named **BRSCC …**.
+
+## Quick start: your first race, no track downloads
+Silverstone International comes with Assetto Corsa, so you can try everything there first.
+1. Install the app and the MX-5 (above). The Jaguar Safety Car is optional.
+2. In Content Manager, open **Drive > Quick**, then pick **BRSCC Race Weekend** under **More > Custom modes**.
+3. Choose **Silverstone International**, the **Mazda MX-5 NA BRSCC 2026 Training**, and a field of the same car. Around 15 cars is a good start; use fewer on a slower PC.
+4. Press **Go**. Race control runs qualifying and then the races, and relaunches Assetto Corsa between them. Don't go back to Content Manager in the middle.
+5. When a race ends, wait for the results screen and leave with its **X**. Closing the window makes Content Manager say "Race cancelled".
+
+Something wrong? [Report it](../../issues) with the track, the session and roughly when it happened, and attach the newest files from `Documents/Assetto Corsa/brscc-race-control/reports/`.
 
 ## Using it
 **Panels.** Open the BRSCC windows you want from the CSP app bar. The app remembers your placements.
