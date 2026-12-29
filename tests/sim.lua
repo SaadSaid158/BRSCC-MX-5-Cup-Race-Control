@@ -1031,18 +1031,24 @@ do
   if os.getenv("HUD_SNAPSHOTS") then drawsSVG(os.getenv("HUD_SNAPSHOTS") .. "/championship.svg", 900, 420) end
 end
 
--- light panels: at a panel circuit the flag station shows the LED panel, with the marshal's flag beside it
+-- one design for every flag and board, at every circuit
 do
-  local H, LP = require("hud_common"), require("lightpanels")
-  clearDraws()
-  local okP, errP = pcall(function()
-    H.now = 0.1
-    H.flagStation(LP.signal({ lamps = { "yellow", "yellow" }, post = 4, title = "DOUBLE YELLOW",
-      line1 = "Slow · be ready to stop", line2 = "Post 4" }), 1, 0, 10)
-  end)
-  local d = table.concat(draws, " ")
-  check("light panels: drawn as a lit LED face (yellow dots) beside the flag", okP and d:find("rgba%(255,19%d,1%d") ~= nil, errP or d:match("rgba%(255,1%d%d,%d+,[%d.]+%)"))
-  if os.getenv("HUD_SNAPSHOTS") then drawsSVG(os.getenv("HUD_SNAPSHOTS") .. "/light_panels.svg", 900, 260) end
+  local H = require("hud_common")
+  local function kit(f) local o = {}; for _, it in ipairs(H.kit(f)) do o[#o + 1] = it.board and "[" .. it.board .. "]" or it[1] end return table.concat(o, " ") end
+  check("flags: double yellow is two flags", kit({ lamps = { "yellow", "yellow" } }) == "yellow yellow", kit({ lamps = { "yellow", "yellow" } }))
+  check("flags: the Safety Car is a yellow flag and the SC board", kit({ lamps = { "yellow", "sc" } }) == "yellow [SC]", kit({ lamps = { "yellow", "sc" } }))
+  check("flags: a car's number is a board, once", kit({ lamps = { "black", "number" }, number = "02" }) == "black [02]"
+    and kit({ lamps = { "bw" }, number = "02" }) == "bw [02]")
+  local flag, drawn, sizes = H.flag, {}, {}
+  H.flag = function(kind, x, y, w, h, wave) sizes[w .. "x" .. h .. "@" .. y] = true; drawn[kind] = pcall(flag, kind, x, y, w, h, wave) end
+  for _, k in ipairs({ "yellow", "green", "red", "blue", "white", "purple", "oil", "black", "bw", "mechanical", "chequered" }) do
+    clearDraws()
+    H.flagStation({ lamps = { k }, title = "X" }, 1)
+    check("flags: " .. k .. " is drawn", drawn[k] == true and #draws > 12, #draws)
+  end
+  H.flag = flag
+  local n = 0; for _ in pairs(sizes) do n = n + 1 end
+  check("flags: all the same size on the same line", n == 1, n)
 end
 
 -- the season file is backed up on every save, and "Restore the previous save" puts the last one back

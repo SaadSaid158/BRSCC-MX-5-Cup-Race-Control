@@ -117,10 +117,6 @@ function M.sample()
   M.rect(0, 0, 6 * s, 6 * s, C.amber)
 end
 
--- Flag images by kind (flags/*.png).
-local FLAG = { yellow = "yellow", green = "green", red = "red", blue = "blue", black = "black", white = "white",
-  chequered = "chequered", bw = "bw", oil = "oil", mechanical = "mechanical", purple = "purple", sc = "yellow" }
-
 -- Which signals a marshal waves (NCR Ch.12 App.8 1.7): yellow, double yellow and green are waved; blue and the
 -- oil flag are waved or stationary (the signal says which); red is held steady, not waved (Ch.13 App.2 4.18). Black,
 -- black/white and the mechanical flag are shown with the car's number, held still. The chequered flag is
@@ -132,8 +128,6 @@ function M.waved(kind, f)
   return false
 end
 
--- A flag image; wave > 0 ripples it like cloth from the hoist (left edge), with soft shading in the folds.
--- wave 1 = waved by the marshal (fast, deep folds); a small wave = a held flag stirring in the breeze (OURS).
 -- Slanted strip, given a lower-left origin in X and a top edge in Y.
 function M.blade(x, y, w, h, lean, col)
   if w <= 0 or h <= 0 then return end
@@ -148,56 +142,48 @@ function M.blade(x, y, w, h, lean, col)
   end
 end
 
-local solid = { yellow = C.yellow, green = C.green, red = C.red, blue = rgbm(0.18, 0.5, 1, 1) }
-local function ribbon(kind, x, y, w, h, wave)
-  local col = solid[kind]
-  local amp = M.motion and wave or 0
-  M.blade(x, y + h * 0.08, w * 0.06, h * 0.89, w * 0.15, C.white)
-  local function edge(u)
-    local v = y + h * (0.14 + 0.058 * math.sin(u * 6.28 - M.now * 4.6 * amp))
-    local px = x + w * (0.225 + 0.77 * u)
-    return { px, v }, { px - w * 0.098, v + h * 0.59 }
-  end
-  local a, b = edge(0)
-  for i = 1, 12 do
-    local c, d = edge(i / 12)
-    if ui.drawQuadFilled then
-      -- Overlap neighbouring strips by a fraction of a pixel to avoid anti-aliased seams.
-      local bleed = i < 12 and w * 0.009 or 0
-      ui.drawQuadFilled(vec2(a[1], a[2] + M.oy), vec2(c[1] + bleed, c[2] + M.oy),
-        vec2(d[1] + bleed, d[2] + M.oy), vec2(b[1], b[2] + M.oy), fa(col))
-    else
-      M.tri(a, c, d, col)
-      M.tri(a, d, b, col)
-    end
-    a, b = c, d
-  end
-end
-
+-- One design for every flag, at every circuit: the same pole, size, cloth and fold. Plain flags are drawn in their colour,
+-- the patterned ones from their artwork (flags/*.png). Blue is plain here: the yellow stripe is the American flag.
+local solid = { yellow = C.yellow, green = C.green, red = C.red, blue = rgbm(0.18, 0.5, 1, 1), white = C.white,
+  black = rgbm(0.02, 0.02, 0.025, 1), purple = rgbm(0.55, 0.22, 0.86, 1) }
+local art = { chequered = true, bw = true, oil = true, mechanical = true }
+-- wave 1 = waved by the marshal; a small wave = a held flag stirring in the breeze (OURS).
 function M.flag(kind, x, y, w, h, wave)
-  if solid[kind] then return ribbon(kind, x, y, w, h, wave or 0) end
-  local f = FLAG[kind]
-  if not f then return end
-  local img = "flags/" .. f .. ".png"
-  if wave and wave > 0 and M.motion and ui.drawImageQuad and ui.drawQuadFilled then
-    local n, amp, t = 12, h * 0.07 * wave, M.now
-    local fq = 3 + 6 * math.min(1, wave)            -- a breeze is slower than a marshal's arm
-    local function dy(u) return amp * u * math.sin(t * fq - u * 5.5) end
-    local function dx(u) return -w * 0.03 * wave * u * (0.5 + 0.5 * math.sin(t * fq - u * 5.5 + 1.2)) end
-    local tint = fa(rgbm(1, 1, 1, 1))
-    for i = 0, n - 1 do
-      local u0, u1 = i / n, (i + 1) / n
-      local x0, x1 = x + u0 * w + dx(u0), x + u1 * w + dx(u1)
-      local a0, a1 = y + dy(u0) + M.oy, y + dy(u1) + M.oy
-      local p1, p2, p3, p4 = vec2(x0, a0), vec2(x1, a1), vec2(x1, a1 + h), vec2(x0, a0 + h)
-      ui.drawImageQuad(img, p1, p2, p3, p4, tint, vec2(u0, 0), vec2(u1, 0), vec2(u1, 1), vec2(u0, 1))
-      local slope = (dy(u1) - dy(u0)) / math.max(1, amp)
-      if slope > 0 then ui.drawQuadFilled(p1, p2, p3, p4, fa(rgbm(0, 0, 0, math.min(0.28, slope * 0.9)))) end
-    end
-    return
+  local col, img = solid[kind], art[kind] and ("flags/" .. kind .. ".png")
+  if not (col or img) then return end
+  local amp = M.motion and wave or 0
+  M.blade(x, y, w * 0.05, h, w * 0.08, C.white)                                   -- the pole
+  local n, top, ch = 12, y + h * 0.05, h * 0.76
+  local function edge(u, grow)
+    local v = top + h * 0.055 * math.sin(u * 6.28 - M.now * 4.6 * amp)
+    local px = x + w * (0.13 + 0.85 * u)
+    return vec2(px + (u == 0 and -grow or u == 1 and grow or 0), v - grow + M.oy),
+      vec2(px - w * 0.065 + (u == 0 and -grow or u == 1 and grow or 0), v + ch + grow + M.oy)
   end
-  ui.drawImage(img, vec2(x, y + M.oy), vec2(x + w, y + h + M.oy), fa(rgbm(1, 1, 1, 1)))
-  M.frame(x, y, w, h, rgbm(0, 0, 0, 0.5))
+  local function strips(grow, draw)
+    local a, b = edge(0, grow)
+    for i = 1, n do
+      local c, d = edge(i / n, grow)
+      draw(a, c, d, b, (i - 1) / n, i / n)
+      a, b = c, d
+    end
+  end
+  local function quad(a, c, d, b, colour)
+    if ui.drawQuadFilled then ui.drawQuadFilled(a, c, d, b, fa(colour))
+    else ui.drawTriangleFilled(a, c, d, fa(colour)); ui.drawTriangleFilled(a, d, b, fa(colour)) end
+  end
+  strips(w * 0.016, function(a, c, d, b) quad(a, c, d, b, C.mute) end)            -- an edge, so black shows on the panel
+  local bleed = w * 0.006                                                 -- overlap: no seams between strips
+  strips(0, function(a, c, d, b, u0, u1)
+    if u1 < 1 then c, d = vec2(c.x + bleed, c.y), vec2(d.x + bleed, d.y) end
+    if img and ui.drawImageQuad then
+      ui.drawImageQuad(img, a, c, d, b, fa(rgbm(1, 1, 1, 1)), vec2(u0, 0), vec2(u1, 0), vec2(u1, 1), vec2(u0, 1))
+    else quad(a, c, d, b, col or C.white) end
+  end)
+  strips(0, function(a, c, d, b, u0)                                               -- shade in the folds
+    local slope = math.cos((u0 + 0.5 / n) * 6.28 - M.now * 4.6 * amp)
+    if slope > 0 then quad(a, c, d, b, rgbm(0, 0, 0, 0.20 * slope)) end
+  end)
 end
 
 -- A value that rolls over when it changes, like a timing tower: the old text slides up and out, the new one comes
@@ -224,94 +210,44 @@ function M.roll(key, text, size, x, y, col, font, align, width)
 end
 
 -- A car-number board (shown with the black flag, a drive-through or black/white): black, white numerals.
-local function numberBoard(num, x, y, size)
-  M.rect(x, y, size, size, C.black)
-  M.frame(x, y, size, size, C.white, 2)
-  M.fit(num, size * 0.6, x + size / 2, y + size * 0.14, size * 0.94, C.white, M.F.num, 0.5)
-  return size
+-- A board held up at the line: a car's number (white on black) or "SC" (black on white, NCR App.8 2.4).
+local function board(text, x, y, size, ink, back)
+  M.rect(x, y, size, size, back)
+  M.frame(x, y, size, size, C.mute, 2)
+  M.fit(text, size * 0.62, x + size / 2, y + size * 0.13, size * 0.86, ink, M.F.num, 0.5)
 end
 
--- A marshal light panel (NCR App.8 1.1, 1.7): a black LED face lit in the signal's colour, flashing for a waved
--- signal (on/off at 2 Hz; steady with reduce motion). sc: "SC" in amber LEDs; oil: yellow and red stripes.
-local LED = { yellow = rgbm(1, 0.78, 0.05, 1), green = rgbm(0.15, 0.95, 0.35, 1), red = rgbm(1, 0.12, 0.1, 1),
-  purple = rgbm(0.68, 0.3, 1, 1), blue = rgbm(0.25, 0.55, 1, 1), white = rgbm(0.95, 0.95, 0.95, 1),
-  sc = rgbm(1, 0.7, 0.05, 1) }
-function M.lightPanel(kind, x, y, size, h, flashing, t)
-  M.rect(x, y, size, h, rgbm(0.04, 0.04, 0.05, 1))
-  M.frame(x, y, size, h, rgbm(0.35, 0.37, 0.42, 1))
-  local lit = not (flashing and M.motion) or (M.now * 2) % 1 < 0.6
-  local n, inset = 7, size * 0.1
-  local cell = (size - 2 * inset) / n
-  local dot = cell * 0.62
-  for r = 0, n - 1 do
-    for c = 0, n - 1 do
-      local dy = inset + r * cell
-      if dy + dot <= h then
-        local col
-        if kind == "sc" then col = nil
-        elseif kind == "oil" then col = (c % 2 == 0) and LED.yellow or LED.red
-        else col = LED[kind] or LED.white end
-        local on = lit and col
-        M.rect(x + inset + c * cell, y + dy, dot, dot, on and col or rgbm(0.14, 0.14, 0.16, 1))
-      end
-    end
+-- What stands at the flag station, left to right: flags as { kind, wave }, boards as { board = text, sc = bool }.
+function M.kit(f)
+  local out, number = {}, false
+  for _, k in ipairs(f.lamps or {}) do
+    if k == "sc" then out[#out + 1] = { board = "SC", sc = true }
+    elseif k == "number" then out[#out + 1], number = { board = f.number or "?" }, true
+    else out[#out + 1] = { k, M.waved(k, f) and 1 or 0.25 } end
   end
-  if kind == "sc" and lit and h > size * 0.6 then M.text("SC", size * 0.5, x + size / 2, y + size * 0.2, LED.sc, M.F.num, 0.5) end
+  if f.number and not number then out[#out + 1] = { board = f.number } end
+  return out
 end
 
 -- Same footprint for every directive so that a change of signal stays centred.
-function M.flagStation(f, s, t)
+function M.flagStation(f, s)
   local w, h = 620 * s, 108 * s
-  local key = (f.lamps[1] or ""):gsub("^lp_", "")
-  local accent = solid[key] or (key == "purple" and rgbm(0.79, 0.53, 1, 1)) or C.white
-  local lamps, hasNumber, sc = {}, false, false
-  for _, k in ipairs(f.lamps) do
-    if k == "sc" then sc = true
-    else
-      lamps[#lamps + 1] = k
-      if k == "number" then hasNumber = true end
-    end
-  end
-  if f.number and not hasNumber then lamps[#lamps + 1] = "number" end
-  local double = #lamps >= 2 and lamps[#lamps] == "yellow" and lamps[#lamps - 1] == "yellow"
-  local cells = #lamps - (double and 1 or 0)
-  local cell = cells == 1 and 110 or 78
-  local kit = cells > 0 and (cells * cell + 24) * s or 0
+  local key = f.lamps[1] or ""
+  local accent = key == "purple" and rgbm(0.79, 0.53, 1, 1) or key ~= "black" and solid[key] or C.white
+  local items = M.kit(f)
+  local kit = #items > 0 and (#items * 84 + 26) * s or 0
   M.blade(0, 0, 596 * s, h, 24 * s, C.bg)
-  if cells > 0 then M.blade(0, 0, kit, h, 24 * s, C.strip) end
+  if #items > 0 then M.blade(0, 0, kit, h, 24 * s, C.strip) end
   M.blade(0, 0, 5 * s, h, 24 * s, accent)
   M.blade(0, 104 * s, 596 * s, 4 * s, 1 * s, accent)
   M.marks(574 * s, 0, 104 * s, s, accent)
-  for i = 1, cells do
-    local k = lamps[i]
-    local cx = (24 + (i - 0.5) * cell) * s
-    if double and i == cells then
-      local a = math.min(cell - 12, 82) * s
-      M.flag("yellow", cx - a * 0.38, 44 * s, a, 55 * s, 1)
-      M.flag("yellow", cx - a * 0.60, 7 * s, a, 55 * s, 1)
-    elseif k == "number" then numberBoard(f.number or "?", cx - 32 * s, 20 * s, 64 * s)
-    elseif k:sub(1, 3) == "lp_" then
-      local kind = k:sub(4)
-      M.lightPanel(kind, cx - 32 * s, 20 * s, 64 * s, 64 * s, M.waved(kind, f) or (kind == "sc" and not f.inLap), t)
-    else
-      local a = math.min(cell - 10, 96) * s
-      -- a black flag on a black panel needs an edge to be seen
-      if k == "black" or k == "bw" or k == "mechanical" then
-        M.rect(cx - a / 2 - 2 * s, 50 * s - a * 0.36, a + 4 * s, a * 0.72 + 4 * s, C.mute)
-      end
-      M.flag(k, cx - a / 2, 52 * s - a * 0.36, a, a * 0.72, M.waved(k, f) and 1 or 0.25)
-    end
-  end
-  if sc then
-    M.rect(498 * s, 30 * s, 64 * s, 50 * s, C.white)
-    M.text("SC", 39 * s, 530 * s, 30 * s, C.black, M.F.num, 0.5)
-    if not f.inLap then
-      local lamp = M.pulse(0.52) > 0.36 and C.amber or C.seg
-      for i = 0, 1 do M.rect((500 + i * 32) * s, 21 * s, 28 * s, 6 * s, lamp) end
-    end
+  for i, it in ipairs(items) do
+    local cx = (26 + (i - 0.5) * 84) * s                       -- one size and one line for every flag and board
+    if it.board then board(it.board, cx - 28 * s, 23 * s, 56 * s, it.sc and C.black or C.white, it.sc and C.white or C.black)
+    else M.flag(it[1], cx - 38 * s, 20 * s, 76 * s, 64 * s, it[2]) end
   end
   local x = kit + 34 * s
-  local right = (sc and 485 or 550) * s      -- clear of the three edge marks
+  local right = 550 * s                                         -- clear of the three edge marks
   local post = f.post and ("POST " .. f.post)
   local pw = post and (M.measure(post, 18 * s, M.F.label) + 14 * s) or 0
   M.fit(f.title, 33 * s, x, (f.line2 and 5 or 14) * s, right - x - pw, accent, M.F.num)

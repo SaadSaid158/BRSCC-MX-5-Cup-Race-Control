@@ -7,7 +7,6 @@
 -- `arrange` draws every panel with sample content so the driver can place them.
 local H = require("hud_common")
 local A2 = require("hud_broadcast")
-local LP = require("lightpanels")
 local C, F = H.C, H.F
 
 local M = {}
@@ -46,7 +45,7 @@ function M.flags(v, arrange)
   if v.mode == "race" then f = v.postFlag or v.lineBoard or v.finish else f = v.finish or v.flag end
   f = v.globalFlag or f or (arrange and DEMO.flag)
   if not f then return end
-  local w, h = H.flagStation(v.lightPanels and LP.signal(f) or f, v.scale, v.t)
+  local w, h = H.flagStation(f, v.scale)
   if f == DEMO.flag then H.sample() end
   return w, h
 end

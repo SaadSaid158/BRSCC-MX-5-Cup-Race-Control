@@ -48,7 +48,7 @@ local scnRelease      -- likewise
 local clerkPanel      -- the Race Control window's Clerk calls
 local clerkAct        -- voids the session (any Clerk call or test scenario)
 
-local VERSION = "1.0.2"
+local VERSION = "1.0.3"
 SET.load()
 local sim = ac.getSim()
 local G = nil
@@ -2300,7 +2300,6 @@ local function buildView()
 
   -- race mode extras: flag only at the post, boards at the line, pit board once a lap
   v.postFlag = course or (blue and v.flag) or nil
-  v.lightPanels = LP.at(G.trackId)
   local sinceLine = G.lineT and (now - G.lineT) or 1e9
   if personal and sinceLine < 8 then v.lineBoard = personal end
   if G.kind == "race" and sinceLine < 8 then

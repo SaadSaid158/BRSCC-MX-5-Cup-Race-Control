@@ -1,6 +1,20 @@
 # Handoff: BRSCC MX-5 Cup Race Control
 
-**Last updated:** 2026-12-29 (v1.0.2).
+**Last updated:** 2026-12-29 (v1.0.3).
+
+### 2026-12-29 | v1.0.3: one design for every flag
+
+- Every signal is now the same waving flag on a pole, or the same square board, at every circuit (Saad: the flags weren't
+  consistent). It was a mix: an LED panel for some signals at light-panel circuits, a ribbon for the plain flags and a
+  flat picture for the patterned ones. `lightpanels.lua` only tells the briefing which circuits have panels.
+- The blue flag is plain, as Motorsport UK has it: our picture had the American yellow stripe. The Safety Car signal is
+  a yellow flag and the "SC" board (NCR App.8 2.4).
+- Seen in-game: all of them except plain blue, green and single yellow, which use the same code as red.
+- **Cool-down lap, what AC allows (measured in-game):** `ac.tryToSkipSession()` returns false in a race, on track and in
+  the box, so a race made longer than ours can't be ended on request. Once AC has the player down as finished it takes
+  the car to its box again every ~0.15 s if it is put back on track. The way left is a longer AC race whose end race
+  control never needs.
+- Tests: 536 unit, 200 simulator (199 with OLD_CSP=1), broadcast and staging pass.
 
 ### 2026-12-29 | v1.0.2: no more strobing at the end of a race, and the HUD in its own font
 
@@ -437,7 +451,7 @@ reference: open it when the task needs it.
 ## 2. Status
 | Item | State |
 |---|---|
-| `main` | v1.0.2. CI runs all five suites + package |
+| `main` | v1.0.3. CI runs all five suites + package |
 | Last tag | v1.0.0 |
 | Tests | Counts are in the newest entry above |
 | Milestones | M1 to M6 built. A full season was run in AC on 2026-12-22 with the AI driving; in-game verification is partial |
