@@ -9,7 +9,7 @@ Every rule comes from the **2026 BRSCC MX-5 Championship regulations** and the *
 
 I'm using it to train for a real MX-5 Cup season, so the aim is realism over convenience.
 
-> **Status: v1.0.4.** A full 2026 season has been run in the game with the AI driving. No person has driven a whole race weekend on this version yet, so expect the odd bug and please [report it](../../issues).
+> **Status: v1.0.4.** A full 2026 season has been run in the game with the AI driving. No person has driven a whole race weekend on this version yet, so expect the odd bug and please [report it](../../issues/new/choose).
 
 ## Features
 - **Marshal posts and flags:** posts are placed automatically from the track layout. A stopped car brings out yellow and double yellow; the track goes green after the incident; overtaking under yellow is penalised unless the place is given back.
@@ -92,7 +92,7 @@ scripts/package.sh
 - `OLD_CSP=1`: runs the same simulated race as if on an older CSP.
 - `scripts/package.sh`: builds the install zip.
 
-CI runs all of these on every push. The research notes and API notes are in [`docs/`](docs/).
+CI runs all of these on every push. [CHANGELOG.md](CHANGELOG.md) lists what changed in each version. The research notes and API notes are in [`docs/`](docs/).
 
 ## Disclaimer
 This is an unofficial fan project, not affiliated with the BRSCC, Mazda or Motorsport UK.

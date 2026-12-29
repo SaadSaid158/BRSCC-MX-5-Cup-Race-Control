@@ -2,6 +2,16 @@
 
 **Last updated:** 2026-12-29 (v1.0.4).
 
+### 2026-12-29 | Getting ready for a public listing
+
+- Saad's goal now: no new features; tidy, polish and list it on OverTake. `CHANGELOG.md` and a bug form are new; the finished
+  test plans and the old HUD mockups are gone (in the git history).
+- **A race weekend started from Content Manager** at Cadwell Park with v1.0.4: qualifying ran and was recorded, race 1 loaded
+  by itself, and AC was closed during it. So the cool-down lap from Content Manager, and Content Manager reading
+  `out/race_out.json`, are **still not tested**. The meeting is saved at race 1.
+- Open for the listing: a licence (none yet), OverTake's upload rules (its pages refuse automated reading), clean
+  screenshots, an install on another PC.
+
 ### 2026-12-29 | v1.0.4: a cool-down lap (REGS 2.8)
 
 - **Race control waves the chequered flag itself** (`raceend.lua`): the leader at the line once the time is up, every other
@@ -626,7 +636,7 @@ reference: open it when the task needs it.
   pit and are held in their boxes with `setAIStopCounter` (as the SC); resume after 60 s red + 20 s clear unless
   under 2 min left (REGS 2.3.1); the lap a red fell in doesn't count. Marshal recovery now runs in every session
   (REGS 2.3.4: later qualifying laps not timed). Open question for the in-game run: whether AI held in their
-  boxes drive out again at the green. Test plan: `docs/TEST_PLAN_v0.5.0.md`.
+  boxes drive out again at the green.
 - **2026-12-01 23:10 Safety Car wave-by VERIFIED in-game:** the SC now leaves the moment it's called and any car
   between it and the leader is waved past (NCR App.8 2.7): `physics.setAISplineOffset` puts the SC on one side at
   70 km/h and the waved car on the other at 130, which then goes round to the back of the queue. Four cars were
@@ -713,7 +723,7 @@ reference: open it when the task needs it.
    reduced speed and 2.8 pit-exit hold; pit-lane speeding; the chime being audible; the off switch; Developer mode.
 4. **M6:** light panels, briefing sheets / Final Instructions per round, weather and time of day per round, a
    Championship window in the HUD's style, the empty "RACE CONTROL" box seen once at the start (unexplained).
-5. **v1.0:** the user's full-season run, `docs/TEST_PLAN_v1.0.md`.
+5. **v1.0:** done, 2026-12-23.
 
 ## 6. Architecture
 ```

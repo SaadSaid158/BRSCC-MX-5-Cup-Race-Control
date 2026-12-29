@@ -1,6 +1,6 @@
 # Stewarding v2: design (for review)
 
-Status: **draft for the user to check against real BRSCC stewarding.** Nothing here is built yet.
+Status: **built** (`contact.lua`, `conduct.lua`, `stewards.lua`). Kept for the reasoning behind each rule.
 References are to the NCR 2026 and the BRSCC MX-5 regs 2026 as summarised in `NCR_RESEARCH.md`. Where a reference says
 "check", the exact article still has to be confirmed in the NCR before the value goes into `rules.lua`. Every value
 we choose ourselves is marked **OURS**, as everywhere else.

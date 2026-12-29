@@ -1,0 +1,32 @@
+name: Something went wrong
+description: A bug in a race, a wrong stewards' decision, or a problem installing it
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+    validations: { required: true }
+  - type: input
+    id: where
+    attributes:
+      label: Circuit, session and roughly when
+      placeholder: Croft, Race 2, about lap 4
+    validations: { required: true }
+  - type: input
+    id: versions
+    attributes:
+      label: Versions
+      description: Race control's version is in its Settings window; the patch version is in Content Manager > Settings > Custom Shaders Patch.
+      placeholder: Race control 1.0.4, CSP 0.2.11
+    validations: { required: true }
+  - type: dropdown
+    id: started
+    attributes:
+      label: How did you start it?
+      options: [BRSCC Race Weekend in Content Manager, A championship in Content Manager, An ordinary race or practice, Not sure]
+    validations: { required: true }
+  - type: textarea
+    id: files
+    attributes:
+      label: Files
+      description: Drag in the newest files from Documents/Assetto Corsa/brscc-race-control/reports, and logs/custom_shaders_patch.log from Documents/Assetto Corsa. Copy the log before starting the game again, because it is wiped each time.
