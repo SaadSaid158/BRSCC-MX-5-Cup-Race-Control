@@ -88,7 +88,7 @@ function M.apply(i, car, ctx)
     -- extra following distance only inside a yellow zone, and not in the SC queue; set back to 1 otherwise
     -- (it used to stay at 4 for a whole Safety Car period once a car had passed the incident's yellows,
     -- because the cap is never lifted under the SC)
-    local caution = (ctx.level > 0 and not ctx.queueScKmh) and A.caution or 1
+    local caution = ((ctx.level > 0 and not ctx.queueScKmh) or ctx.spaced) and A.caution or 1   -- spaced: the cool-down lap
     if c.caution ~= caution then physics.setAICaution(i, caution); c.caution = caution end
     if c.throttle ~= thr then physics.setAIThrottleLimit(i, thr); c.throttle = thr end
     c.limited = true

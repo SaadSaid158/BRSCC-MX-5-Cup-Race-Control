@@ -1,6 +1,25 @@
 # Handoff: BRSCC MX-5 Cup Race Control
 
-**Last updated:** 2026-12-29 (v1.0.3).
+**Last updated:** 2026-12-29 (v1.0.4).
+
+### 2026-12-29 | v1.0.4: a cool-down lap (REGS 2.8)
+
+- **Race control waves the chequered flag itself** (`raceend.lua`): the leader at the line once the time is up, every other
+  car at its own next crossing. AC gets a race 15 minutes longer (R.overtimeMin, OURS) and never sees the end; the real
+  length is in race.ini as SESSION_0 BRSCC_RACE_MINUTES. Timed races that race control launches only: lap races and
+  races started straight from Content Manager still end AC's way (v1.0.2). `Settings > Rules` turns it off.
+- The next session waits until the driver is in the pit lane, has stopped for 20 s, or after 5 minutes. Then the HUD counts down
+  to it. Finishing places are fixed at the line. The AI slows by distance past the line and is held in its box.
+- **AC's own clock reads 15 minutes too long** in these races, in every Kunos app. Saad accepted that.
+- **After the last race** AC never shows its results screen. Race control writes the official result, penalties included, to
+  `out/race_out.json` (`raceout.lua`), and the Race Control window has "Leave the track". **Not yet:** that Content Manager
+  reads it.
+- **Seen in-game** at Silverstone International, one-minute races, the AI driving the player's car: a throwaway two-race
+  meeting from flag to pits to the next race and the official result. **Not yet:** a person driving it, a 20-minute race, a
+  meeting launched from Content Manager, other circuits, a red flag or Safety Car near the end.
+- A finished AI car within 25 m of another eases off (`RE.followKmh`): before that two or three a race got +5 s for passing after
+  the flag. None in the one race run since.
+- Tests: 558 unit, 206 simulator (205 with OLD_CSP=1), broadcast and staging pass.
 
 ### 2026-12-29 | v1.0.3: one design for every flag
 
@@ -451,7 +470,7 @@ reference: open it when the task needs it.
 ## 2. Status
 | Item | State |
 |---|---|
-| `main` | v1.0.3. CI runs all five suites + package |
+| `main` | v1.0.4. CI runs all five suites + package |
 | Last tag | v1.0.0 |
 | Tests | Counts are in the newest entry above |
 | Milestones | M1 to M6 built. A full season was run in AC on 2026-12-22 with the AI driving; in-game verification is partial |

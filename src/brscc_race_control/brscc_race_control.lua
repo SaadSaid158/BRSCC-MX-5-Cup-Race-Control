@@ -18,6 +18,8 @@ local RN = require("racenum")
 local SP = require("startproc")
 local BF = require("blueflags")
 local CDN = require("cooldown")
+local RE = require("raceend")
+local RO = require("raceout")
 local RF = require("redflag")
 local NT = require("neutral")
 local SR = require("sessionred")
@@ -48,7 +50,7 @@ local scnRelease      -- likewise
 local clerkPanel      -- the Race Control window's Clerk calls
 local clerkAct        -- voids the session (any Clerk call or test scenario)
 
-local VERSION = "1.0.3"
+local VERSION = "1.0.4"
 SET.load()
 local sim = ac.getSim()
 local G = nil
@@ -246,6 +248,11 @@ local function init()
   pcall(function()
     local sec = RI.parse(io.load(ac.getFolder(ac.FolderID.ACDocuments) .. "/cfg/race.ini") or "").sections.SESSION_0
     G.raceMinutes = sec and tonumber(sec.LAPS) == 0 and tonumber(sec.DURATION_MINUTES) or nil
+    -- our own chequered flag (raceend.lua): AC's race runs on past the real one, whose length is kept beside it
+    local real = G.kind == "race" and G.raceMinutes and tonumber(sec.BRSCC_RACE_MINUTES)
+    if real and real < G.raceMinutes then
+      G.overMs, G.raceMinutes, G.re, G.flagged = (G.raceMinutes - real) * 60000, real, RE.new(), {}
+    end
   end)
   if G.kind then
     if SET.get("testDriver") then say("TEST DRIVER ON - the AI drives your car (Settings > Testing to turn it off)", true, true) end
@@ -255,6 +262,9 @@ local function init()
   end
 end
 
+-- the session time left; in a race with our own chequered flag AC's clock runs R.overtimeMin past the real end
+local function timeLeftMs() return math.max(0, (sim.sessionTimeLeft or 0) - (G.overMs or 0)) end
+
 local function ctxFor(car)
   local sess = ac.getSession(sim.currentSessionIndex)
   local timed = sess and sess.isTimedRace
@@ -262,7 +272,7 @@ local function ctxFor(car)
     session = G.kind, lap = car.lapCount, time = sim.currentSessionTime,
     leaderLap = sess and sess.leaderCompletedLaps or nil,
     lapsTotal = (sess and not timed) and sess.laps or nil,
-    minutesLeft = (timed or G.kind ~= "race") and (sim.sessionTimeLeft / 60000) or nil,
+    minutesLeft = (timed or G.kind ~= "race") and (timeLeftMs() / 60000) or nil,
   }
 end
 
@@ -493,6 +503,12 @@ local function scCarModel()
   return model
 end
 
+-- a timed race gets a cool-down lap (REGS 2.8): AC's race runs on past ours, so it never takes the car away
+local function withOvertime(spec)
+  if spec and spec.type == 3 and (spec.minutes or 0) > 0 and SET.get("coolDownLap") then spec.overtime = R.overtimeMin end
+  return spec
+end
+
 local function restartWith(text)
   pcall(function()
     local path = raceIniPath()
@@ -563,7 +579,7 @@ local function relaunch(m, grid)
     extra[#extra + 1] = { "TEMPERATURE", { { "AMBIENT", cond.ambient }, { "ROAD", cond.ambient + 6 } } }
   end
   if hours then extra[#extra + 1] = { "LIGHTING", { { "SUN_ANGLE", ("%.2f"):format(R.sunAngle(hours)) }, { "TIME_MULT", 1 } } } end
-  local text = RI.forSession(entries, grid, spec, extra)
+  local text = RI.forSession(entries, grid, withOvertime(spec), extra)
   ac.log("BRSCC RC meeting: relaunching into " .. MT.current(m).name)
   restartWith(text)
 end
@@ -780,7 +796,7 @@ local function caseBRelaunch(red)
   local mins = G.raceMinutes and math.max(1, math.ceil((red.timeLeftS or 0) / 60)) or nil
   local spec = mins and { name = sec.NAME or "Race", type = 3, laps = 0, minutes = mins, raceLaps = 0 }
     or { name = sec.NAME or "Race", type = 3, laps = plan.laps, raceLaps = plan.laps }
-  local text = RI.forSession(entries, plan.grid, spec)
+  local text = RI.forSession(entries, plan.grid, withOvertime(spec))
   io.save(caseBFile(), JSON.stringify({ track = G.trackId, session = sec.NAME, t = os.time(), voided = G.voided,
     counted = plan.counted, drivers = carry, playerOut = out[names[0]] or nil }))
   say(("Case B: part 1 counted to lap %d; the race restarts over %s from that order (REGS 2.6.3) - " ..
@@ -808,6 +824,27 @@ local function caseBPickUp()
   if data.playerOut then G.out = G.out or {}; G.out[0] = true end
   say(("Case B restart: part 2 of the race, after %d laps of part 1 - penalties carried (REGS 2.6.3)%s")
     :format(data.counted or 0, data.voided and "; still void (" .. data.voided .. ")" or ""), true)
+end
+
+-- The event's last race with our own flag: AC never ends it, so Content Manager would get no result ("Race cancelled").
+-- It gets the official one, penalties included, in the file AC writes its own to (raceout.lua).
+local function writeRaceOut()
+  local cars, order, seen, byName, cross = {}, {}, {}, {}, {}
+  for i = 0, sim.carsCount - 1 do
+    cars[i + 1] = { name = name(i), car = ac.getCarID and ac.getCarID(i) or "", skin = ac.getCarSkinID and ac.getCarSkinID(i) or "" }
+    byName[name(i)] = i
+    cross[i] = G.cross and G.cross[i] or {}
+  end
+  for _, r in ipairs((MT.classifyRace(raceRows()))) do
+    local i = byName[r.name]
+    if i and not seen[i] then seen[i] = true; order[#order + 1] = i end
+  end
+  for i = 0, sim.carsCount - 1 do if not seen[i] then order[#order + 1] = i end end
+  local dir = ac.getFolder(ac.FolderID.ACDocuments) .. "/out"
+  io.createDir(dir)
+  io.save(dir .. "/race_out.json", JSON.stringify(RO.build({ track = ac.getTrackFullID("-"), session = ac.getSessionName(sim.currentSessionIndex),
+    minutes = G.raceMinutes, cars = cars, order = order, cross = cross })))
+  note("Official result written for Content Manager (out/race_out.json)")
 end
 
 -- Record the finished session into the meeting (once).
@@ -870,6 +907,7 @@ local function recordMeeting()
   end
   saveMeeting(m)
   G.meeting, G.meetingRecorded, G.resultsAt = m, true, nil
+  if G.overMs and not MT.nextSession(m) then CX.guard("raceOut", writeRaceOut) end
 end
 
 -- Results window view: live order, then the provisional classification; qualifying by best valid lap.
@@ -1026,7 +1064,7 @@ local function writeReport(force)
   end
   io.save(base .. ".json", JSON.stringify({ version = VERSION, track = G.trackId, session = G.kind, drivers = ledger }))
   note("Provisional report written: Documents/Assetto Corsa/brscc-race-control/reports")
-  say("Provisional results are out", true)
+  if not G.resultsSaid then G.resultsSaid = true; say("Provisional results are out", true) end   -- once, not at every late penalty
   if not force then
     recordMeeting()
     if G.tlu then saveTlUse() end
@@ -1148,6 +1186,7 @@ function script.rcUpdate(dt)
     local m = G and G.meetingRecorded and not G.amend and not G.stayHere and not G.relaunching
       and not (G.incidents and #G.incidents > 0) and G.meeting
     if not m or not MT.nextSession(m) then return end
+    if G.overMs and G.finishedAt and not G.homeAt then return end      -- still on the cool-down lap
     G.autoAt = G.autoAt or (os.time() + R.meetingAutoContinueS)
     if os.time() >= G.autoAt and not G.relaunching then
       local nextMeeting = JSON.parse(JSON.stringify(m))
@@ -1373,6 +1412,20 @@ update = function(dt)
         say("Lights out - race start", true)
       end
     end)
+  end
+
+  -- 1b3. our own chequered flag (raceend.lua): the leader at the line once the time is up, then everyone at theirs
+  if G.overMs and running and not G.red then
+    local cars = {}
+    for i, sn in pairs(snap) do
+      if not isSC(i) then cars[i] = { lap = sn.lap, running = not sn.retired and not (G.out and G.out[i]) and not G.black[i] } end
+    end
+    for i in pairs(RE.update(G.re, cars, (sim.sessionTimeLeft or 0) - G.overMs)) do G.flagged[i] = true end
+    if G.finishedAt and not G.homeAt then
+      local me = snap[0]
+      G.coolStopT = me.speed < 3 and (G.coolStopT or 0) + dt or 0
+      if RE.home(me.inPit, G.coolStopT, G.clock - G.finishedAt) then G.homeAt = G.clock end
+    end
   end
 
   -- 1c. blue flags (NCR App.8 1.7 b/c, App.7 1.5) and the cool-down lap (REGS 2.8), races only
@@ -1821,7 +1874,7 @@ update = function(dt)
 
     -- the flag counts with the lap that took it. AC can raise isRaceFinished a frame before that lap is counted (seen
     -- in-game 2026-12-22: the lap was lost, and counting it then looked like crossing the line again: +5 s)
-    local flagged = G.kind == "race" and car.isRaceFinished and not G.finished[i] and not (G.out and G.out[i]) and not G.red
+    local flagged = G.kind == "race" and (car.isRaceFinished or (G.flagged and G.flagged[i])) and not G.finished[i] and not (G.out and G.out[i]) and not G.red
     if flagged then
       G.flagAt = G.flagAt or {}
       G.flagAt[i] = G.flagAt[i] or { clock = G.clock, time = sim.currentSessionTime }
@@ -1830,7 +1883,10 @@ update = function(dt)
     end
     if flagged then
       G.finished[i] = G.flagAt[i].time
-      if i == 0 then G.finishedAt = G.clock end
+      if i == 0 then
+        G.finishedAt = G.clock
+        if G.overMs then say("Chequered flag. Cool-down lap: slow down, no overtaking, back to the pit lane (REGS 2.8)", true) end
+      end
       G.finishLap = G.finishLap or {}
       G.finishLap[i] = car.lapCount
       ST.onFinish(d, ctx)
@@ -1852,7 +1908,7 @@ update = function(dt)
     -- the test driver (AC's autopilot in my car) obeys race control's caps like the AI: it stands in for me
     -- obeying the flags (seen in-game: it raced on at full pace under Code 60 and collected +10 s three times)
     if car.isAIControlled or (i == 0 and testDriver) then
-      if G.black[i] or (G.out and G.out[i]) then
+      if G.black[i] or (G.out and G.out[i]) or (G.overMs and G.finished[i] and car.isInPit) then   -- AC would send a finished car out again
         AI.parkIfInBox(i, car)
       else
         -- nearest car physically ahead, nearest hazard ahead
@@ -1951,14 +2007,14 @@ update = function(dt)
           if sess and not sess.isTimedRace and (sess.laps or 0) > 0 then
             lapsLeft = math.max(0, sess.laps - car.lapCount)
           else
-            lapsLeft = math.ceil((sim.sessionTimeLeft or 0) / 1000 / math.max(60, CX.get(car, "bestLapTimeMs", 0) / 1000)) + 1
+            lapsLeft = math.ceil(timeLeftMs() / 1000 / math.max(60, CX.get(car, "bestLapTimeMs", 0) / 1000)) + 1
           end
           local msg = AI.pitGuard(i, car, { lapsLeft = lapsLeft, rcWantsPit = #d.pending > 0 or (G.scn and G.scn.pit[i]) or false,
             fallbackFpl = (sim.trackLengthM or 0) / 1000 * R.aiFallbackFuelLPerKm,
             now = sim.currentSessionTime / 1000, dt = dt })
           if msg then note(("%s: %s"):format(name(i), msg)) end
         end
-        AI.apply(i, car, { level = (G.finished[i] or s.inPit or D.isHazard(G.det, i)) and 0 or s.level, hazardAheadM = hz,
+        AI.apply(i, car, { spaced = G.finished[i] ~= nil, level = (G.finished[i] or s.inPit or D.isHazard(G.det, i)) and 0 or s.level, hazardAheadM = hz,
           aheadGapM = gap, aheadKmh = aheadKmh, giveBackKmh = gb,
           queueScKmh = (underSC and not waved) and ac.getCar(G.scIndex).speedKmh or nil,
           queueCatchUpKmh = (G.goingRound and G.goingRound[i]) and R.sc.roundKmh or nil,
@@ -1976,7 +2032,7 @@ update = function(dt)
             or (underSC and R.sc.catchUpKmh)
             or (G.scRestricted and not G.scOnTrack and not s.inPit and not G.finished[i] and R.sc.boardKmh)     -- SC boards out, SC not yet out
             or (G.neutralKmh and not s.inPit and not G.finished[i] and G.neutralKmh)   -- Code 60 / FCY
-            or (G.finished[i] and R.start.cooldownKmh)                        -- cool-down lap (REGS 2.8)
+            or (G.finished[i] and math.min(RE.coolKmh(S.ahead(0, s.spline, L)), RE.followKmh(gap, aheadKmh)))                        -- cool-down lap (REGS 2.8)
             or ((G.blue and G.blue[i] == "waved") and math.max(40, car.speedKmh * R.blue.yieldFactor))   -- App.7 1.5
             or nil) })
         -- AC's autopilot ignores setAITopSpeed (seen in-game: the test driver ran the pit lane at AC's 80 and
@@ -2191,6 +2247,14 @@ local function buildView()
   local valid = {}
   if G.kind ~= "race" then for _, c in ipairs(order) do valid[c.index] = bestValid(c.index) end end
   table.sort(order, function(a, b)
+    if next(G.finished) and G.kind == "race" then
+      local function at(c)
+        local i = c.index
+        return { laps = G.finished[i] and G.finishLap and G.finishLap[i] or c.lapCount + c.splinePosition, time = G.finished[i] }
+      end
+      local p, q = at(a), at(b)
+      if RE.before(p, q) ~= RE.before(q, p) then return RE.before(p, q) end
+    end
     local x, y = valid[a.index] or math.huge, valid[b.index] or math.huge
     if x ~= y then return x < y end
     return a.racePosition < b.racePosition
@@ -2210,7 +2274,7 @@ local function buildView()
       r.subText = togo <= 1 and "Final lap" or (togo .. " laps to go")
     else
       r.lapText = ("LAP %d"):format(me.lapCount + 1)
-      r.subText = fmtTime(sim.sessionTimeLeft) .. " left"
+      r.subText = G.finishedAt and "Finished" or timeLeftMs() > 0 and fmtTime(timeLeftMs()) .. " left" or "Final lap"
     end
     -- interval timing to the cars either side in the race order
     local ca, cb = myPlace and order[myPlace - 1], myPlace and order[myPlace + 1]
@@ -2284,6 +2348,10 @@ local function buildView()
       line1 = r.best and ("Best lap " .. r.best) or "Return to the pit lane at reduced speed",
       line2 = "Provisional · subject to the stewards" }
   end
+  if G.homeAt and G.meetingRecorded and G.meeting and not (course or G.red) then
+    local nxt = MT.nextSession(G.meeting)
+    v.finish = RE.parked(nxt and nxt.name, G.autoAt and not G.stayHere and G.autoAt - os.time() or nil)
+  end
 
   -- driver's record
   local tlText, severe = trackLimitsText(d, me)
@@ -2291,7 +2359,8 @@ local function buildView()
   -- the classification once your session is over (you took the flag, or the session ended), in both modes; while
   -- you're racing the Leaderboard has the live order, so the middle of the road stays clear (A2)
   local over = G.finishedAt or sim.isSessionFinished or G.reportWritten or G.meetingRecorded
-  if over then v.results = G.resultsCache end
+  -- not over the road while you're still driving your cool-down lap
+  if over and not (G.overMs and G.finishedAt and not G.homeAt) then v.results = G.resultsCache end
   v.record = { tl = d.trackLimits, tlText = tlText, tlSevere = severe, timePen = d.timePenaltyS, dsq = d.dsq or G.black[0] }
   if pend then
     v.record.stopGo = pend.kind == "stop_go"
@@ -2558,6 +2627,7 @@ script.rcSettings = A2.window("Settings", VERSION, function(dt)
     end)
     ui.tabItem("Rules", nil, function()
       A2.section("You, for the championship trophies (REGS 1.4.1; set before starting a season)")
+      check("Cool-down lap after a race: drive back to the pits (AC's own clock then reads 15 min too long)", "coolDownLap")
       check("Masters Trophy: I'm 45 or over by the end of the season", "playerMasters")
       check("Rookie Trophy: fewer than 4 circuit races since my first race licence", "playerRookie")
       A2.section("Neutralisation (what the event's Final Instructions allow)")
@@ -3090,6 +3160,7 @@ local function meetingUI()
   elseif G.meetingRecorded then
     local nxt = MT.nextSession(m)
     if nxt then
+      if G.overMs and G.finishedAt and not G.homeAt then ui.text("Waiting for you to finish your cool-down lap.") end
       if G.autoAt and not G.stayHere then
         ui.text(("Continuing to %s in %d s"):format(nxt.name, math.max(0, G.autoAt - os.time())))
         if ui.button("Stay here") then G.stayHere = true end
@@ -3104,6 +3175,7 @@ local function meetingUI()
     else
       ui.text("Meeting complete. Results are in the reports folder.")
       if not MT.finished(m) then MT.advance(m); saveMeeting(m) end
+      if G.overMs and ac.shutdownAssettoCorsa and ui.button("Leave the track") then ac.shutdownAssettoCorsa() end
     end
   else
     ui.textWrapped("When this session ends, its results go into the meeting and the next session is offered here.")

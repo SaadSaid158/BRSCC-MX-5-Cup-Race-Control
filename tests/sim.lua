@@ -254,6 +254,7 @@ end
 USE()
 dofile(APP .. "brscc_race_control.lua")
 require("settings").set("standingStart", false)   -- scenarios 0-8 use AC's plain start; section 9 tests ours
+require("settings").set("coolDownLap", false)   -- AC ends these races itself; our own flag has its own section below
 
 -- simple physics: cars move at min(base, AI cap); car 0 (player) is scripted -------------------
 local t, dt = 0, 0.05
@@ -1049,6 +1050,42 @@ do
   H.flag = flag
   local n = 0; for _ in pairs(sizes) do n = n + 1 end
   check("flags: all the same size on the same line", n == 1, n)
+end
+
+-- race control's own chequered flag and the cool-down lap (raceend.lua): AC's race runs 15 minutes past the real one
+do
+  local SET = require("settings")
+  SET.set("standingStart", false)
+  local INI = ac.getFolder(ac.FolderID.ACDocuments) .. "/cfg/race.ini"
+  local before, wasTimed, wasLaps = FILES[INI], session.isTimedRace, session.laps
+  FILES[INI] = "[SESSION_0]\nNAME=Race 1\nTYPE=3\nLAPS=0\nDURATION_MINUTES=35\nBRSCC_RACE_MINUTES=20\n"
+  sim.raceSessionType, session.type, sim.isSessionFinished = ac.SessionType.Race, ac.SessionType.Race, false
+  session.isTimedRace, session.laps = true, 0
+  for i = 0, N - 1 do
+    local c = cars[i]
+    c.isInPit, c.isInPitlane, c.isRetired, c.isRaceFinished, c.stopped, c.parked, c.wantsPit = false, false, false, false, false, false, false
+    c.lapCount, c.splinePosition = 5, (0.5 - i * 0.02) % 1
+  end
+  sim.sessionTimeLeft = 16 * 60000
+  SESSION_START(); tick(3)
+  local l0 = #logs
+  local function text() return table.concat(logs, " | ", l0 + 1) end
+  cars[1].lapCount = 6; tick(3)
+  check("own flag: nobody finishes while there is race time left", not text():find("Chequered flag", 1, true))
+  check("own flag: our clock, not AC's longer one", (function() clearDraws(); script.rcWinTiming(); return table.concat(draws, " "):find("1:00 LEFT", 1, true) or table.concat(draws, " "):find("0:5%d LEFT") end)() ~= nil,
+    table.concat(draws, " "):match("[%d:]+ LEFT"))
+  sim.sessionTimeLeft = 15 * 60000 - 500; tick(2)
+  cars[0].lapCount = 6; tick(3)          -- the player, a lap down on nobody but not first to a new lap
+  check("own flag: not before the leader is home", not text():find("Chequered flag", 1, true))
+  cars[1].lapCount = 7; tick(3)          -- the leader
+  cars[0].lapCount = 7; tick(3)
+  check("own flag: the player finishes at the next crossing and is told about the cool-down lap",
+    text():find("Chequered flag. Cool-down lap", 1, true) ~= nil, text():sub(-300))
+  cars[1].isInPitlane, cars[1].isInPit, cars[1].speedKmh = true, true, 0; tick(3)
+  check("own flag: a finished AI car stays in its box", cars[1].parked ~= nil)
+  check("own flag: drew and ran without errors", _G.hudError == nil and #require("compat").errorOrder == 0, _G.hudError or table.concat(require("compat").errorOrder, " | "))
+  FILES[INI], session.isTimedRace, session.laps, sim.sessionTimeLeft = before, wasTimed, wasLaps, 0
+  for i = 0, N - 1 do cars[i].isInPit, cars[i].isInPitlane = false, false end
 end
 
 -- the season file is backed up on every save, and "Restore the previous save" puts the last one back

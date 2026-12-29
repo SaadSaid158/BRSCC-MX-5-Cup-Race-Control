@@ -1520,5 +1520,52 @@ do
   eq("light bar: the pattern repeats", LB.lit(1, 0.05) and LB.lit(1, 0.05 + LB.periodS * 3), true)
 end
 
+-- race control's own chequered flag (raceend.lua)
+do
+  local RE = require("raceend")
+  local function run(steps)                       -- steps: { leftMs, laps of car 0, 1, 2 [, car that is out] }
+    local st, log = RE.new(), {}
+    for _, p in ipairs(steps) do
+      local cars = {}
+      for i = 0, 2 do cars[i] = { lap = p[i + 2], running = p[5] ~= i } end
+      local f = {}
+      local got = RE.update(st, cars, p[1])
+      for i = 0, 2 do if got[i] then f[#f + 1] = i end end
+      log[#log + 1] = table.concat(f, "+")
+    end
+    return table.concat(log, "|")
+  end
+  eq("race end: no flag while there is time left", run({ { 9000, 5, 5, 4 }, { 5000, 6, 6, 4 }, { 1, 6, 6, 5 } }), "||")
+  eq("race end: a lapped car crossing first doesn't end it", run({ { 0, 9, 9, 7 }, { -1, 9, 9, 8 }, { -2, 10, 9, 8 }, { -3, 10, 10, 8 }, { -4, 10, 10, 9 } }), "||0|1|2")
+  eq("race end: the leader may change on the last lap", run({ { 0, 9, 9, 9 }, { -1, 9, 10, 9 }, { -2, 10, 10, 9 } }), "|1|0")
+  eq("race end: a lapped leader's retirement hands it to the next", run({ { 0, 9, 8, 7 }, { -1, 9, 8, 7, 0 }, { -2, 9, 8, 8, 0 }, { -3, 9, 9, 8, 0 }, { -4, 9, 9, 9, 0 } }), "|||1|2")
+  eq("race end: two cars over the line together both finish", run({ { 0, 9, 9, 8 }, { -1, 10, 10, 8 } }), "|0+1")
+  eq("race end: crossing as the time runs out isn't the finish", run({ { 100, 9, 9, 8 }, { 20, 10, 9, 8 }, { -5, 10, 9, 8 }, { -9, 10, 10, 8 }, { -20, 11, 10, 8 } }), "||||0")
+  eq("boards: a finished car keeps its place on the cool-down lap", RE.before({ laps = 10, time = 5000 }, { laps = 10, time = 5400 })
+    and not RE.before({ laps = 10, time = 5400 }, { laps = 10, time = 5000 }), true)
+  eq("boards: a car still racing is behind the finishers on its lap, ahead of the lapped", RE.before({ laps = 10, time = 5000 }, { laps = 9.8 })
+    and RE.before({ laps = 9.8 }, { laps = 9, time = 5100 }), true)
+  eq("cool-down: the AI slows progressively from the line", RE.coolKmh(0) .. " " .. RE.coolKmh(300) .. " " .. RE.coolKmh(600) .. " " .. RE.coolKmh(2500), "140 120 100 100")
+  eq("cool-down: an AI car close behind another drops back", RE.followKmh(10, 100), 85)
+  eq("cool-down: with room it keeps its pace", RE.followKmh(40, 60) == math.huge and RE.followKmh(nil, nil) == math.huge, true)
+  eq("cool-down: never so slow that it stops", RE.followKmh(6, 0), 25)
+  eq("parked: a countdown to the next race", RE.parked("Race 2", 41.2).title, "RACE 2 IN 42 S")
+  eq("parked: told what to do when it doesn't load by itself", RE.parked("Race 2").line1, "Continue from the Race Control window")
+  eq("parked: the last race says so", RE.parked(nil).title, "MEETING COMPLETE")
+  eq("cool-down: over in the pit lane", RE.home(true, 0, 40), true)
+  eq("cool-down: not while driving round", RE.home(false, 3, 90), false)
+  eq("cool-down: over when stopped or far too slow", RE.home(false, 20, 60) and RE.home(false, 0, 300), true)
+  local RI, MT = require("raceini"), require("meeting")
+  local ini = RI.parse((RI.forSession({ { name = "Me", isPlayer = true, keys = {} } }, {}, { name = "Race 1", type = 3, laps = 0, minutes = 20, raceLaps = 0, overtime = 15 }))).sections.SESSION_0
+  eq("race.ini: AC gets the longer race and the real length is kept", ini.DURATION_MINUTES .. "/" .. ini.BRSCC_RACE_MINUTES, "35/20")
+  ini = RI.parse((RI.forSession({ { name = "Me", isPlayer = true, keys = {} } }, {}, { name = "Q", type = 2, minutes = 15 }))).sections.SESSION_0
+  eq("race.ini: qualifying is untouched", tostring(ini.DURATION_MINUTES) .. tostring(ini.BRSCC_RACE_MINUTES), "15nil")
+  local out = require("raceout").build({ track = "a-b", session = "Race 3", minutes = 20, cars = { { name = "Me" }, { name = "A" }, { name = "B" } },
+    order = { 1, 0, 2 }, cross = { [0] = { 61000, 120500 }, [1] = { 60000, 119000 }, [2] = { 64000 } } })
+  local s = out.sessions[1]
+  eq("race_out: the official order, laps and lap times", table.concat(s.raceResult, ",") .. " " .. table.concat(s.lapstotal, ",") .. " " .. s.laps[2].time, "1,0,2 2,2,1 59500")
+  eq("race_out: each car's best lap", #s.bestLaps .. " " .. s.bestLaps[1].time, "3 59500")
+end
+
 print(("%d passed, %d failed"):format(pass, fail))
 os.exit(fail == 0 and 0 or 1)

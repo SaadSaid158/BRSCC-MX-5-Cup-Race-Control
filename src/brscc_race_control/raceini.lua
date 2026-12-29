@@ -89,7 +89,8 @@ end
 -- One session's race.ini to merge on restart.
 -- entries: the meeting's entry list (player first, as from M.entries).
 -- grid: array of entry names in grid order (P1 first); entries not in it go to the back in list order.
--- session: { name=, type = 1 practice | 2 qualify | 3 race, laps=, minutes=, raceLaps= }
+-- session: { name=, type = 1 practice | 2 qualify | 3 race, laps=, minutes=, raceLaps=, overtime = minutes AC runs on past
+--   the real length, which is then kept in BRSCC_RACE_MINUTES (raceend.lua) }
 -- extra: optional { {section, { {key, value} } } } appended (e.g. our meeting marker).
 -- The player keeps CAR_0 and gets STARTING_POSITION; the AI fill the other slots in CAR_n order.
 function M.forSession(entries, grid, session, extra)
@@ -120,9 +121,10 @@ function M.forSession(entries, grid, session, extra)
   table.insert(sections, 1, { "RACE", race })
   sections[#sections + 1] = { "SESSION_0", {
     { "NAME", session.name }, { "TYPE", session.type }, { "LAPS", session.laps or 0 },
-    { "DURATION_MINUTES", session.minutes or 0 }, { "SPAWN_SET", session.type == 3 and "START" or "PIT" },
+    { "DURATION_MINUTES", (session.minutes or 0) + (session.overtime or 0) }, { "SPAWN_SET", session.type == 3 and "START" or "PIT" },
     { "STARTING_POSITION", playerSlot },
   } }
+  if session.overtime then table.insert(sections[#sections][2], { "BRSCC_RACE_MINUTES", session.minutes }) end
   for _, x in ipairs(extra or {}) do sections[#sections + 1] = x end
   return M.serialise(sections), playerSlot
 end

@@ -33,7 +33,7 @@ function M.race(E, dt, snap, L, running)
           if G.redRequest then
             local lead = 0
             for _, sn in pairs(snap) do lead = math.max(lead, sn.lap - (G.lapOffset or 0)) end
-            G.red = { leaderLaps = lead, held = {}, lapAt = {}, t = 0, running = {}, timeLeftS = (sim.sessionTimeLeft or 0) / 1000 }
+            G.red = { leaderLaps = lead, held = {}, lapAt = {}, t = 0, running = {}, timeLeftS = math.max(0, (sim.sessionTimeLeft or 0) - (G.overMs or 0)) / 1000 }
             for i, sn in pairs(snap) do G.red.lapAt[i] = ac.getCar(i).lapCount end
             for i, sn in pairs(snap) do G.red.running[i] = not sn.retired and not (G.out and G.out[i]) and sn.speed > 5 end
             G.nst, G.neutralKmh, G.nStopT = nil, nil, 0      -- a red flag ends any Code 60 / FCY (seen in-game: it ran on into the restart)
@@ -66,7 +66,7 @@ function M.race(E, dt, snap, L, running)
         local progress
         if sess and sess.isTimedRace then
           -- a timed race (BRSCC races are 20 minutes): the share of the duration run when the red was first shown
-          local durS = (tonumber(CX.get(sess, "durationMinutes", nil)) or G.raceMinutes or 0) * 60
+          local durS = (G.overMs and G.raceMinutes or tonumber(CX.get(sess, "durationMinutes", nil)) or G.raceMinutes or 0) * 60
           progress = durS > 0 and math.max(0, durS - red.timeLeftS) / durS or 0
         else
           local total = sess and (sess.laps or 0) - (G.lapOffset or 0) or 0

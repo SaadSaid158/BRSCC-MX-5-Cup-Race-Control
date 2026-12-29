@@ -168,6 +168,10 @@ R.classification = { minFraction = 0.8, afterWinnerS = 240 }
 R.qualiOverAfterS = 180
 -- After a session is recorded the meeting moves on by itself (AC's results screen and replay hide app
 -- windows, so a Continue button can't be reached): like a timetable calling the next session.
+R.overtimeMin = 15                          -- OURS: minutes AC's race runs on past ours, so it never ends it (raceend.lua): the last lap,
+                                            -- the 4 minutes of App.9 1.11 and a cool-down lap, at the longest circuit
+R.cooldownMaxS = 300                        -- OURS: the next session isn't held longer than this for the driver's cool-down lap
+R.cooldownStopS = 20                        -- OURS: stopped this long on the cool-down lap = not coming back to the pits
 R.finishSettleS = 1  -- OURS: AC can call a car finished a frame before it counts its last lap: wait this long for the lap
 R.saveRetryS = 5  -- OURS: back off after a failed results write
 R.meetingAutoContinueS = 60
@@ -326,6 +330,8 @@ R.start = {                                 -- REGS 2.5 standing start (on AC's 
   countdownFiveAtS = 10, countdownRedAtS = 5,  -- OURS: on AC's countdown, the 5 s board at 10 s, red lights at 5 s
   jumpRefS = 1,                             -- OURS: grid positions for the jump-start check, 1 s before lights out
   settleS = 2,                              -- OURS: the slot reference is taken this long after a car is put on its slot
+  cooldownGapM = 25, cooldownEase = 0.85, cooldownMinKmh = 25,   -- OURS: closer than this to the car ahead, ease to this share of its speed
+  cooldownFromKmh = 140, cooldownOverM = 600,   -- OURS: from about racing speed at the line down to that pace over this distance
   cooldownKmh = 100,                        -- OURS: AI pace on the cool-down lap (REGS 2.8: slow progressively)
 }
 

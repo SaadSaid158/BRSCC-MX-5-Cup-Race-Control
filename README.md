@@ -9,14 +9,14 @@ Every rule comes from the **2026 BRSCC MX-5 Championship regulations** and the *
 
 I'm using it to train for a real MX-5 Cup season, so the aim is realism over convenience.
 
-> **Status: v1.0.3.** A full 2026 season has been run in the game with the AI driving. No person has driven a whole race weekend on this version yet, so expect the odd bug and please [report it](../../issues).
+> **Status: v1.0.4.** A full 2026 season has been run in the game with the AI driving. No person has driven a whole race weekend on this version yet, so expect the odd bug and please [report it](../../issues).
 
 ## Features
 - **Marshal posts and flags:** posts are placed automatically from the track layout. A stopped car brings out yellow and double yellow; the track goes green after the incident; overtaking under yellow is penalised unless the place is given back.
 - **AI that follows the rules:** the AI slows for yellows, doesn't overtake under them, serves its penalties, and doesn't pit unless race control sends it in.
 - **Track limits:** checked per wheel against the surface underneath (kerbs are legal, grass isn't). The NCR penalty ladder applies: warning → +5 s → +10 s → drive-through → black flag.
 - **Stewards:** incidents are noted, investigated and decided like real race control. Contact is judged on who was responsible (overlap, who moved across) and what it cost the other car, with penalties per the BRSCC regs (time penalties in races, grid penalties in qualifying). Weaving, forcing a car off, unsafe rejoins, places gained off the track, brake tests and reversing are judged too. Drive-throughs, penalty points, the 12-point referral and the BRSCC Driving Standards Policy (Yellow and Red Warnings) are in. The **same consequences apply to every driver**, you included.
-- **Race procedures:** the standing start boards and lights, jump starts, blue flags, the cool-down lap, pit-lane speeding, and the red flag (Case A, B and C).
+- **Race procedures:** the standing start boards and lights, jump starts, blue flags, the cool-down lap back to the pits, pit-lane speeding, and the red flag (Case A, B and C).
 - **A real Safety Car:** an actual car that comes out of the pit lane when a car stops on the track, leads the queue (no overtaking, close up within 5 car lengths), turns its lights off and pits, then green at the line. Code 60 and Full Course Yellow are there for events that use them.
 - **Marshals:** a car stopped on the track is recovered after a minute and takes no further part (REGS 2.4.2).
 - **Race meetings:** qualifying then three races (two at Oulton Park), with the grids set from qualifying and the previous race, grid penalties applied, and the same field of drivers all meeting. The app relaunches AC between sessions.
@@ -38,7 +38,8 @@ Silverstone International comes with Assetto Corsa, so you can try everything th
 2. In Content Manager, open **Drive > Quick**, then pick **BRSCC Race Weekend** under **More > Custom modes**.
 3. Choose **Silverstone International**, the **Mazda MX-5 NA BRSCC 2026 Training**, and a field of the same car. Around 15 cars is a good start; use fewer on a slower PC.
 4. Press **Go**. Race control runs qualifying and then the races, and relaunches Assetto Corsa between them. Don't go back to Content Manager in the middle.
-5. When a race ends, wait for the results screen and leave with its **X**. Closing the window makes Content Manager say "Race cancelled".
+5. After the chequered flag, slow down and drive back to the pits. The next race loads about a minute after you're in. Ignore the time on AC's own apps: it runs 15 minutes long so that AC doesn't take your car away (**Settings > Rules** turns the cool-down lap off).
+6. After the last race, open the **BRSCC Race Control** window and press **Leave the track**.
 
 Something wrong? [Report it](../../issues) with the track, the session and roughly when it happened, and attach the newest files from `Documents/Assetto Corsa/brscc-race-control/reports/`.
 
